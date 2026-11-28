@@ -1,7 +1,7 @@
 #ifndef IOHANDLER_H
 #define IOHANDLER_H
 
-#include <quickjs.h>
+#include <quickjs-compat.h>
 #include <cutils.h>
 #include "lws-context.h"
 

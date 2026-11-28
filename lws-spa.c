@@ -364,7 +364,7 @@ static const JSCFunctionListEntry lws_spa_proto_funcs[] = {
 
 int
 lwsjs_spa_init(JSContext* ctx, JSModuleDef* m) {
-  JS_NewClassID(&lwsjs_spa_class_id);
+  JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_spa_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_spa_class_id, &lws_spa_class);
 
   lwsjs_spa_proto = JS_NewObjectProto(ctx, JS_NULL);

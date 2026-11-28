@@ -1,7 +1,7 @@
 #ifndef QJS_LWS_CONTEXT_H
 #define QJS_LWS_CONTEXT_H
 
-#include <quickjs.h>
+#include <quickjs-compat.h>
 #include <list.h>
 #include "lws-socket.h"
 #include <libwebsockets.h>

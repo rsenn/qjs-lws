@@ -1,7 +1,7 @@
 #ifndef QJS_LWS_SOCKET_H
 #define QJS_LWS_SOCKET_H
 
-#include <quickjs.h>
+#include <quickjs-compat.h>
 #include <cutils.h>
 #include <list.h>
 

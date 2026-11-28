@@ -471,7 +471,7 @@ static const JSCFunctionListEntry lws_vhost_proto_funcs[] = {
 
 int
 lwsjs_vhost_init(JSContext* ctx, JSModuleDef* m) {
-  JS_NewClassID(&lwsjs_vhost_class_id);
+  JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_vhost_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_vhost_class_id, &lws_vhost_class);
 
   lwsjs_vhost_proto = JS_NewObjectProto(ctx, JS_NULL);

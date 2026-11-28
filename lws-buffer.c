@@ -494,9 +494,9 @@ lwsjs_buffer_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSVa
 
 int
 lwsjs_buffer_init(JSContext* ctx, JSModuleDef* m) {
-  JS_NewClassID(&lwsjs_view_class_id);
+  JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_view_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_view_class_id, &lwsjs_view_class);
-  JS_NewClassID(&lwsjs_buffer_class_id);
+  JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_buffer_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_buffer_class_id, &lwsjs_buffer_class);
 
   lwsjs_view_proto = JS_NewObjectProto(ctx, JS_NULL);

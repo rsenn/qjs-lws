@@ -1,7 +1,7 @@
 #ifndef QJS_LWS_SOCKADDR46_H
 #define QJS_LWS_SOCKADDR46_H
 
-#include <quickjs.h>
+#include <quickjs-compat.h>
 
 extern JSClassID lwsjs_sockaddr46_class_id;
 

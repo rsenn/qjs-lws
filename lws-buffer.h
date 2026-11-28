@@ -4,7 +4,7 @@
 /* write ranges as lws takes them, (unsigned char **p, unsigned char *end), and their JS wrapper:
    a 16 byte ArrayBuffer holding the struct, made by View() or handed to lws callbacks */
 
-#include <quickjs.h>
+#include <quickjs-compat.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <libwebsockets.h>
