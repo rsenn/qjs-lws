@@ -632,7 +632,7 @@ js_function_cclosure(JSContext* ctx, CClosureFunc* func, int length, int magic, 
   JSCClosureRecord* ccr;
 
   if(js_cclosure_class_id == 0) {
-    JS_NewClassID(&js_cclosure_class_id);
+    JS_NewClassID(JS_GetRuntime(ctx), &js_cclosure_class_id);
     JS_NewClass(JS_GetRuntime(ctx), js_cclosure_class_id, &js_cclosure_class);
   }
 

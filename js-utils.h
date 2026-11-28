@@ -4,7 +4,7 @@
 #ifndef JS_UTILS_H
 #define JS_UTILS_H
 
-#include <quickjs.h>
+#include <quickjs-compat.h>
 #include <cutils.h>
 
 #define JS_CONSTANT(c) JS_PROP_INT64_DEF((#c), (c), JS_PROP_ENUMERABLE)

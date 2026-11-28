@@ -1,5 +1,5 @@
 #define _XOPEN_SOURCE 600
-#include <quickjs.h>
+#include <quickjs-compat.h>
 #include <cutils.h>
 #include <list.h>
 #include <libwebsockets.h>
@@ -1426,7 +1426,7 @@ lwsjs_context_init(JSContext* ctx, JSModuleDef* m) {
   if(!context_list.next)
     init_list_head(&context_list);
 
-  JS_NewClassID(&lwsjs_context_class_id);
+  JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_context_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_context_class_id, &lws_context_class);
   JSValue proto = JS_NewObjectProto(ctx, JS_NULL);
   JS_SetPropertyFunctionList(ctx, proto, lws_context_proto_funcs, countof(lws_context_proto_funcs));

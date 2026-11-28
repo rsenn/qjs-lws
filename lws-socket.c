@@ -2089,7 +2089,7 @@ static const JSCFunctionListEntry lws_socket_static_funcs[] = {
 
 int
 lwsjs_socket_init(JSContext* ctx, JSModuleDef* m) {
-  JS_NewClassID(&lwsjs_socket_class_id);
+  JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_socket_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_socket_class_id, &lws_socket_class);
   /* the prototype lives in the runtime (class proto), not in a static, so
      that a second JSRuntime (an os.Worker) loading lws.so cannot replace it */

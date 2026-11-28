@@ -354,7 +354,7 @@ js_arraybuffer_prototype(JSContext* ctx) {
 
 int
 lwsjs_sockaddr46_init(JSContext* ctx, JSModuleDef* m) {
-  JS_NewClassID(&lwsjs_sockaddr46_class_id);
+  JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_sockaddr46_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_sockaddr46_class_id, &lws_sockaddr46_class);
 
   JSValue proto = js_arraybuffer_prototype(ctx);

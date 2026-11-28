@@ -1,7 +1,7 @@
 #ifndef QJS_LWS_VHOST_H
 #define QJS_LWS_VHOST_H
 
-#include <quickjs.h>
+#include <quickjs-compat.h>
 #include <libwebsockets.h>
 
 struct lws_protocol_vhost_options* lwsjs_vhost_option_from(JSContext*, JSValueConst);
