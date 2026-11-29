@@ -40,6 +40,32 @@ macro(build_openssl BINARY SUFFIX PIC)
          "-include" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/diet-compat.h")
   endif()
 
+  # Android NDK: OpenSSL's own android-* target; it wants ANDROID_NDK_ROOT, the NDK's bin directory first on PATH and no
+  # CC (the compiler of the toolchain file has no --target, so a plain CC= builds host objects, "incompatible with aarch64linux")
+  set(OPENSSL_CONFIGURE_TARGET_${SUFFIX} "")
+  set(OPENSSL_CONFIGURE_ENV_${SUFFIX} "CC=${CMAKE_C_COMPILER}")
+  if(ANDROID)
+    set(_OSSL_ANDROID_TARGET_arm64-v8a android-arm64)
+    set(_OSSL_ANDROID_TARGET_armeabi-v7a android-arm)
+    set(_OSSL_ANDROID_TARGET_x86_64 android-x86_64)
+    set(_OSSL_ANDROID_TARGET_x86 android-x86)
+    set(OPENSSL_CONFIGURE_TARGET_${SUFFIX} ${_OSSL_ANDROID_TARGET_${ANDROID_ABI}})
+    if(NOT OPENSSL_CONFIGURE_TARGET_${SUFFIX})
+      message(FATAL_ERROR "OpenSSL: no android target for ANDROID_ABI=${ANDROID_ABI}")
+    endif()
+    get_filename_component(_OSSL_NDK_BIN "${CMAKE_C_COMPILER}" DIRECTORY)
+    get_filename_component(_OSSL_NDK_ROOT "${_OSSL_NDK_BIN}/../../../.." ABSOLUTE)
+    if(CMAKE_ANDROID_NDK)
+      set(_OSSL_NDK_ROOT "${CMAKE_ANDROID_NDK}")
+    endif()
+    string(REGEX REPLACE "^android-" "" _OSSL_API "${ANDROID_PLATFORM}")
+    if(NOT _OSSL_API MATCHES "^[0-9]+$")
+      set(_OSSL_API ${CMAKE_SYSTEM_VERSION})
+    endif()
+    set(OPENSSL_CONFIGURE_ENV_${SUFFIX} "ANDROID_NDK_ROOT=${_OSSL_NDK_ROOT}" "PATH=${_OSSL_NDK_BIN}:$ENV{PATH}")
+    list(APPEND OPENSSL_CONFIGURE_FLAGS_${SUFFIX} -D__ANDROID_API__=${_OSSL_API})
+  endif()
+
   ExternalProject_Add(
     openssl_${SUFFIX}
     URL ${OPENSSL_URL}
@@ -47,12 +73,12 @@ macro(build_openssl BINARY SUFFIX PIC)
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     BUILD_IN_SOURCE TRUE
     CONFIGURE_COMMAND
-      ${CMAKE_COMMAND} -E env "CC=${CMAKE_C_COMPILER}" <SOURCE_DIR>/Configure
+      ${CMAKE_COMMAND} -E env ${OPENSSL_CONFIGURE_ENV_${SUFFIX}} <SOURCE_DIR>/Configure ${OPENSSL_CONFIGURE_TARGET_${SUFFIX}}
       --prefix=${OPENSSL_PREFIX_${SUFFIX}} --libdir=lib ${OPENSSL_CONFIGURE_FLAGS_${SUFFIX}}
     # --trace prints every command, -j builds in parallel, MAKEFLAGS= drops the -s of the outer CMake makefile
-    BUILD_COMMAND ${CMAKE_COMMAND} -E env MAKEFLAGS= make -j${_OSSL_JOBS} --trace build_libs
+    BUILD_COMMAND ${CMAKE_COMMAND} -E env ${OPENSSL_CONFIGURE_ENV_${SUFFIX}} MAKEFLAGS= make -j${_OSSL_JOBS} --trace build_libs
     USES_TERMINAL_CONFIGURE TRUE
     USES_TERMINAL_BUILD TRUE
-    INSTALL_COMMAND make install_dev
+    INSTALL_COMMAND ${CMAKE_COMMAND} -E env ${OPENSSL_CONFIGURE_ENV_${SUFFIX}} make install_dev
     BUILD_BYPRODUCTS ${OPENSSL_LIBRARIES_${SUFFIX}})
 endmacro()
