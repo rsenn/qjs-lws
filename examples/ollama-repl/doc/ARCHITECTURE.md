@@ -972,6 +972,42 @@ and with `/sessions list` the same sessions are printed as the text table; `/ses
   `ollama-repl-ctl -s NAME`). The new process runs under the key as its name.
 - Not in this version: filtering by typing, deleting from the list (use `/sessions prune`), renaming.
 
+### Theme editor (decided 2026-11-29)
+
+`/theme` in the TUI opens a full-screen editor for the colour palette (`lib/tui/theme-editor.js`, hosted by
+`ChatREPL#openThemeEditor` like the session browser). The colours are edited with `rgbPicker`/`rgbKey` of
+`terminal/widgets` (qjs-modules). The change is **live**: every edit recolours the running TUI at once.
+
+- **Mutable palette.** `lib/palette.js` stays the one place with the colours, but they are no longer frozen: the
+  scalar colours are `export let` (importers see the live binding), `STOPS` and `TOOL_COLORS` are changed in place,
+  `ACCENT` and `WARN` follow `STOPS[0]` and `STOPS[2]` (they are not entries of their own). New API: `ENTRIES` (the
+  editable colours: name, group, description, in list order), `getColor`, `setColor(name, '#rrggbb')`, `resetColor`,
+  `onThemeChange(fn)`, `themeOverrides()` (only what differs from the defaults), `loadTheme(obj)`.
+  `THEME` (a string, the theme's name) is not an entry.
+- **Cached colours.** A module that turned a palette colour into a module-level constant (`HL` in `look.js`,
+  `fg(P.X)` in `markdown.js` and `rawcolor.js`, `CUR` in `session-browser.js`, `ROLE_COLOR` in `repl.js`, `ps1` of
+  `ChatREPL`) re-derives it in an `onThemeChange` listener, or computes it per call. A colour that is read where it
+  is used needs nothing. Rule for new code: never cache a palette colour at load.
+- **Persistence.** `theme.json` in the config directory (`~/.config/ollama-repl/`): `{ "FILE": "#ffcc00", "TOOL_COLORS.grep":
+  "#3e6efa", "STOPS.0": "#2dd4bf" }`, **only the colours that differ from the defaults**, so a changed default reaches
+  the user for everything not edited. `palette.js` reads it when it is first imported (before any consumer builds a
+  cache); an unreadable file, an unknown name and a value that is not `#rrggbb` are ignored. Written with
+  `writeConfigFile` (write + rename). Colours are stored lower-case.
+- **Layout.** Header, the **list** of entries (group headings, a swatch, the name, the hex, `*` when it differs from
+  the default), a rule, the **picker** (`rgbPicker`: three sliders and the preview with the hex) and a **sample**
+  line of the entry in use, a key line. The editor's own header and swatches use the palette, so they change
+  while editing.
+- **Keys.** The editor has two focuses. *List* (the start): Up/Down (j/k), PgUp/PgDn, Home/End choose the entry;
+  Enter, Tab or Right go to the picker. *Picker*: Up/Down/Tab choose the channel, Left/Right change it by 1
+  (Shift: 16), Home/End set 0 and 255 (all as `rgbKey` does); Esc or Enter go back to
+  the list. In both: `r` resets the entry to its default, `R` resets all (live, not yet saved), `s` saves
+  `theme.json`, `u` goes back to the last saved state, `q`, Esc Esc or Ctrl-C closes. Closing with unsaved
+  changes says so once (key line) and a second `q` closes and keeps them for this run only.
+- **Piped / no TUI.** `/theme` prints the entries with their hex; `/theme reset` deletes `theme.json` and resets
+  the running palette.
+- Not in this version: typing a hex value, mouse (the wheel is up/down as in the browser; `rgbKey` can take a
+  mouse key but the editor does not enable mouse reporting), several named themes, light-background themes.
+
 `XDG_CACHE_HOME`/`XDG_CONFIG_HOME` override the bases (tests set them to a temp dir).
 All JSON writes use `writeConfigFile` (write + rename). Persisted data survives
 a restart and is the source for startup lists (likely routes need no network).

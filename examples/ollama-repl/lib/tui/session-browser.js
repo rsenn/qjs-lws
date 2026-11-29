@@ -16,12 +16,13 @@ import { pad, stringWidth, truncate, ttyWrite, windowSize } from 'terminal';
 import * as terminal from 'terminal';
 import { Pager } from './pager.js';
 import { bgSgr } from '../ansi.js';
-import { SELECT_BG } from '../palette.js';
+import { onThemeChange, SELECT_BG } from '../palette.js';
 
 const syncWrite = terminal.syncOutput ?? ttyWrite;
 const CSI = '\x1b[';
 const goto = row => `${CSI}${row};1H`;
-const CUR = bgSgr(SELECT_BG);
+let CUR = bgSgr(SELECT_BG);
+onThemeChange(() => (CUR = bgSgr(SELECT_BG)));
 
 /* a symbol per detail label (single-width glyphs: the terminal and we agree on the cells they take) */
 export const LABEL_GLYPH = { session: '◈', project: '⌂', started: '⚑', moves: '↝', model: '◇', messages: '✉', updated: '◷', settings: '≡', env: '⚿', title: '❝', history: '…', 'last you': '❯', 'last model': '≋' };

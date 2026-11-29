@@ -48,7 +48,8 @@ const HL_RE = new RegExp(
 );
 
 const ARROW = { '->': '→', '=>': '⇒', '<-': '←' };
-const HL = { path: FILE, tok: TOKENS, size: SIZES, time: TIMES, num: NUMBERS, arrow: ARROWS };
+/* read per call: the theme editor changes the colours while the REPL runs */
+const hlColors = () => ({ path: FILE, tok: TOKENS, size: SIZES, time: TIMES, num: NUMBERS, arrow: ARROWS });
 
 /**
  * Generic highlighter: file names in the file colour, token counts, sizes, times and other numbers each in
@@ -61,6 +62,7 @@ export function highlight(text, base = {}) {
   if(piped) return String(text);
   let out = '';
   let at = 0;
+  const HL = hlColors();
 
   for(const m of String(text).matchAll(HL_RE)) {
     const kind = Object.keys(m.groups).find(k => m.groups[k] !== undefined);

@@ -31,6 +31,9 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
 
 ## Uncommitted and open right now
 
+- **Theme editor** (done 2026-11-29, design in `doc/ARCHITECTURE.md` "Theme editor"): `/theme`, live recolor, `theme.json`. Still open: typing a hex value,
+  mouse in the picker (`rgbKey` supports it), named themes / light backgrounds; the literals that are not in `palette.js` yet (`#c084fc` and `#4ade80` in
+  `markdown.js`, other literals in `repl.js`) do not follow the theme; confirm in a long session that no module still caches a colour.
 - **Loop control** (in progress 2026-11-29, design in `doc/ARCHITECTURE.md` "Loop control"): (1) the nudge only for imperative
   requests, (2) the progress stop `--max-stale`, (3) the `for_each` retry only after a tool error, (4) a stop reason line for every stop, (5) covered reads
   count as repeats. Done in `lib/agent/loop-control.js`, wired in `runToolLoop` and the `for_each` item loop. Open: fuzzy rules for `grep` and `list_directory` if such loops show up;

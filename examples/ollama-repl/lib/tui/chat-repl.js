@@ -29,7 +29,8 @@ import { SessionBrowser } from './session-browser.js';
 import { PressCounter } from './press-counter.js';
 import { STOPS, remoteMark, remoteText, note } from '../look.js';
 import { red, yellow, bgSgr } from '../ansi.js';
-import { SELECT_BG } from '../palette.js';
+import { onThemeChange, SELECT_BG } from '../palette.js';
+import { ThemeEditor } from './theme-editor.js';
 
 export const PrintError = e => console.log(red(`error: ${e.detail ?? e.message}${e.stack && e.message != 'interrupted' ? '\nstack: ' + e.stack : ''}`));
 
@@ -202,6 +203,8 @@ export class ChatREPL extends REPL {
        from stdout alone, but a script feeding stdin needs piped mode too */
     this.piped ||= !isatty(stdin.fileno());
     this.setPromptName(name);
+    /* the prompt carries the gradient: a theme change makes it again (the next redraw shows it) */
+    onThemeChange(() => this.setPromptName(this.promptName));
     this.inspectOptions.maxStringLength = Infinity;
     this.historyLoad(); // also registers historySave() as a cleanup handler
 
@@ -298,6 +301,7 @@ export class ChatREPL extends REPL {
 
   /** New prompt text (the model name) after a /model switch. */
   setPromptName(name) {
+    this.promptName = name;
     this.ps1 = this.piped ? name + '> ' : `${gradient('◆', STOPS.slice(0, 1))} ${BRIGHT_WHITE}${name}${RESET} ${gradient('❯❯', STOPS.slice(1))} ${BRIGHT_WHITE}`;
   }
 
@@ -716,6 +720,29 @@ export class ChatREPL extends REPL {
 
     this.tui.suspend();
     this.#pager = new SessionBrowser({
+      ...o,
+      out: stdout,
+      header: this.pagerHeader,
+      sync: this.tui.sync,
+      onClose: () => {
+        this.#pager = null;
+        this.tui.resume();
+        this.render();
+        o.onClose?.();
+      },
+    }).open();
+    return true;
+  }
+
+  /**
+   * the theme editor full-screen (TUI), see lib/tui/theme-editor.js; false when there is no TUI or another
+   * full-screen view is open. `o` is the ThemeEditor's options without out, header, sync.
+   */
+  openThemeEditor(o = {}) {
+    if(!this.#tuiOn || this.#pager) return false;
+
+    this.tui.suspend();
+    this.#pager = new ThemeEditor({
       ...o,
       out: stdout,
       header: this.pagerHeader,

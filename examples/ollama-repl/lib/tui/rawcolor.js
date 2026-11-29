@@ -20,13 +20,21 @@ const CSI = '\x1b[';
 export const fg = hex => `${CSI}38;2;${[1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)).join(';')}m`;
 export const bg = hex => `${CSI}48;2;${[1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)).join(';')}m`;
 
-const TEAL = fg(P.TEAL);
-const LIME = fg(P.LIME);
-const AMBER = fg(P.AMBER);
-const VIOLET = fg(P.VIOLET);
-const GREEN = fg(P.GREEN);
-const RED = fg(P.RED);
-const SKYBLUE = fg(P.SKYBLUE);
+let TEAL, LIME, AMBER, VIOLET, GREEN, RED, SKYBLUE;
+
+/* derived from the palette, again after every change (the theme editor) */
+const derive = () => {
+  TEAL = fg(P.TEAL);
+  LIME = fg(P.LIME);
+  AMBER = fg(P.AMBER);
+  VIOLET = fg(P.VIOLET);
+  GREEN = fg(P.GREEN);
+  RED = fg(P.RED);
+  SKYBLUE = fg(P.SKYBLUE);
+};
+
+derive();
+P.onThemeChange(derive);
 const DIM = `${CSI}2m`;
 const BOLD = `${CSI}1m`;
 const RESET = `${CSI}0m`;
