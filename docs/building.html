@@ -13,6 +13,18 @@
 <body class="has-sidebar" data-site="qjs-lws" data-root="../">
 <header class="topbar">
   <a class="brand" href="../index.html"><span class="mark">{ }</span> <span class="brand-name">qjs-lws</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html" aria-current="true"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
   <div class="search">
     <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
   </div>
@@ -25,7 +37,7 @@
   <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
 </header>
 <div class="layout">
-<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li><li><a href="building.html" class="here">Building</a></li><li><a href="index.html">API reference</a></li><li><a href="../changelog.html">Changelog</a></li></ul></div><div class="navgroup"><h3>Native API</h3><ul><li><a href="native/module.html">Module exports</a></li><li><a href="native/LWSContext.html">LWSContext</a></li><li><a href="native/LWSVhost.html">LWSVhost</a></li><li><a href="native/LWSSocket.html">LWSSocket</a></li><li><a href="native/LWSSPA.html">LWSSPA</a></li><li><a href="native/LWSSockAddr46.html">LWSSockAddr46</a></li><li><a href="native/protocols.html">Protocol handlers</a></li><li><a href="native/callbacks.html">Callback reference</a></li><li><a href="native/mounts.html">Mounts</a></li><li><a href="native/tls.html">TLS</a></li><li><a href="native/event-loop.html">Event loop</a></li><li><a href="native/constants.html">Constants</a></li></ul></div><div class="navgroup"><h3>Recipes</h3><ul><li><a href="native/ws-server.html">WebSocket server</a></li><li><a href="native/ws-client.html">WebSocket client</a></li><li><a href="native/http-server.html">HTTP server</a></li><li><a href="native/http-client.html">HTTP client</a></li><li><a href="native/raw-tcp.html">Raw TCP</a></li><li><a href="native/examples.html">All examples</a></li></ul></div><div class="navgroup"><h3>JavaScript layer</h3><ul><li><a href="js/helpers.html">lib/ helpers</a></li><li><a href="js/bun.html">Bun-compatible serve()</a></li><li><a href="js/middleware.html">Middleware & routing</a></li><li><a href="api-compatibility.html">API compatibility</a></li></ul></div></aside>
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li><li><a href="building.html" class="here">Building</a></li><li><a href="index.html">API reference</a></li></ul></div><div class="navgroup"><h3>Native API</h3><ul><li><a href="native/module.html">Module exports</a></li><li><a href="native/LWSContext.html">LWSContext</a></li><li><a href="native/LWSVhost.html">LWSVhost</a></li><li><a href="native/LWSSocket.html">LWSSocket</a></li><li><a href="native/LWSSPA.html">LWSSPA</a></li><li><a href="native/LWSSockAddr46.html">LWSSockAddr46</a></li><li><a href="native/protocols.html">Protocol handlers</a></li><li><a href="native/callbacks.html">Callback reference</a></li><li><a href="native/mounts.html">Mounts</a></li><li><a href="native/tls.html">TLS</a></li><li><a href="native/event-loop.html">Event loop</a></li><li><a href="native/constants.html">Constants</a></li></ul></div><div class="navgroup"><h3>Recipes</h3><ul><li><a href="native/ws-server.html">WebSocket server</a></li><li><a href="native/ws-client.html">WebSocket client</a></li><li><a href="native/http-server.html">HTTP server</a></li><li><a href="native/http-client.html">HTTP client</a></li><li><a href="native/raw-tcp.html">Raw TCP</a></li><li><a href="native/examples.html">All examples</a></li></ul></div><div class="navgroup"><h3>JavaScript layer</h3><ul><li><a href="js/helpers.html">lib/ helpers</a></li><li><a href="js/bun.html">Bun-compatible serve()</a></li><li><a href="js/middleware.html">Middleware & routing</a></li><li><a href="api-compatibility.html">API compatibility</a></li></ul></div></aside>
 <main class="doc">
 <article><h1 id="building-qjs-lws"><a class="anchor" href="#building-qjs-lws" aria-hidden="true">#</a>Building qjs-lws</h1>
 <p>The module is built with CMake; the result is a QuickJS native module
@@ -92,6 +104,17 @@ external library dependency and off by default).</p>
 <li>libwebsockets (optionally vendored; <code>BUILD_LIBWEBSOCKETS=ON</code> will
 build the submodule under <code>libwebsockets/</code>).</li>
 <li>zlib (only when not using the in-tree libwebsockets).</li>
+<li>OpenSSL 3 (headers and libssl/libcrypto). A LibreSSL or another OpenSSL
+under <code>/usr/local/include</code> does not shadow it: when the headers come from
+a system directory, the build puts links to them in
+<code>build/&lt;target&gt;/openssl-include/openssl</code> ahead of <code>/usr/local/include</code>
+(<code>cmake/BuildLibwebsockets.cmake</code>), so <code>lws-crypto.c</code> and libwebsockets see
+the headers of the libssl that <code>lws.so</code> links.
+LibreSSL is not supported (<code>lws-crypto.c</code> needs OpenSSL 3, under LibreSSL
+<code>lws.crypto</code> would be empty). When the toolchain has no working OpenSSL
+(a musl or dietlibc libc tree without one, a failing link test) or with
+<code>-DBUILD_OPENSSL=ON</code>, <code>cmake/BuildOpenSSL.cmake</code> builds the newest OpenSSL
+release from source as static libraries (<code>-fPIC</code> for <code>lws.so</code>).</li>
 </ul>
 <h2 id="configuration-options"><a class="anchor" href="#configuration-options" aria-hidden="true">#</a>Configuration options</h2>
 <p>From <code>CMakeLists.txt</code>:</p>
@@ -120,6 +143,11 @@ itself" above):</p>
 <code>sudo</code>) if you just want to build it in place and run from <code>build/release</code>
 directly, e.g. for the "Loading the module" recipe below.</p>
 <h2 id="loading-the-module"><a class="anchor" href="#loading-the-module" aria-hidden="true">#</a>Loading the module</h2>
+<p><code>cmake/BuildQuickJS.cmake</code> (<code>-DBUILD_QUICKJS=ON|AUTO|OFF</code>) builds QuickJS
+when none is installed. It forwards <code>CMAKE_SYSTEM_NAME</code> and <code>CMAKE_SYSROOT</code> to
+that nested build only when this project cross compiles: on Termux the system
+name is Android, and forwarding it made a native build a cross build that
+needed a host <code>qjsc</code>.</p>
 <p>QuickJS resolves <code>import 'lws'</code> to <code>lws.so</code> when the directory is on
 the module search path. The <code>qjs</code> binary supports <code>-I &lt;path&gt;</code> and
 falls back to the script's own directory.</p>
@@ -130,7 +158,7 @@ falls back to the script's own directory.</p>
 print every callback invocation prefixed with the wsi id.</li>
 <li><code>logLevel(LLL_USER | LLL_INFO | LLL_DEBUG)</code> shows libwebsockets's
 own logs.</li>
-<li><code>LWSSocket.list()</code> enumerates every live wsi the binding knows
+<li><code>LWSContext.sockets()</code> enumerates every live wsi the binding knows
 about — useful for leak hunts.</li>
 </ul></article>
 <p class="editlink"><a href="https://github.com/rsenn/qjs-lws/blob/main/doc/building.md">Edit this page on GitHub →</a></p>
@@ -144,6 +172,12 @@ about — useful for leak hunts.</li>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/search.js"></script>
 <script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
 document.querySelector('.themetoggle').addEventListener('click', function () {
   var d = document.documentElement;
   var dark = d.dataset.theme ? d.dataset.theme === 'dark'

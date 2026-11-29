@@ -13,6 +13,18 @@
 <body class="has-sidebar" data-site="qjs-lws" data-root="../">
 <header class="topbar">
   <a class="brand" href="../index.html"><span class="mark">{ }</span> <span class="brand-name">qjs-lws</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html" aria-current="true"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
   <div class="search">
     <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
   </div>
@@ -25,7 +37,7 @@
   <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
 </header>
 <div class="layout">
-<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li><li><a href="building.html">Building</a></li><li><a href="index.html">API reference</a></li><li><a href="../changelog.html">Changelog</a></li></ul></div><div class="navgroup"><h3>Native API</h3><ul><li><a href="native/module.html">Module exports</a></li><li><a href="native/LWSContext.html">LWSContext</a></li><li><a href="native/LWSVhost.html">LWSVhost</a></li><li><a href="native/LWSSocket.html">LWSSocket</a></li><li><a href="native/LWSSPA.html">LWSSPA</a></li><li><a href="native/LWSSockAddr46.html">LWSSockAddr46</a></li><li><a href="native/protocols.html">Protocol handlers</a></li><li><a href="native/callbacks.html">Callback reference</a></li><li><a href="native/mounts.html">Mounts</a></li><li><a href="native/tls.html">TLS</a></li><li><a href="native/event-loop.html">Event loop</a></li><li><a href="native/constants.html">Constants</a></li></ul></div><div class="navgroup"><h3>Recipes</h3><ul><li><a href="native/ws-server.html">WebSocket server</a></li><li><a href="native/ws-client.html">WebSocket client</a></li><li><a href="native/http-server.html">HTTP server</a></li><li><a href="native/http-client.html">HTTP client</a></li><li><a href="native/raw-tcp.html">Raw TCP</a></li><li><a href="native/examples.html">All examples</a></li></ul></div><div class="navgroup"><h3>JavaScript layer</h3><ul><li><a href="js/helpers.html">lib/ helpers</a></li><li><a href="js/bun.html">Bun-compatible serve()</a></li><li><a href="js/middleware.html">Middleware & routing</a></li><li><a href="api-compatibility.html" class="here">API compatibility</a></li></ul></div></aside>
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li><li><a href="building.html">Building</a></li><li><a href="index.html">API reference</a></li></ul></div><div class="navgroup"><h3>Native API</h3><ul><li><a href="native/module.html">Module exports</a></li><li><a href="native/LWSContext.html">LWSContext</a></li><li><a href="native/LWSVhost.html">LWSVhost</a></li><li><a href="native/LWSSocket.html">LWSSocket</a></li><li><a href="native/LWSSPA.html">LWSSPA</a></li><li><a href="native/LWSSockAddr46.html">LWSSockAddr46</a></li><li><a href="native/protocols.html">Protocol handlers</a></li><li><a href="native/callbacks.html">Callback reference</a></li><li><a href="native/mounts.html">Mounts</a></li><li><a href="native/tls.html">TLS</a></li><li><a href="native/event-loop.html">Event loop</a></li><li><a href="native/constants.html">Constants</a></li></ul></div><div class="navgroup"><h3>Recipes</h3><ul><li><a href="native/ws-server.html">WebSocket server</a></li><li><a href="native/ws-client.html">WebSocket client</a></li><li><a href="native/http-server.html">HTTP server</a></li><li><a href="native/http-client.html">HTTP client</a></li><li><a href="native/raw-tcp.html">Raw TCP</a></li><li><a href="native/examples.html">All examples</a></li></ul></div><div class="navgroup"><h3>JavaScript layer</h3><ul><li><a href="js/helpers.html">lib/ helpers</a></li><li><a href="js/bun.html">Bun-compatible serve()</a></li><li><a href="js/middleware.html">Middleware & routing</a></li><li><a href="api-compatibility.html" class="here">API compatibility</a></li></ul></div></aside>
 <main class="doc">
 <article><h1 id="api-compatibility-assessment"><a class="anchor" href="#api-compatibility-assessment" aria-hidden="true">#</a>API Compatibility Assessment</h1>
 <p>This document assesses the compatibility of qjs-lws's JavaScript wrapper libraries (<code>lib/</code> and <code>lib/lws/</code>) against their corresponding web standards and Bun.js APIs.</p>
@@ -333,9 +345,9 @@
 <li><code>perMessageDeflate</code> - compression configuration</li>
 <li><code>maxPayloadLength</code> - message size limit (Bun default 16MB)</li>
 <li><code>idleTimeout</code> - WebSocket idle timeout (Bun default 120s)</li>
-<li><code>backpressureLimit</code> - backpressure threshold (Bun default 16MB)</li>
-<li><code>closeOnBackpressureLimit</code> - auto-close on backpressure</li>
-<li><code>sendPings</code> - automatic ping frames (Bun default true)</li>
+<li><code>backpressureLimit</code> - implemented, but with no default (Bun default 16MB)</li>
+<li><code>closeOnBackpressureLimit</code> - implemented</li>
+<li><code>sendPings</code> - implemented, off unless <code>true</code> (Bun default true)</li>
 <li><code>publishToSelf</code> - include sender in <code>ws.publish()</code></li>
 </ol>
 <p><strong>Impact</strong>: Can't implement backpressure handling, compression, or WebSocket lifecycle management.</p>
@@ -366,8 +378,6 @@
 <li><code>error(err)</code> - uncaught error handler</li>
 <li><code>development</code> - development mode flag</li>
 <li><code>unix</code> - UNIX domain socket support</li>
-<li><code>maxRequestBodySize</code> - request size limit</li>
-<li><code>idleTimeout</code> - connection idle timeout (Bun default 10s)</li>
 <li><code>http3</code> - HTTP/3 support (experimental, not applicable to lws)</li>
 </ol>
 <hr>
@@ -618,6 +628,12 @@
 <script src="../assets/search-index.js"></script>
 <script src="../assets/search.js"></script>
 <script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
 document.querySelector('.themetoggle').addEventListener('click', function () {
   var d = document.documentElement;
   var dark = d.dataset.theme ? d.dataset.theme === 'dark'
