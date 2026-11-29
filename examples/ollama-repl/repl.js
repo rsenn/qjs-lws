@@ -129,7 +129,7 @@ import { enableCapabilities, queryCapabilities } from 'terminal/capabilities';
 import { keyValue, statusBar } from 'terminal/widgets';
 import { piped, dim, red, green, wrapHanging } from './lib/ansi.js';
 
-import { ACCENT, ARROWS, CORAL, CYAN, ERROR, FUCHSIA, GREY, OK, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
+import { ENTRIES as THEME_ENTRIES, defaultColor, getColor, loadTheme, saveTheme, ACCENT, ARROWS, CORAL, CYAN, ERROR, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
 /* rmSync throws on a missing file, os.remove did not */
 const removeFile = path => rmSync(path, { force: true });
 
@@ -1081,6 +1081,7 @@ function setVerbose(on) {
 const shownMessages = new WeakMap();
 
 const ROLE_COLOR = { system: ACCENT, user: WARN, assistant: ARROWS, tool: SHELL_VAR };
+onThemeChange(() => Object.assign(ROLE_COLOR, { system: ACCENT, user: WARN, assistant: ARROWS, tool: SHELL_VAR }));
 
 /** messages as text for a panel: a colored role line, then the content */
 /** a tool call's arguments, one "→ key: value" each: a command in ``` ```, a long or multi-line text in a fenced block, else the value */
@@ -2302,6 +2303,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /queue [list|clear|drop N] - the prompts waiting behind the running request (Enter queues one while the model works, Ctrl-X Ctrl-S sends the typed one now and cancels the running request); the queue is saved with the session and runs again after a restart
 /env [forget]    - the environment variables this session records (API keys, masked); forget deletes the record
 /sessions [list|prune [DAYS]] - browse the saved sessions (Enter loads one, i inspects it); list prints them, prune deletes the ones unused for DAYS (30)
+/theme [list|reset] - edit the colour palette full-screen (rgb sliders, every change shows at once, s saves ~/.config/ollama-repl/theme.json); list prints the colours, reset puts the defaults back and saves
 /rename [NAME]  - rename the session (ollama-repl-ctl -s NAME picks it); without NAME a funny one is made up
 /model [NAME|next|key:ID[,key:ID..]|key:off|list [all]|skip|unskip] - show provider/model/endpoint; list hides the models the endpoint calls unavailable (no key, disabled), list all shows them; switch model by #, name, or pattern; /model skip marks current as skipped (10m cooldown), /model unskip removes skip; key:ID,key:ID lists the models reachable through those gateway keys (/gateway keys shows the ids) and restricts the model selection to them (list, /model NAME and patterns, skip, standby, takeover, exploration; the model in use moves to the strongest usable one of them), key:off lifts it - the gateway still picks the key of a request itself; next lists the models most likely to work now (the warm standby, then the best rated ones verified lately) and switches to the one you choose; skip (typed by you) asks the same way after skipping, a round that skips by itself takes the warm standby, else the best rated
 /model sweep - /model a,b,c with the usable models of the last /model explore sweep
@@ -2344,11 +2346,11 @@ const HELP_SECTIONS = [
   ['conversation', ['/reset', '/clear', '/undo', '/each', '/system', '/context', '/log', '/files']],
   ['project', ['/cd', '/run', '/diff']],
   ['model and gateway', ['/model', '/events', '/route', '/provider', '/fallback', '/compact', '/handoff', '/handoff-model', '/brief', '/standby', '/delegate', '/config', '/skill', '/restart', '/stream', '/tools', '/usage', '/budget', '/quota', '/last', '/requests', '/gateway', '/proxy', '/status', '/model health']],
-  ['session', ['/mode', '/verbose', '/view', '/split', '/mouse', '/remote-control', '/queue', '/rename', '/sessions', '/env', '/about', '/js', '/help', '/exit', '/export']],
+  ['session', ['/mode', '/verbose', '/view', '/split', '/mouse', '/remote-control', '/queue', '/rename', '/sessions', '/theme', '/env', '/about', '/js', '/help', '/exit', '/export']],
 ];
 
 /** commands whose output the TUI shows as a panel (/js writes past std.out, /each talks to the model) */
-const REPORT_COMMANDS = new Set(['/queue', '/mouse', '/proxy', '/reset', '/clear', '/undo', '/diff', '/cd', '/status', '/mode', '/verbose', '/remote-control', '/listen', '/model', '/provider', '/fallback', '/compact', '/handoff-model', '/route', '/standby', '/delegate', '/config', '/restart', '/sessions', '/env', '/usage', '/quota', '/last', '/requests', '/gateway', '/tools', '/system', '/stream', '/files', '/context', '/log', '/run', '/model health']);
+const REPORT_COMMANDS = new Set(['/queue', '/mouse', '/proxy', '/reset', '/clear', '/undo', '/diff', '/cd', '/status', '/mode', '/verbose', '/remote-control', '/listen', '/model', '/provider', '/fallback', '/compact', '/handoff-model', '/route', '/standby', '/delegate', '/config', '/restart', '/sessions', '/theme', '/env', '/usage', '/quota', '/last', '/requests', '/gateway', '/tools', '/system', '/stream', '/files', '/context', '/log', '/run', '/model health']);
 
 const TIPS = ['Ask questions, edit files, or run commands. Name files or globs (src/*.js) to attach them.', 'Shift-Tab cycles the modes plan, auto, manual, edits. Ctrl-O shows everything the model gets and says.', '/help lists the commands, /about shows this panel again.'];
 
@@ -2920,6 +2922,8 @@ function completeArgs(cmd, args, word) {
     case '/requests':
     case '/sessions':
       return n === 0 ? ['list', 'prune'] : [];
+    case '/theme':
+      return n === 0 ? ['list', 'reset'] : [];
     case '/env':
       return n === 0 ? ['forget'] : [];
     case '/rename':
@@ -4866,6 +4870,21 @@ async function main() {
       if(prompt === '/env forget') return void console.log(note(forgetEnvRecord(cacheKey) ? 'environment record deleted (this process keeps its variables; a start that has them set records them again)' : 'nothing recorded'));
       const inEnv = envNames.filter(n => getenv(n));
       return void console.log(`used by ${opts.label ?? opts.provider}: ${envNames.join(', ') || '(none)'}\nset now: ${inEnv.join(', ') || '(none)'}\nrecorded for this session (${cacheKey}, values masked):\n${envText(readEnvRecord(cacheKey))}`);
+    }
+
+    /* /theme: the palette editor (TUI), `list` prints the colours, `reset` puts the defaults back and saves */
+    if(prompt === '/theme' || prompt.startsWith('/theme ')) {
+      const arg = prompt.slice('/theme'.length).trim();
+      if(arg && arg !== 'list' && arg !== 'reset') return void console.log('usage: /theme [list|reset]');
+
+      if(arg === 'reset') {
+        loadTheme({});
+        return void console.log(note(saveTheme() ? 'the default colours are back (theme.json emptied)' : 'the default colours are back for this run (theme.json could not be written)'));
+      }
+
+      if(!arg && !piped && repl.openThemeEditor()) return;
+
+      return void console.log(THEME_ENTRIES.map(e => `${e.name.padEnd(26)} ${getColor(e.name)}${getColor(e.name) === defaultColor(e.name) ? '' : ` *(default ${defaultColor(e.name)})`}  ${e.desc}`).join('\n'));
     }
 
     if(prompt === '/rename' || prompt.startsWith('/rename ')) {

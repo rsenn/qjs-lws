@@ -107,6 +107,12 @@ driven in your own browser (`--provider bridge`).
   value. A start from a shell that lacks one of them takes it from the record (the start note names it, masked: a
   variable that is set always wins). `/env` shows the record masked, `/env forget` deletes it. Keep in mind that the
   cache directory then holds your keys in plain text.
+- **`/theme` (colour editor).** In the TUI `/theme` opens a full-screen editor for the palette: a list of the colours
+  (swatch, name, hex, `*` when changed) and the rgb sliders of the highlighted one. Enter goes to the sliders (Up/Down
+  channel, Left/Right 1, Shift 16, Home/End 0/255, Enter back), `r` resets a colour, `R` all, `s` saves
+  `~/.config/ollama-repl/theme.json` (only the colours that differ from the defaults), `u` goes back to the saved
+  state, `q` closes. Every change shows at once in the whole TUI. `/theme list` prints the colours, `/theme reset`
+  puts the defaults back and saves. Design in `doc/ARCHITECTURE.md`, "Theme editor".
 - **`/sessions` (session browser), `--sessions`.** In the TUI `/sessions` opens a full-screen browser: the saved
   sessions as a list that scrolls (the highlighted row has a background; `*` is this session, `●` one that runs in
   another process), and below it the details of the highlighted one (project, model, messages, size, last update,

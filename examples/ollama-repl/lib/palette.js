@@ -7,31 +7,38 @@
  * ```js
  * import { ACCENT, TEAL } from './palette.js';
  * ```
+ *
+ * The colours are live: the scalar ones are `export let` and STOPS / TOOL_COLORS are changed in place, so an
+ * import sees an edit made by the theme editor (`/theme`, lib/tui/theme-editor.js). Never cache one at load:
+ * read it where it is used, or re-derive in an onThemeChange() listener. theme.json in the config directory
+ * overrides the defaults below (only the colours that differ), see "Theme editor" in doc/ARCHITECTURE.md.
  */
+import { loadFile } from 'std';
+import { configDir, writeConfigFile } from './config.js';
 
 /** gradient of the look.js widgets, the accent is its first stop */
 export const STOPS = ['#2dd4bf', '#a3e635', '#fbbf24'];
-export const ACCENT = STOPS[0];
-export const WARN = STOPS[2];
+export let ACCENT = STOPS[0];
+export let WARN = STOPS[2];
 
 /** generic highlighter: file names, token counts, sizes, times, other numbers, arrows */
-export const FILE = '#ffcc00';
-export const TOKENS = '#38bdf8';
-export const SIZES = '#a78bfa';
-export const TIMES = '#fba000';
-export const NUMBERS = '#fdba74';
-export const ARROWS = '#a3e635';
+export let FILE = '#ffcc00';
+export let TOKENS = '#38bdf8';
+export let SIZES = '#a78bfa';
+export let TIMES = '#fba000';
+export let NUMBERS = '#fdba74';
+export let ARROWS = '#a3e635';
 
 /** text, errors and the dark grey of a line that came over the control socket */
-export const TEXT = '#cbd5e1';
-export const ERROR = '#f87171';
-export const REMOTE = '#8a8a8a';
+export let TEXT = '#cbd5e1';
+export let ERROR = '#f87171';
+export let REMOTE = '#8a8a8a';
 
 /** shell command syntax: quoted strings, operators, variables, paths */
-export const SHELL_STRING = '#86efac';
-export const SHELL_OP = '#f472b6';
-export const SHELL_VAR = '#c084fc';
-export const SHELL_PATH = '#fde68a';
+export let SHELL_STRING = '#86efac';
+export let SHELL_OP = '#f472b6';
+export let SHELL_VAR = '#c084fc';
+export let SHELL_PATH = '#fde68a';
 
 /** a color per kind of tool: looking is green and blue, changing red and amber, running pink, talking violet */
 export const TOOL_COLORS = {
@@ -48,45 +55,216 @@ export const TOOL_COLORS = {
 };
 
 /** raw content: teal keys, lime strings, amber numbers, violet literals, green and red diff lines */
-export const TEAL = '#1f8181';
-export const LIME = '#67ff00';
-export const AMBER = '#d9a51f';
-export const VIOLET = '#651dff';
-export const GREEN = '#07923a';
-export const RED = '#f83171';
-export const SKYBLUE = '#a9d8ea';
+export let TEAL = '#1f8181';
+export let LIME = '#67ff00';
+export let AMBER = '#d9a51f';
+export let VIOLET = '#651dff';
+export let GREEN = '#07923a';
+export let RED = '#f83171';
+export let SKYBLUE = '#a9d8ea';
 
 /** the background of the selected row of a list (bright enough to stand out on a dark terminal) and of a marked one */
-export const SELECT_BG = '#1c7f72';
-export const MARK_BG = '#5f3da8';
+export let SELECT_BG = '#1c7f72';
+export let MARK_BG = '#5f3da8';
 
 /** beach / balearic theme: panel border, header, hints */
-export const BORDER = '#a000ff';
-export const HEADER = '#ffcc00';
-export const HINT = '#9C8F7E';
+export let BORDER = '#a000ff';
+export let HEADER = '#ffcc00';
+export let HINT = '#9C8F7E';
 
 /** the plain text of a model reply: soft light grey, not the terminal's own (often bright white) foreground */
-export const REPLY = '#c0c0c0';
+export let REPLY = '#c0c0c0';
 
 /** prose, inline code and code fences of the reasoning text */
-export const PROSE = '#999999';
-export const INLINE_CODE = '#5080ff';
-export const CODE_FENCE = '#4040FF';
+export let PROSE = '#999999';
+export let INLINE_CODE = '#5080ff';
+export let CODE_FENCE = '#4040FF';
 
 /** strings in fenced code, background shading of a fence */
-export const CODE_STRING = '#F2CC8F';
-export const CODE_BG = '#0f292e';
+export let CODE_STRING = '#F2CC8F';
+export let CODE_BG = '#0f292e';
 
 /** name of the theme above */
 export const THEME = 'beach / balearic';
 
 /** status and neutral colours of the gateway tables, the status line and the model lists (were literals in repl.js) */
-export const OK = '#4ade80';
-export const MUTED = '#787878';
-export const SPENT = '#fb923c';
-export const SLATE = '#94a3b8';
-export const GREY = '#9ca3af';
-export const CYAN = '#22d3ee';
-export const FUCHSIA = '#e879f9';
-export const WHITE = '#ffffff';
-export const CORAL = '#E07A5F';
+export let OK = '#4ade80';
+export let MUTED = '#787878';
+export let SPENT = '#fb923c';
+export let SLATE = '#94a3b8';
+export let GREY = '#9ca3af';
+export let CYAN = '#22d3ee';
+export let FUCHSIA = '#e879f9';
+export let WHITE = '#ffffff';
+export let CORAL = '#E07A5F';
+
+/* the editable colours: [name, group, what it colours]. a name is the export, STOPS.N or TOOL_COLORS.tool;
+   ACCENT and WARN are STOPS.0 and STOPS.2 */
+const LIST = [
+  ['STOPS.0', 'gradient', 'start of the gradient, the accent (ACCENT): panels, notes, prompt'],
+  ['STOPS.1', 'gradient', 'middle of the gradient'],
+  ['STOPS.2', 'gradient', 'end of the gradient, warnings (WARN)'],
+  ['BORDER', 'frame', 'panel border'],
+  ['HEADER', 'frame', 'headings'],
+  ['HINT', 'frame', 'hints'],
+  ['SELECT_BG', 'frame', 'background of the selected row'],
+  ['MARK_BG', 'frame', 'background of a marked row'],
+  ['TEXT', 'text', 'plain text'],
+  ['REPLY', 'text', 'text of a model reply'],
+  ['PROSE', 'text', 'reasoning text'],
+  ['ERROR', 'text', 'errors'],
+  ['REMOTE', 'text', 'a line from the control socket'],
+  ['FILE', 'highlight', 'file names'],
+  ['TOKENS', 'highlight', 'token counts'],
+  ['SIZES', 'highlight', 'sizes'],
+  ['TIMES', 'highlight', 'times'],
+  ['NUMBERS', 'highlight', 'other numbers'],
+  ['ARROWS', 'highlight', 'arrows'],
+  ['SHELL_STRING', 'shell', 'quoted strings'],
+  ['SHELL_OP', 'shell', 'operators'],
+  ['SHELL_VAR', 'shell', 'variables'],
+  ['SHELL_PATH', 'shell', 'paths'],
+  ['TOOL_COLORS.read_file', 'tools', 'read_file'],
+  ['TOOL_COLORS.list_directory', 'tools', 'list_directory'],
+  ['TOOL_COLORS.grep', 'tools', 'grep'],
+  ['TOOL_COLORS.write_file', 'tools', 'write_file'],
+  ['TOOL_COLORS.edit_file', 'tools', 'edit_file'],
+  ['TOOL_COLORS.insert_above', 'tools', 'insert_above'],
+  ['TOOL_COLORS.run_command', 'tools', 'run_command'],
+  ['TOOL_COLORS.ask_user', 'tools', 'ask_user'],
+  ['TOOL_COLORS.for_each', 'tools', 'for_each'],
+  ['TOOL_COLORS.spawn_agent', 'tools', 'spawn_agent'],
+  ['TEAL', 'raw', 'keys in raw content'],
+  ['LIME', 'raw', 'strings in raw content'],
+  ['AMBER', 'raw', 'numbers in raw content'],
+  ['VIOLET', 'raw', 'literals in raw content'],
+  ['GREEN', 'raw', 'added diff lines'],
+  ['RED', 'raw', 'removed diff lines'],
+  ['SKYBLUE', 'raw', 'raw content, light accent'],
+  ['INLINE_CODE', 'code', 'inline code'],
+  ['CODE_FENCE', 'code', 'code fence'],
+  ['CODE_STRING', 'code', 'strings in fenced code'],
+  ['CODE_BG', 'code', 'background of a fence'],
+  ['OK', 'status', 'ok, ready'],
+  ['MUTED', 'status', 'muted text'],
+  ['SPENT', 'status', 'spent, limited'],
+  ['SLATE', 'status', 'neutral blue-grey'],
+  ['GREY', 'status', 'neutral grey'],
+  ['CYAN', 'status', 'cyan'],
+  ['FUCHSIA', 'status', 'fuchsia'],
+  ['WHITE', 'status', 'white'],
+  ['CORAL', 'status', 'coral'],
+];
+
+/* the scalar bindings, set by name (a live binding can only be assigned inside this module) */
+const SET = {
+  BORDER: v => (BORDER = v), HEADER: v => (HEADER = v), HINT: v => (HINT = v), SELECT_BG: v => (SELECT_BG = v), MARK_BG: v => (MARK_BG = v),
+  TEXT: v => (TEXT = v), REPLY: v => (REPLY = v), PROSE: v => (PROSE = v), ERROR: v => (ERROR = v), REMOTE: v => (REMOTE = v),
+  FILE: v => (FILE = v), TOKENS: v => (TOKENS = v), SIZES: v => (SIZES = v), TIMES: v => (TIMES = v), NUMBERS: v => (NUMBERS = v), ARROWS: v => (ARROWS = v),
+  SHELL_STRING: v => (SHELL_STRING = v), SHELL_OP: v => (SHELL_OP = v), SHELL_VAR: v => (SHELL_VAR = v), SHELL_PATH: v => (SHELL_PATH = v),
+  TEAL: v => (TEAL = v), LIME: v => (LIME = v), AMBER: v => (AMBER = v), VIOLET: v => (VIOLET = v), GREEN: v => (GREEN = v), RED: v => (RED = v), SKYBLUE: v => (SKYBLUE = v),
+  INLINE_CODE: v => (INLINE_CODE = v), CODE_FENCE: v => (CODE_FENCE = v), CODE_STRING: v => (CODE_STRING = v), CODE_BG: v => (CODE_BG = v),
+  OK: v => (OK = v), MUTED: v => (MUTED = v), SPENT: v => (SPENT = v), SLATE: v => (SLATE = v), GREY: v => (GREY = v), CYAN: v => (CYAN = v), FUCHSIA: v => (FUCHSIA = v), WHITE: v => (WHITE = v), CORAL: v => (CORAL = v),
+};
+const GET = {
+  BORDER: () => BORDER, HEADER: () => HEADER, HINT: () => HINT, SELECT_BG: () => SELECT_BG, MARK_BG: () => MARK_BG,
+  TEXT: () => TEXT, REPLY: () => REPLY, PROSE: () => PROSE, ERROR: () => ERROR, REMOTE: () => REMOTE,
+  FILE: () => FILE, TOKENS: () => TOKENS, SIZES: () => SIZES, TIMES: () => TIMES, NUMBERS: () => NUMBERS, ARROWS: () => ARROWS,
+  SHELL_STRING: () => SHELL_STRING, SHELL_OP: () => SHELL_OP, SHELL_VAR: () => SHELL_VAR, SHELL_PATH: () => SHELL_PATH,
+  TEAL: () => TEAL, LIME: () => LIME, AMBER: () => AMBER, VIOLET: () => VIOLET, GREEN: () => GREEN, RED: () => RED, SKYBLUE: () => SKYBLUE,
+  INLINE_CODE: () => INLINE_CODE, CODE_FENCE: () => CODE_FENCE, CODE_STRING: () => CODE_STRING, CODE_BG: () => CODE_BG,
+  OK: () => OK, MUTED: () => MUTED, SPENT: () => SPENT, SLATE: () => SLATE, GREY: () => GREY, CYAN: () => CYAN, FUCHSIA: () => FUCHSIA, WHITE: () => WHITE, CORAL: () => CORAL,
+};
+
+/** the editable colours in list order: { name, group, desc } */
+export const ENTRIES = LIST.map(([name, group, desc]) => ({ name, group, desc }));
+
+/** a '#rrggbb' string, lower-cased, or null */
+export const normalizeHex = v => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null);
+
+/** [r, g, b] of '#rrggbb' */
+export const hexToRgb = hex => [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16));
+
+/** '#rrggbb' of [r, g, b] */
+export const rgbToHex = rgb => `#${rgb.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
+
+/** the current colour of an entry, undefined for an unknown name */
+export function getColor(name) {
+  if(name.startsWith('STOPS.')) return STOPS[+name.slice(6)];
+  if(name.startsWith('TOOL_COLORS.')) return TOOL_COLORS[name.slice(12)];
+  return GET[name]?.();
+}
+
+/* the defaults are lower-case, as setColor() stores them, so a colour put back compares equal */
+const DEFAULTS = Object.fromEntries(LIST.map(([name]) => [name, getColor(name).toLowerCase()]));
+const listeners = new Set();
+let version = 0;
+
+/** the default colour of an entry */
+export const defaultColor = name => DEFAULTS[name];
+
+/** counts the changes, so a cache can tell it is stale */
+export const themeVersion = () => version;
+
+/** fn() runs after every change; returns the function that removes it */
+export function onThemeChange(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+const changed = () => {
+  ACCENT = STOPS[0];
+  WARN = STOPS[2];
+  version++;
+  for(const fn of listeners) fn();
+};
+
+function put(name, hex) {
+  if(name.startsWith('STOPS.')) STOPS[+name.slice(6)] = hex;
+  else if(name.startsWith('TOOL_COLORS.')) TOOL_COLORS[name.slice(12)] = hex;
+  else SET[name](hex);
+}
+
+/** sets an entry; false for an unknown name or a value that is not '#rrggbb' (nothing changes) */
+export function setColor(name, value) {
+  const hex = normalizeHex(value);
+  if(!hex || !(name in DEFAULTS)) return false;
+  if(getColor(name) !== hex) {
+    put(name, hex);
+    changed();
+  }
+  return true;
+}
+
+/** puts every entry of `colors` ({ name: '#rrggbb' }) in, the others back to their default; one change event */
+export function loadTheme(colors = {}) {
+  for(const name of Object.keys(DEFAULTS)) put(name, normalizeHex(colors?.[name]) ?? DEFAULTS[name]);
+  changed();
+}
+
+/** an entry back to its default */
+export const resetColor = name => setColor(name, DEFAULTS[name]);
+
+/** { name: hex } of the entries that differ from the defaults: what theme.json holds */
+export const themeOverrides = () => Object.fromEntries(Object.keys(DEFAULTS).filter(n => getColor(n) !== DEFAULTS[n]).map(n => [n, getColor(n)]));
+
+export const themePath = () => `${configDir()}/theme.json`;
+
+/** the colours saved in theme.json ({} when there is none or it cannot be read) */
+export function readTheme(path = themePath()) {
+  try {
+    const data = JSON.parse(loadFile(path) ?? '{}');
+    return data && typeof data === 'object' ? Object.fromEntries(Object.entries(data).filter(([n, v]) => n in DEFAULTS && normalizeHex(v))) : {};
+  } catch(e) {
+    return {};
+  }
+}
+
+/** writes the overrides to theme.json (an empty set writes `{}`); returns whether it worked */
+export const saveTheme = (path = themePath()) => writeConfigFile(path, `${JSON.stringify(themeOverrides(), null, 2)}\n`);
+
+/* the saved theme applies before any consumer builds a cache (no event: nobody listens yet) */
+for(const name of Object.keys(DEFAULTS)) put(name, DEFAULTS[name]);
+for(const [name, hex] of Object.entries(readTheme())) put(name, normalizeHex(hex));
+ACCENT = STOPS[0];
+WARN = STOPS[2];

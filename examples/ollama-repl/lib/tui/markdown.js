@@ -16,20 +16,28 @@
  *   `code` **b** *i* ~~s~~ [text](url)   inline styles
  */
 import { stripAnsi } from 'terminal';
-import { AMBER as AMBER_HEX, LIME as LIME_HEX, REPLY, TEAL as TEAL_HEX } from '../palette.js';
+import { AMBER as AMBER_HEX, LIME as LIME_HEX, onThemeChange, REPLY, TEAL as TEAL_HEX } from '../palette.js';
 
 const CSI = '\x1b[';
 const fg = hex => `${CSI}38;2;${[1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)).join(';')}m`;
 
-const TEAL = fg(TEAL_HEX);
-const AMBER = fg(AMBER_HEX);
-const LIME = fg(LIME_HEX);
+let TEAL = fg(TEAL_HEX);
+let AMBER = fg(AMBER_HEX);
+let LIME = fg(LIME_HEX);
 const VIOLET = fg('#c084fc');
 const GREEN = fg('#4ade80');
 const DIM = CSI + '2m';
 const BOLD = CSI + '1m';
 const RESET = CSI + '0m';
-const BASE = fg(REPLY);
+let BASE = fg(REPLY);
+
+/* the theme editor changes the colours while the REPL runs */
+onThemeChange(() => {
+  TEAL = fg(TEAL_HEX);
+  AMBER = fg(AMBER_HEX);
+  LIME = fg(LIME_HEX);
+  BASE = fg(REPLY);
+});
 
 /* the plain text of a reply in the reply color; every reset inside it (inline code, bold) starts the color again */
 const body = s => (s ? BASE + s.replaceAll(RESET, RESET + BASE) + RESET : s);

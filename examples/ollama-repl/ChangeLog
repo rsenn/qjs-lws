@@ -1,5 +1,17 @@
 2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/palette.js, lib/tui/theme-editor.js, lib/tui/chat-repl.js
+	(openThemeEditor), lib/tui/markdown.js, lib/tui/rawcolor.js,
+	lib/tui/session-browser.js, lib/look.js (highlight), repl.js (/theme),
+	tests/test-theme.js, doc/ARCHITECTURE.md, README.md, TODO.md: New. /theme
+	opens a full-screen colour editor (rgbPicker of qjs-modules) whose
+	changes recolour the running TUI at once; s saves the colours that
+	differ from the defaults to theme.json in the config directory, read when
+	palette.js is first imported. The palette is mutable (export let, STOPS
+	and TOOL_COLORS in place, onThemeChange) and the modules that cached a
+	colour at load re-derive it on a change. /theme list prints the colours,
+	/theme reset puts the defaults back.
+
 	* lib/agent/loop-control.js (createCoverage), tests/test-loop-control.js,
 	repl.js (runToolLoop), doc/ARCHITECTURE.md, TODO.md: New. A read_file
 	of lines that all lie inside an earlier read of the same file counts as
