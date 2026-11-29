@@ -1,5 +1,19 @@
 2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/project/file-refs.js (extractFileRefs, formatFileRefs), repl.js
+	(attachFiles), tests/test-file-refs.js, doc/ARCHITECTURE.md, README.md:
+	New isBareGlob: a token whose last path segment is only wildcards (*, **,
+	***, ./*, src/*, **/*) is not a glob and is ignored, not even named.
+	A glob that matches more than MAX_GLOB_FILES (8) files attaches nothing
+	and is named once with its count; literal paths are attached before a
+	glob's matches and a directory's picks. New attachLimits (WINDOW): the
+	total, per-file, file-count and broad-glob limits are a share (8%) of
+	the model's context window, so they follow /model; extractFileRefs takes
+	them as an argument and attachFiles gets ctxWindowNow ?? opts.numCtx.
+	At most 10 rows of "not attached", the note on screen lists at most 6
+	names. A glob like tests/test-*.js in a pasted plan no longer attaches
+	the first dozen of its matches.
+
 	* lib/palette.js, lib/tui/theme-editor.js, lib/tui/chat-repl.js
 	(openThemeEditor), lib/tui/markdown.js, lib/tui/rawcolor.js,
 	lib/tui/session-browser.js, lib/look.js (highlight), repl.js (/theme),

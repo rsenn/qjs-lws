@@ -58,7 +58,7 @@ import { ProviderFallback, classify, isGone } from './lib/clients/provider-fallb
 import { buildHandoff, buildKnowledge, HANDOFF_MODEL } from './lib/failover/handoff.js';
 import { buildBrief, briefSize, lastBrief } from './lib/project/project-brief.js';
 import { startBridge, pickModel } from './lib/gateway/bridge-process.js';
-import { extractFileRefs, formatFileBlocks, formatFileRefs, SOURCE_EXT } from './lib/project/file-refs.js';
+import { attachLimits, extractFileRefs, formatFileBlocks, formatFileRefs, SOURCE_EXT } from './lib/project/file-refs.js';
 import { saveAllBlocks } from './lib/project/file-blocks.js';
 import { TOOLS, executeTool, resetJournal, undoJournal, writeCount } from './lib/agent/tool-requests.js';
 import { looksLikeBindingPrompt, bindingContext } from './lib/project/binding-context.js';
@@ -530,12 +530,15 @@ function isQuickJsProject(root) {
   return false;
 }
 
-function attachFiles(prompt, root, fileExchange) {
-  const { files, skipped, large } = extractFileRefs(prompt, root);
+/** `window`: the model's context window in tokens, the attachments are limited to a share of it (attachLimits) */
+function attachFiles(prompt, root, fileExchange, window) {
+  const { files, skipped, large, broad } = extractFileRefs(prompt, root, attachLimits(window));
+  const few = (list, n = 6) => (list.length > n ? [...list.slice(0, n), `... ${list.length - n} more`] : list).join(', ');
 
-  if(skipped.length) console.log(note(`skipped, binary or unreadable: ${skipped.join(', ')}`, 'skip'));
-  if(large.length) console.log(note(`not attached, the model reads them on demand: ${large.map(f => `${f.path} (${Math.round(f.size / 1024)}k)`).join(', ')}`, 'skip'));
-  if(!files.length && !large.length) return { text: prompt, attached: [] };
+  if(skipped.length) console.log(note(`skipped, binary or unreadable: ${few(skipped)}`, 'skip'));
+  if(broad.length) console.log(note(`too broad, nothing attached: ${broad.map(b => `${b.pattern} (${b.count} files)`).join(', ')}`, 'skip'));
+  if(large.length) console.log(note(`not attached, the model reads them on demand: ${few(large.map(f => `${f.path} (${Math.round(f.size / 1024)}k)`))}`, 'skip'));
+  if(!files.length && !large.length && !broad.length) return { text: prompt, attached: [] };
 
   const attached = files.map(f => f.path);
 
@@ -544,7 +547,7 @@ function attachFiles(prompt, root, fileExchange) {
     fileExchange.recordSent(attached);
   }
 
-  return { text: [prompt, files.length ? formatFileBlocks(files, root) : '', formatFileRefs(large)].filter(Boolean).join('\n\n'), attached };
+  return { text: [prompt, files.length ? formatFileBlocks(files, root) : '', formatFileRefs(large, broad)].filter(Boolean).join('\n\n'), attached };
 }
 
 /** @returns {string[]} paths actually written (named "File:" blocks and auto-named anonymous ones alike) */
@@ -5835,7 +5838,7 @@ async function main() {
 
     const effectivePrompt = prompt;
 
-    const { text: withFiles, attached } = attachFiles(effectivePrompt, opts.root, fileExchange);
+    const { text: withFiles, attached } = attachFiles(effectivePrompt, opts.root, fileExchange, ctxWindowNow ?? opts.numCtx);
     log.prompt(effectivePrompt, attached);
 
     let finalText = withFiles;
