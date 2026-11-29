@@ -153,6 +153,13 @@ macro(build_libwebsockets)
     endif()
   endif()
 
+  # lws_config.h defines LWS_HAVE_LIBCAP, so libwebsockets.h includes <sys/capability.h>
+  # in every file that includes it: a built libcap's header has to be on the include path
+  # of the qjs-lws sources too (a host libcap-dev hid this, a sysroot has none)
+  if(LIBCAP_DEPS AND LWS_LIBCAP_INCLUDE_DIR_VALUE)
+    include_directories(${LWS_LIBCAP_INCLUDE_DIR_VALUE})
+  endif()
+
   # Variables the OpenSSL/brotli handling below may override with a built copy.
   # Remember what the caller had, so each build_libwebsockets() call (PIC and
   # non-PIC) starts from that and decides on its own whether to build.
@@ -179,6 +186,11 @@ macro(build_libwebsockets)
   unset(SSL_DEPS)
   unset(BROTLI_DEPS)
   set(LWS_C_FLAGS_FULL "${LIBWEBSOCKETS_C_FLAGS}")
+  # libwebsockets' own include_directories(${LIBCAP_INCLUDE_DIRS}) does not reach the
+  # websockets target here, so a built libcap's header goes in by flag
+  if(LIBCAP_DEPS AND LWS_LIBCAP_INCLUDE_DIR_VALUE)
+    string(APPEND LWS_C_FLAGS_FULL " -idirafter ${LWS_LIBCAP_INCLUDE_DIR_VALUE}")
+  endif()
   set(LWS_BROTLI_LIBRARIES_VALUE "brotlienc;brotlidec")
 
   # Toolchains with their own libc headers (musl-gcc) don't see the kernel's

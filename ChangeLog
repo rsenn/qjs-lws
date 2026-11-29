@@ -686,3 +686,5 @@
 	* cmake/subst-lib-imports.cmake: Rewrite '../../lib/ imports of the
 	installed script.
 	* cmake/BuildOpenSSL.cmake: Android NDK builds use OpenSSL's android-* target (ANDROID_NDK_ROOT, NDK bin on PATH, -D__ANDROID_API__) instead of a host-ABI build; CMakeLists.txt: no -lpthread on Android (2026-11-29)
+	* cmake/BuildLibwebsockets.cmake: The include directory of a built libcap is on the include path of the qjs-lws sources too (libwebsockets.h includes <sys/capability.h> once LWS_HAVE_LIBCAP is set; a sysroot without libcap-dev failed) (2026-11-29)
+	* cmake/BuildLibwebsockets.cmake: The built libcap header directory also goes into the libwebsockets external build as -idirafter in CMAKE_C_FLAGS: its own include_directories() of LIBCAP_INCLUDE_DIRS never reached the websockets target (2026-11-29)
