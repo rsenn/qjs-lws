@@ -1,10 +1,11 @@
 /**
  * Static gate for every JS example that ships in the docs and on the site.
  *
- *   qjsm tools/site/check-examples.js [-v]
+ *   qjsm tools/check-examples.js [-v]
  *
  * For each ```js block in README.md, ChangeLog.md, doc/ ** .md and the
- * <x-code> blocks in landing.html it checks two things:
+ * <x-code> blocks in the landing page (rsenn/rsenn sites/qjs-lws/landing.html, when that checkout sits
+ * next to this one) it checks two things:
  *
  *   1. it parses (via the AsyncFunction constructor - parses, never runs);
  *   2. every name it imports from 'lws'/'lws.so' actually exists in the
@@ -15,7 +16,7 @@
  * way a doc example rots, and it is invisible to a parse-only pass.
  *
  * Needs the built module on the module path:
- *   qjsm -I build/x86_64-linux-debug tools/site/check-examples.js
+ *   qjsm -I build/x86_64-linux-debug tools/check-examples.js
  *
  * Exits non-zero if anything fails.
  */
@@ -24,7 +25,7 @@ import * as std from 'std';
 import * as os from 'os';
 
 const SELF = import.meta.url.replace(/^file:\/\//, '').replace(/\/[^/]*$/, '');
-const ROOT = SELF + '/../..';
+const ROOT = SELF + '/..';
 
 /* The built native module, wherever this checkout put it. */
 const NATIVE = (() => {
@@ -57,7 +58,7 @@ function readdirRec(dir, out = []) {
 function sources() {
   const list = [ROOT + '/README.md', ROOT + '/ChangeLog.md'];
   for (const p of readdirRec(ROOT + '/doc')) if (p.endsWith('.md')) list.push(p);
-  list.push(ROOT + '/tools/site/landing.html');
+  list.push(ROOT + '/../../rsenn/sites/qjs-lws/landing.html');
   return list.sort();
 }
 
