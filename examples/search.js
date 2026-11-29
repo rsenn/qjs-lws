@@ -84,7 +84,30 @@ function interleave(lists) {
   return merged;
 }
 
+function usage() {
+  return `Usage: search.js [OPTIONS] [QUERY...]
+
+Web search through SerpApi (needs SERP_API_KEY in the environment).
+
+Options:
+  -n, --limit NUM       return at most NUM results (default: all pages)
+  -e, --engine NAME     search engine, repeatable or comma-separated
+                        (${Object.keys(ENGINES).join(', ')}; default: google)
+      --all             use every engine
+      --json            print results as JSON
+      --plain           print only the result links, one per line
+  -h, --help            show this help and exit
+
+Without QUERY, searches for "quickjs native modules".
+`;
+}
+
 async function main() {
+  if(scriptArgs.includes('-h') || scriptArgs.includes('--help')) {
+    puts(usage());
+    exit(0);
+  }
+
   const apiKey = process.env.SERP_API_KEY;
   if(!apiKey) {
     console.error('SERP_API_KEY environment variable not set');
@@ -102,6 +125,10 @@ async function main() {
   for(let i = 0; i < args.length; i++) {
     if((args[i] === '-n' || args[i] === '--limit') && args[i + 1]) {
       limit = parseInt(args[i + 1], 10);
+      if(!(limit > 0)) {
+        console.error(`Invalid number of results: ${args[i + 1]}`);
+        exit(1);
+      }
       args.splice(i, 2);
       i--;
     } else if((args[i] === '-e' || args[i] === '--engine') && args[i + 1]) {
