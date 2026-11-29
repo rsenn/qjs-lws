@@ -20,17 +20,17 @@ const CSI = '\x1b[';
 export const fg = hex => `${CSI}38;2;${[1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)).join(';')}m`;
 export const bg = hex => `${CSI}48;2;${[1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)).join(';')}m`;
 
-let TEAL, LIME, AMBER, VIOLET, GREEN, RED, SKYBLUE;
+let TEAL_SGR, LIME_SGR, AMBER_SGR, VIOLET_SGR, GREEN_SGR, RED_SGR, SKYBLUE_SGR;
 
 /* derived from the palette, again after every change (the theme editor) */
 const derive = () => {
-  TEAL = fg(P.TEAL);
-  LIME = fg(P.LIME);
-  AMBER = fg(P.AMBER);
-  VIOLET = fg(P.VIOLET);
-  GREEN = fg(P.GREEN);
-  RED = fg(P.RED);
-  SKYBLUE = fg(P.SKYBLUE);
+  TEAL_SGR = fg(P.TEAL);
+  LIME_SGR = fg(P.LIME);
+  AMBER_SGR = fg(P.AMBER);
+  VIOLET_SGR = fg(P.VIOLET);
+  GREEN_SGR = fg(P.GREEN);
+  RED_SGR = fg(P.RED);
+  SKYBLUE_SGR = fg(P.SKYBLUE);
 };
 
 derive();
@@ -50,9 +50,9 @@ export const paint = (color, s) => (s === '' || !color ? s : `${color}${s}${RESE
  */
 export function colorJson(text) {
   return String(text).replace(/("(?:[^"\\\n]|\\.)*")(\s*:)?|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|\b(true|false|null)\b|([{}[\],:])/g, (m, str, colon, num, lit, punct) => {
-    if(str) return colon ? paint(TEAL, str) + paint(DIM, colon) : paint(LIME, str);
-    if(num) return paint(AMBER, num);
-    if(lit) return paint(VIOLET, lit);
+    if(str) return colon ? paint(TEAL_SGR, str) + paint(DIM, colon) : paint(LIME_SGR, str);
+    if(num) return paint(AMBER_SGR, num);
+    if(lit) return paint(VIOLET_SGR, lit);
     return paint(DIM, punct);
   });
 }
@@ -94,18 +94,18 @@ export function colorContent(text, { code = false } = {}) {
       if(fenced || code) return highlight(line);
 
       if(/^(diff --git|index |\+\+\+ |--- )/.test(line)) return paint(BOLD, line);
-      if(/^@@/.test(line)) return paint(VIOLET, line);
-      if(/^\+/.test(line)) return paint(GREEN, line);
-      if(/^-/.test(line) && !/^-{3,}\s*$/.test(line)) return paint(RED, line);
+      if(/^@@/.test(line)) return paint(VIOLET_SGR, line);
+      if(/^\+/.test(line)) return paint(GREEN_SGR, line);
+      if(/^-/.test(line) && !/^-{3,}\s*$/.test(line)) return paint(RED_SGR, line);
 
       const file = /^(File: )(.+)$/.exec(line);
-      if(file) return paint(DIM, file[1]) + paint(`${BOLD}${TEAL}`, file[2]);
+      if(file) return paint(DIM, file[1]) + paint(`${BOLD}${TEAL_SGR}`, file[2]);
 
       const grep = /^([^\s:][^\s:]*):(\d+):(.*)$/.exec(line);
-      if(grep) return `${paint(TEAL, grep[1])}${paint(DIM, ':')}${paint(AMBER, grep[2])}${paint(DIM, ':')}${grep[3]}`;
+      if(grep) return `${paint(TEAL_SGR, grep[1])}${paint(DIM, ':')}${paint(AMBER_SGR, grep[2])}${paint(DIM, ':')}${grep[3]}`;
 
-      if(/^\s*(error|Error|FAIL|fatal)\b/.test(line)) return paint(RED, line);
-      if(/^\[(handoff|compacted)\]/.test(line)) return paint(VIOLET, line);
+      if(/^\s*(error|Error|FAIL|fatal)\b/.test(line)) return paint(RED_SGR, line);
+      if(/^\[(handoff|compacted)\]/.test(line)) return paint(VIOLET_SGR, line);
       if(/^\(.*\)$/.test(line)) return paint(DIM, line);
       return line;
     })
@@ -123,7 +123,7 @@ export function colorArgs(args) {
 
   return entries
     .map(([key, value]) => {
-      const head = `${paint(TEAL, key)}${paint(DIM, ':')}`;
+      const head = `${paint(TEAL_SGR, key)}${paint(DIM, ':')}`;
       if(typeof value === 'string' && value.includes('\n'))
         return `${head}\n${value
           .split('\n')
@@ -152,7 +152,7 @@ export function colorMeta(text) {
 
       if(inHeaders) {
         const h = /^(\s+)([^:]+)(:\s*)(.*)$/.exec(line);
-        return h ? `${h[1]}${paint(VIOLET, h[2])}${paint(DIM, h[3])}${h[4]}` : line;
+        return h ? `${h[1]}${paint(VIOLET_SGR, h[2])}${paint(DIM, h[3])}${h[4]}` : line;
       }
 
       const m = /^(\S[\S ]{0,10}?)(\s+)(.*)$/.exec(line);
@@ -163,9 +163,9 @@ export function colorMeta(text) {
 
       if(key.trim() === 'status') {
         const code = parseInt(value, 10);
-        v = paint(code >= 500 ? RED : code >= 400 ? AMBER : GREEN, value);
-      } else if(/^(requested|model|routed via|platform|provider|trail)/.test(key)) v = paint(TEAL, value);
-      else v = value.replace(/\b\d[\d.,]*(?:ms|s|k|M|%)?\b/g, n => paint(AMBER, n));
+        v = paint(code >= 500 ? RED_SGR : code >= 400 ? AMBER_SGR : GREEN_SGR, value);
+      } else if(/^(requested|model|routed via|platform|provider|trail)/.test(key)) v = paint(TEAL_SGR, value);
+      else v = value.replace(/\b\d[\d.,]*(?:ms|s|k|M|%)?\b/g, n => paint(AMBER_SGR, n));
 
       return `${paint(DIM, key)}${gap}${v}`;
     })
@@ -205,7 +205,7 @@ export function lastLines(text, max = 6000) {
 }
 
 export function colorReasoning(text) {
-  const BASE = fg(P.PROSE);
+  const BASE_SGR = fg(P.PROSE);
   const TOKEN = /`[^`\n]*`?|"[^"\n]*"|\*\*[^*\n]+\*\*|(?<![\w.])\d+(?:\.\d+)?(?![\w.])/g;
   let fenced = false;
 
@@ -220,20 +220,20 @@ export function colorReasoning(text) {
 
     const marker = /^(\s*)([-*+]|\d+\.)/.exec(line);
     const head = /^(#{1,6})/.exec(line);
-    let out = BASE;
+    let out = BASE_SGR;
     let rest = line;
 
     if(marker) {
-      out += marker[1] + (/^\d/.test(marker[2]) ? fg(P.HEADER) : fg(P.INLINE_CODE)) + marker[2] + BASE;
+      out += marker[1] + (/^\d/.test(marker[2]) ? fg(P.HEADER) : fg(P.INLINE_CODE)) + marker[2] + BASE_SGR;
       rest = line.slice(marker[0].length);
     } else if(head) {
-      out += fg(P.HEADER) + head[1] + BASE;
+      out += fg(P.HEADER) + head[1] + BASE_SGR;
       rest = line.slice(head[0].length);
     }
 
     out += rest.replace(TOKEN, m => {
       const color = m[0] === '`' || m[0] === '"' ? fg(P.INLINE_CODE) : m[0] === '*' ? BOLD : fg(P.CODE_STRING);
-      return color + m + BASE;
+      return color + m + BASE_SGR;
     });
     return out + RESET;
   };

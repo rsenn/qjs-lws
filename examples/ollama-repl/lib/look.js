@@ -14,25 +14,28 @@ import * as widgets from 'terminal/widgets';
 import { bigText, keyValue } from 'terminal/widgets';
 import { piped } from './ansi.js';
 import { fmtNum } from './session/usage-stats.js';
-import { ACCENT, ARROWS, ERROR, FILE, NUMBERS, REMOTE, SHELL_OP, SHELL_PATH, SHELL_STRING, SHELL_VAR, SIZES, STOPS, TEXT, TIMES, TOKENS, TOOL_COLORS, WARN } from './palette.js';
+import { onThemeChange, ACCENT, ARROWS, ERROR, FILE, NUMBERS, REMOTE, SHELL_OP, SHELL_PATH, SHELL_STRING, SHELL_VAR, SIZES, STOPS, TEXT, TIMES, TOKENS, TOOL_COLORS, WARN } from './palette.js';
 
 /* colors, defined in palette.js */
+export let C = { FILE, TOKENS, SIZES, TIMES, NUMBERS, ARROWS, STOPS, ACCENT, WARN, REMOTE, TEXT, ERROR, SHELL_OP, SHELL_PATH, SHELL_STRING, SHELL_VAR };
+onThemeChange(() => Object.assign(C, { FILE, TOKENS, SIZES, TIMES, NUMBERS, ARROWS, STOPS, ACCENT, WARN, REMOTE, TEXT, ERROR, SHELL_OP, SHELL_PATH, SHELL_STRING, SHELL_VAR }));
+
 export { FILE, TOKENS, SIZES, TIMES, NUMBERS, ARROWS, STOPS, ACCENT, WARN };
 
 /** the marker in front of a model reply: waves rising into the sun, in the gradient (single-width glyphs only) */
-export const replyMark = () => `${gradient('≋≈☼', STOPS)} `;
+export const replyMark = () => `${gradient('≋≈☼', C.STOPS)} `;
 
 /** the marker in front of a line that arrived over the control socket, instead of a typed one */
-export const remoteMark = () => `${style('⇄', { fg: ACCENT })} ${style('remote', { fg: ACCENT, bold: true })} ${style('❯', { fg: STOPS[1] })}`;
+export const remoteMark = () => `${style('⇄', { fg: C.ACCENT })} ${style('remote', { fg: C.ACCENT, bold: true })} ${style('❯', { fg: C.STOPS[1] })}`;
 
 /** the text of a remote line: dark grey, so the marker stands out */
-export const remoteText = text => style(text, { fg: REMOTE });
+export const remoteText = text => style(text, { fg: C.REMOTE });
 
 /** the control socket line: where it listens and how to talk to it, in colour */
 export const controlNote = (path, name) =>
   piped
     ? `(control socket: ${path}, session name: ${name} - ollama-repl-ctl -s ${name} send ...)`
-    : `${style('⇄', { fg: ACCENT })} ${style('control socket', { fg: ACCENT, bold: true })} ${style(path, { fg: FILE })} ${style('·', { dim: true })} ${style('session', { fg: ACCENT })} ${style(name, { fg: STOPS[1], bold: true })} ${style('·', { dim: true })} ${style(`ollama-repl-ctl -s ${name} send …`, { fg: WARN })}`;
+    : `${style('⇄', { fg: C.ACCENT })} ${style('control socket', { fg: C.ACCENT, bold: true })} ${style(path, { fg: C.FILE })} ${style('·', { dim: true })} ${style('session', { fg: C.ACCENT })} ${style(name, { fg: C.STOPS[1], bold: true })} ${style('·', { dim: true })} ${style(`ollama-repl-ctl -s ${name} send …`, { fg: C.WARN })}`;
 
 const N = String.raw`\d[\d.,]*`;
 const HL_RE = new RegExp(
@@ -67,7 +70,7 @@ export function highlight(text, base = {}) {
   for(const m of String(text).matchAll(HL_RE)) {
     const kind = Object.keys(m.groups).find(k => m.groups[k] !== undefined);
     if(m.index > at) out += style(text.slice(at, m.index), base);
-    out += style(kind === 'arrow' ? ARROW[m[0]] : m[0], kind === 'arrow' ? { fg: ARROWS, bold: true } : { fg: HL[kind] });
+    out += style(kind === 'arrow' ? ARROW[m[0]] : m[0], kind === 'arrow' ? { fg: C.ARROWS, bold: true } : { fg: HL[kind] });
     at = m.index + m[0].length;
   }
 
@@ -94,32 +97,33 @@ export function paintText(text, base = {}) {
 }
 
 /** a file name or path in the file colour */
-export const file = text => style(text, { fg: FILE });
+export const file = text => style(text, { fg: C.FILE });
 
 /** "label: rest": the label bold in `color`, the rest painted (file names, numbers) */
 function labelled(text, color) {
   const m = /^([A-Za-z][\w ]{1,24}):( [^]*)?$/.exec(text);
-  if(!m) return paintText(text, { fg: TEXT }, true);
-  return `${style(m[1] + ':', { fg: color, bold: true })}${m[2] ? paintText(m[2], { fg: TEXT }, true) : ''}`;
+  if(!m) return paintText(text, { fg: C.TEXT }, true);
+  return `${style(m[1] + ':', { fg: color, bold: true })}${m[2] ? paintText(m[2], { fg: C.TEXT }, true) : ''}`;
 }
 
 /** icon and colour of each kind of note() */
 const NOTES = {
-  info: ['ⓘ', ACCENT],
-  ok: ['✓', ARROWS],
-  warn: ['⚠', WARN],
-  skip: ['⤼', STOPS[1]],
-  attach: ['📎', ACCENT],
-  link: ['⇄', ACCENT],
-  wait: ['◌', ACCENT],
-  resume: ['↻', STOPS[1]],
-  quit: ['⏻', WARN],
-  explore: ['⌕', ACCENT],
+  info: ['ⓘ', () => C.ACCENT],
+  ok: ['✓', () => C.ARROWS],
+  warn: ['⚠', () => C.WARN],
+  skip: ['⤼', () => C.STOPS[1]],
+  attach: ['📎', () => C.ACCENT],
+  link: ['⇄', () => C.ACCENT],
+  wait: ['◌', () => C.ACCENT],
+  resume: ['↻', () => C.STOPS[1]],
+  quit: ['⏻', () => C.WARN],
+  explore: ['⌕', () => C.ACCENT],
 };
 
 /** a one-line message: an icon in the accent colour, then the text dimmed; piped, the old `(text)` */
 export const note = (text, kind = 'info') => {
-  const [icon, colour] = NOTES[kind] ?? NOTES.info;
+  const [icon, colorFn] = NOTES[kind] ?? NOTES.info;
+  const colour = typeof colorFn === 'function' ? colorFn() : colorFn;
   return piped ? `(${text})` : `${style(icon, { fg: colour })} ${labelled(text, colour)}`;
 };
 
