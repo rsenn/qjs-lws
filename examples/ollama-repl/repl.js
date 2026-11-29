@@ -1,4 +1,5 @@
 #!/usr/bin/env qjsm
+import { openThemeEditor } from "./lib/tui/theme-editor.js";
 /**
  * A Claude-Code-style REPL that talks to a local Ollama model (default:
  * qwen2.5-coder, over a kept-alive HTTP connection - lib/clients/ollama-client.js,
@@ -129,7 +130,7 @@ import { enableCapabilities, queryCapabilities } from 'terminal/capabilities';
 import { keyValue, statusBar } from 'terminal/widgets';
 import { piped, dim, red, green, wrapHanging } from './lib/ansi.js';
 
-import { ENTRIES as THEME_ENTRIES, defaultColor, getColor, loadTheme, saveTheme, ACCENT, ARROWS, CORAL, CYAN, ERROR, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
+import { themePath, ENTRIES as THEME_ENTRIES, defaultColor, getColor, loadTheme, saveTheme, ACCENT, ARROWS, CORAL, CYAN, ERROR, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
 /* rmSync throws on a missing file, os.remove did not */
 const removeFile = path => rmSync(path, { force: true });
 
@@ -1084,7 +1085,12 @@ function setVerbose(on) {
 const shownMessages = new WeakMap();
 
 const ROLE_COLOR = { system: ACCENT, user: WARN, assistant: ARROWS, tool: SHELL_VAR };
-onThemeChange(() => Object.assign(ROLE_COLOR, { system: ACCENT, user: WARN, assistant: ARROWS, tool: SHELL_VAR }));
+onThemeChange(() => {
+  ROLE_COLOR.system = ACCENT;
+  ROLE_COLOR.user = WARN;
+  ROLE_COLOR.assistant = ARROWS;
+  ROLE_COLOR.tool = SHELL_VAR;
+});
 
 /** messages as text for a panel: a colored role line, then the content */
 /** a tool call's arguments, one "→ key: value" each: a command in ``` ```, a long or multi-line text in a fenced block, else the value */
@@ -4615,6 +4621,18 @@ async function main() {
       baseMessageCount = systemPrompt ? 1 : 0;
       saveSession();
       console.log(note('context cleared', 'ok'));
+      return;
+    }
+
+    if(prompt.startsWith('/theme')) {
+      const args = prompt.split(' ').slice(1);
+      if(args[0] === 'reset') {
+        try { std.remove(themePath()); } catch(e) {}
+        loadTheme({});
+        console.log('theme reset to defaults');
+      } else {
+        openThemeEditor();
+      }
       return;
     }
 
