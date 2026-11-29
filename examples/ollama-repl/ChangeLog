@@ -1,3 +1,34 @@
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/agent/loop-control.js (createCoverage), tests/test-loop-control.js,
+	repl.js (runToolLoop), doc/ARCHITECTURE.md, TODO.md: New. A read_file
+	of lines that all lie inside an earlier read of the same file counts as
+	a repeat for the loop guard (two such rounds end the loop). The tool
+	still runs and the model gets the real result, only the counting
+	changes. A write or a command forgets the earlier reads.
+
+	* lib/agent/loop-control.js (stopLine), tests/test-loop-control.js,
+	repl.js (runToolLoop), doc/ARCHITECTURE.md, TODO.md: New. Every stop by
+	the harness says why in one line and as a loop event: the round limit,
+	repeated calls, no new information, and the nudge limit. The note on a
+	call written as text on the withdrawn round only says it was not run.
+
+	* lib/agent/loop-control.js (hadToolError, shouldRetryItem),
+	tests/test-loop-control.js, repl.js (for_each item loop),
+	doc/ARCHITECTURE.md, TODO.md: New. A for_each item that wrote nothing is
+	retried in a fresh conversation only after a tool error, not after a
+	plain answer, which a second request only repeats. An item without a
+	change and without an error prints (no change made).
+
+	* lib/agent/loop-control.js, tests/test-loop-control.js, repl.js
+	(runToolLoop, asksForChange, parseArgs, USAGE), lib/events.js,
+	doc/ARCHITECTURE.md, README.md, TODO.md: New. Loop control. The nudge
+	("You have not changed anything yet") fires only for an order, not for a
+	question or after a reply that asks the user something. A round that
+	wrote nothing and brought under 20% new result lines is stale, and
+	--max-stale N (default 4, 0 = off) stale rounds in a row withdraw the
+	tools so the model answers from what it has; a loop event says so.
+
 2026-11-26  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lib/failover/continuation.js, repl.js (chatRound, chatRoundOnce): New.

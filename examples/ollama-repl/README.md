@@ -213,7 +213,7 @@ choice, TUI, persistence), see `doc/ARCHITECTURE.md`.
 
 ```sh
 qjsm examples/ollama-repl/repl.js [--provider ollama|gemini|openai|freellm|bridge] [--model NAME] [--host localhost] [--port 11434] [--root .] [--no-stream] [-x [-x]] [--failsafe] [--no-tui]
-        [--num-ctx N] [--think [MODE]] [--temperature T] [--max-rounds N] [--token-budget N] [--yes]
+        [--num-ctx N] [--think [MODE]] [--temperature T] [--max-rounds N] [--max-stale N] [--token-budget N] [--yes]
 ```
 
 (`qjsm`, not `qjs` - the REPL's service loop needs `os`/`std` available as
@@ -241,7 +241,11 @@ model's own default applies) or low|medium|high. A model that cannot
 think rejects `on`. The reasoning text is not
 shown, only the answer.
 `--temperature` (default 0.2) keeps edits repeatable. `--max-rounds`
-(default 40) caps tool-calling rounds per prompt. `--token-budget N`
+(default 40) caps tool-calling rounds per prompt. `--max-stale N`
+(default 4, 0 = off) stops the loop earlier when N rounds in a row bring
+nothing new (no file written, under 20% of the result lines unseen in this
+prompt): the tools are withdrawn and the model answers from what it has.
+`--token-budget N`
 caps the prompt+completion tokens one run spends (default 1000000 for a
 provider reached directly: cerebras, gemini, `openai:NAME`; 0 = no limit,
 the default for ollama and the freellm gateway): the tool loop stops
@@ -953,7 +957,9 @@ it prints. It is the same conversation, not a new one: the terminal shows the
 remote line, in full and in green, as `[remote]> ...`, then the usual output:
 attachments, spinner, the model's reply, tool calls. Anything the REPL adds to
 the conversation behind the scenes is shown too: `(nudge: ...)` when it sends
-the model back to work, `(added to the prompt: ...)` for the for_each hint.
+the model back to work (only for an order such as `add a test`, never for a
+question such as `how do I add a test?`), `(added to the prompt: ...)` for the
+for_each hint.
 
 ```sh
 ollama-repl --listen --name alpha       # in a terminal (--name: default is the model name)

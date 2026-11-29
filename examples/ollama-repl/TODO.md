@@ -31,6 +31,10 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
 
 ## Uncommitted and open right now
 
+- **Loop control** (in progress 2026-11-29, design in `doc/ARCHITECTURE.md` "Loop control"): (1) the nudge only for imperative
+  requests, (2) the progress stop `--max-stale`, (3) the `for_each` retry only after a tool error, (4) a stop reason line for every stop, (5) covered reads
+  count as repeats. Done in `lib/agent/loop-control.js`, wired in `runToolLoop` and the `for_each` item loop. Open: fuzzy rules for `grep` and `list_directory` if such loops show up;
+  an optional `done` tool for models that call tools reliably. `--max-stale` is not saved in `session.json` (like `--token-budget`).
 - **Session management** (done 2026-11-26, design in `doc/ARCHITECTURE.md` "Sessions"): atomic versioned `session.json`,
   saved settings in `state.json` restored on a plain start, project-based key with legacy adoption, `/sessions`,
   `--sessions`, prune, log tag. Still open: the `--resume` temp file stays (it carries `allowPaid` and the `--no-*`
