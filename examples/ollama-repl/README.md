@@ -28,6 +28,10 @@ driven in your own browser (`--provider bridge`).
   of failing to resolve - top-level files first, then newest-first within
   each depth, not just "whatever's newest anywhere in the tree" (which
   tended to pick every result from one deeply-nested subdirectory).
+  Attaching is limited, and the limits follow the model's context window (about 8% of it: 8 KB and 2 files at 16k,
+  30 KB and 7 files at 128k, 64 KB and 12 files at the top): a glob that matches more files than that allows
+  attaches nothing (it is named once, with its count), a bare wildcard (`*`, `**`, `./*`, `src/*`) is not a glob at all, literal paths are attached before a glob's matches and a
+  directory's picks, and the rest is named with size and lines. See `doc/ARCHITECTURE.md`, "Attaching files named in a prompt".
   Referencing one specific file also has its direct local imports/
   `#include`s extracted (`lib/project/imports.js`, a regex-based parser +
   `os.readdir()`-backed resolver) and named - not attached - in a note

@@ -947,6 +947,36 @@ history) used up a quota that `/usage` never showed.
 - **Failover line.** The line names the candidate by its own `label` (`ollama/qwen3:4b-instruct`), not by running the
   client's label function on the candidate record (that printed `cerebras/undefined`).
 
+### Attaching files named in a prompt (decided 2026-11-29)
+
+`attachFiles` (`lib/project/file-refs.js` `extractFileRefs`) reads the paths, globs and directories typed in a prompt.
+A glob such as `tests/test-*.js` once matched about 60 files and the first 12 in alphabetical order were attached
+(a quarter of the context for files nobody asked for). The rules now:
+
+- **The limits follow the model.** `attachLimits(window)` turns the context window in tokens (`ctxWindowNow ?? opts.numCtx`,
+  the number the status line, compaction and `/brief` use; read per prompt, so a `/model` switch changes it) into the
+  limits of one message. Attached text may take about 8% of the window (3 characters per token):
+  `total = clamp(window * 3 * 0.08, 8 KB, 64 KB)`, one file `clamp(0.4 * total, 4 KB, 20 KB)`, the file count
+  `clamp(floor(total / 4 KB), 2, 12)`, the broad-glob limit `clamp(files + 2, 4, 14)`. Examples: a 16k window (the
+  `--num-ctx` default) 8 KB / 4 KB / 2 files / 4 matches; 128k 30 KB / 12 KB / 7 / 9; 1M the caps, 64 KB / 20 KB /
+  12 / 14. An unknown window counts as 16384. Not used yet: the room that is left in the window (a long conversation
+  attaches as much as a fresh one).
+- **A bare wildcard is not a glob at all.** A token whose last path segment has nothing but wildcards in it
+  (`*`, `**`, `***`, `?`, `[...]`, `{...}`; so also `./*`, `src/*`, `**/*`, `lib/**`) names no file: it is ignored,
+  not expanded, not counted, not mentioned (make output and shell prose are full of them). A wildcard next to
+  something literal (`*.js`, `test-*`, `src/*.c`) is a glob and still bound by the limit below. A directory is
+  attached by `src/` (a few of its source files), not by `src/*`.
+- **A broad glob attaches nothing.** A glob that matches more files than the glob limit is too broad to mean "these
+  files": none of its matches is attached or listed one by one. The message names it once: "`tests/test-*.js` matches 63
+  files, none attached (too broad): name the files you mean, or use grep / list_directory". (A pasted plan or a make
+  log that mentions `*.js` or `lib/*` no longer floods the request.)
+- **Priority.** The budget is spent on literal file paths first (in prompt order), then on the matches of a narrow
+  glob, then on the picks of a directory (`src/`). Before, whatever came first in the text won.
+- What does not fit is named with size and lines (`Not attached`), at most `MAX_REFS` 10 rows and "... and N more".
+- **The note on screen** lists at most 6 names of files not attached and counts the rest.
+- Unchanged: `MAX_DIR_FILES` 4, templates (`lib/{name}.c`, `<name>.c`) are not paths, generated and binary files
+  are only named or skipped.
+
 ### Session browser (decided 2026-11-26)
 
 `/sessions` in the TUI opens a full-screen browser (`lib/tui/session-browser.js`, hosted by `ChatREPL#openSessionBrowser`
