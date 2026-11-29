@@ -83,6 +83,7 @@ import { Gateway, FREELLM_URL } from './lib/gateway/freellm.js';
 import { pickNext, probeModel, isTransient } from './lib/failover/standby.js';
 import { shouldAskAgain, withContinuation } from './lib/failover/continuation.js';
 import { diagnose } from './lib/agent/diagnose.js';
+import { CHANGE_REQUEST, createCoverage, createProgress, shouldNudge, shouldRetryItem, stopLine, wantsChange } from './lib/agent/loop-control.js';
 import { deepBudget } from './lib/gateway/probe-context.js';
 import { proxyLatency } from './lib/session/usage-baseline.js';
 import { costText, Exploration, isTransientProbe, probeBrief, probeCells } from './lib/gateway/exploration.js';
@@ -138,6 +139,10 @@ const removeFile = path => rmSync(path, { force: true });
    re-requesting) runaway cost, not just literal infinite loops. */
 const DEFAULT_MAX_ROUNDS = 40;
 
+/* Stale rounds in a row (no write, under 20% new result lines) after which the
+   tools are withdrawn and the model answers from what it has, 0 = never. */
+const DEFAULT_MAX_STALE = 4;
+
 /* Maximum nudges sent when the model answers in prose instead of making
    changes - after this many nudges the harness stops and returns the
    response, even if no file was written. */
@@ -172,6 +177,7 @@ const USAGE = [
     'ollama: let the model think before answering. MODE is detect (default: on if `ollama show` lists the "thinking" capability, else off), on (default when the flag has no MODE), off, auto (send nothing, the model decides) or low|medium|high (gpt-oss). `on` errors on models without that capability; thinking is much slower on a model running partly on the CPU.',
   ],
   ['--max-rounds N', 'tool-calling rounds per prompt (default 40).'],
+  ['--max-stale N', 'rounds in a row that bring nothing new (no write, under 20% new result lines) after which the tools are withdrawn and the model answers from what it has (default 4, 0 = off).'],
   ['--token-budget N', 'prompt+completion tokens one run may spend, checked before every model round (default 1000000 for a direct hosted provider: cerebras, gemini, openai:NAME; 0 = no limit, and the default for ollama and the freellm gateway). /budget shows and changes it.'],
   ['--no-system', 'start without the built-in system prompt (tools and project scan stay); set one later with /system. For controllers that bring their own.'],
   ['--no-tui', 'plain scrolling output instead of the full-terminal interface (input box and status line at the bottom). The TUI is used only when stdin and stdout are a terminal.'],
@@ -227,7 +233,7 @@ const USAGE = [
 
 function parseArgs(argv) {
   loadEnvFile(); /* ~/.config/ollama-repl/env, before anything reads FREELLMAPI_* */
-  const base = { ...{ mode: DEFAULT_MODE, provider: 'freellm', model: undefined, host: 'localhost', port: 11434, root: '.', stream: true, debug: false, failsafe: false, numCtx: 16384, temperature: 0.2, maxRounds: DEFAULT_MAX_ROUNDS, yes: false, listen: undefined, noSystem: false, name: undefined, think: 'detect', resume: undefined, fallbackModel: undefined, compactAt: 80, sessionId: undefined }, ...globalSettings() };
+  const base = { ...{ mode: DEFAULT_MODE, provider: 'freellm', model: undefined, host: 'localhost', port: 11434, root: '.', stream: true, debug: false, failsafe: false, numCtx: 16384, temperature: 0.2, maxRounds: DEFAULT_MAX_ROUNDS, maxStale: DEFAULT_MAX_STALE, yes: false, listen: undefined, noSystem: false, name: undefined, think: 'detect', resume: undefined, fallbackModel: undefined, compactAt: 80, sessionId: undefined }, ...globalSettings() };
   /* the options the command line sets (not the defaults or settings.json): saved session settings never override them */
   const given = new Set();
   const opts = new Proxy(base, { set: (t, k, v) => (given.add(k), (t[k] = v), true) });
@@ -272,6 +278,7 @@ function parseArgs(argv) {
     } else if(arg === '--num-ctx') opts.numCtx = +argv[++i];
     else if(arg === '--temperature') opts.temperature = +argv[++i];
     else if(arg === '--max-rounds') opts.maxRounds = +argv[++i];
+    else if(arg === '--max-stale') opts.maxStale = +argv[++i];
     else if(arg === '--token-budget') opts.tokenBudget = +argv[++i];
     else if(arg === '--yes' || arg === '-y') opts.mode = 'auto';
     else if(arg === '--mode') opts.mode = argv[++i];
@@ -477,21 +484,15 @@ link for something that needs none of it):
 /** @returns {{ text: string, attached: string[] }} */
 const NUDGE = `You have not changed anything yet. Do not print file contents or code in your reply - make the change with a tool call now: for_each if the job repeats over many things, otherwise insert_above or edit_file (read_file first if you need to see the code).`;
 
-/** Phrases that indicate a report-only / investigation task where NO code changes should be made. */
-const REPORT_ONLY = /\b(do not|don't|do NOT)\s+(make|do|perform)\s+(any\s+)?(code\s+)?changes?\b|\b(just|only)\s+(read|investigate|analyze|inspect|examine|look)\b|\breport\s+(your\s+)?findings?\b|\binvestigation\s+only\b|\bno\s+(code\s+)?changes?\b|\b(read|analysis|inspection)\s+only\b/i;
-
-/** True if the conversation's latest user request (not a nudge) asks to modify code or files. */
+/** True if the conversation's latest user request (not a nudge) orders a change of code or files, a question does not (lib/agent/loop-control.js). */
 function asksForChange(messages) {
   const users = messages.filter(m => m.role === 'user' && m.content !== NUDGE);
   const last = users[users.length - 1];
   const text = last?.request ?? last?.content ?? '';
   /* `request` is what was typed; `content` also carries attached file
      contents, whose code ("add", "update", ...) must not read as a request */
-  return CHANGE_REQUEST.test(text) && !REPORT_ONLY.test(text);
+  return wantsChange(text);
 }
-
-/** the verbs of a request to modify code or files */
-const CHANGE_REQUEST = /\b(add|insert|change|fix|refactor|rename|remove|delete|write|create|update|implement|replace|document|comment|convert|rewrite)\b/i;
 
 /* Least privilege for a batch item: a task that is only about adding comments
    gets insert_above but not edit_file/write_file. Measured with qwen3.5:4b:
@@ -1967,12 +1968,22 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
   const toolCache = new Map();
   let repeatRounds = 0;
   const writesAtStart = writeCount; // this loop's own changes, not an earlier item's
+  const progress = createProgress({ limit: opts.maxStale ?? DEFAULT_MAX_STALE });
+  let stopNoted = false;
+  const coverage = createCoverage();
 
   for(let round = 0; ; round++) {
     checkStop();
     /* a takeover candidate is being assessed (considerTakeover): the running model pauses at this step */
     await takeoverHook?.hold(messages);
-    const final = round >= opts.maxRounds - 1 || repeatRounds >= MAX_REPEAT_ROUNDS;
+    const stalled = progress.stalled();
+    const final = round >= opts.maxRounds - 1 || repeatRounds >= MAX_REPEAT_ROUNDS || stalled;
+    const stopText = stopLine({ round, maxRounds: opts.maxRounds, repeatRounds, maxRepeat: MAX_REPEAT_ROUNDS, staleRounds: progress.staleRounds, stalled });
+    if(stopText && !stopNoted) {
+      stopNoted = true;
+      if(!opts.quiet) console.log(note(stopText));
+      emit('loop', stopText, 'warn');
+    }
     /* the budget of the run is spent: no request goes out, not even for a `continue` (a prompt restarts maxRounds, the budget stays) */
     if(opts.tokenBudget > 0 && spentTokens() >= opts.tokenBudget) {
       const text = `token budget reached: ${fmtNum(spentTokens())} of ${fmtNum(opts.tokenBudget)} tokens spent in this run, stopped before the next request - /budget N raises the limit, /budget off removes it`;
@@ -1993,7 +2004,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       const text = extractTextToolCalls(result.content, tools);
       if(text.toolCalls) {
         result.content = text.content;
-        if(!opts.quiet) console.log(note(`${repeatRounds >= MAX_REPEAT_ROUNDS ? 'repeated calls' : `round limit (${opts.maxRounds})`} reached - the model's next call (${text.toolCalls.map(tc => tc.name).join(', ')}) was not run; say "continue" to go on${repeatRounds >= MAX_REPEAT_ROUNDS ? '' : ', or raise --max-rounds'}`));
+        if(!opts.quiet) console.log(note(`the model's next call (${text.toolCalls.map(tc => tc.name).join(', ')}) was not run`));
       }
     }
 
@@ -2004,11 +2015,19 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       /* A change was asked for, but the model answered in prose (typically by
          printing the "updated" file) without touching anything - qwen2.5-coder
          does this. Send it back to work, up to MAX_NUDGES times. */
-      if(!final && opts.mode !== 'plan' && nudges < MAX_NUDGES && writeCount === writesAtStart && asksForChange(messages)) {
+      const last = messages.filter(m => m.role === 'user' && m.content !== NUDGE).at(-1);
+      if(shouldNudge({ request: last?.request ?? last?.content ?? '', reply: result.content, nudges, max: MAX_NUDGES, wrote: writeCount !== writesAtStart, final, mode: opts.mode })) {
         nudges++;
         if(!opts.quiet) console.log(note(`nudge: ${NUDGE}`));
         messages.push({ role: 'user', content: NUDGE });
         continue;
+      }
+
+      /* the nudges are used up and the model still answered in prose: say so instead of ending silently */
+      if(nudges >= MAX_NUDGES && shouldNudge({ request: last?.request ?? last?.content ?? '', reply: result.content, nudges: 0, max: MAX_NUDGES, wrote: writeCount !== writesAtStart, final, mode: opts.mode })) {
+        const text = `stopped: no change after ${nudges} nudges, the model answered in prose`;
+        if(!opts.quiet) console.log(note(text));
+        emit('loop', text, 'warn');
       }
 
       return result.content;
@@ -2031,10 +2050,13 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
           : `error: you already made this exact ${tc.name} call (${seen}x) - repeating it will not change the result. Try a different approach (different arguments, read_file to re-check the current contents first) or stop and explain what is blocking you.`;
         if(!opts.quiet) console.log(note(`repeated ${tc.name} call - ${cached ? 'returned cached result' : 'skipped'}`));
         log.toolResults(`${tc.name}(${JSON.stringify(tc.args)})\n${output}`);
+        progress.result(output, { repeat: true });
         messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, content: output });
         continue;
       }
 
+      /* lines it already has: a repeat for the loop guard, the tool still runs (see "Loop control" in doc/ARCHITECTURE.md) */
+      const covered = tc.name === 'read_file' && coverage.covers(tc.args ?? {});
       let output;
       const selfEdit = WRITE_TOOLS.has(tc.name) && !opts.selfEdit && opts.mode !== 'plan' && touchesHarness(opts.root, tc.args);
       const asked = needsApproval(opts.mode, tc.name) || selfEdit;
@@ -2078,6 +2100,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
           stop();
           setPhase('idle');
         }
+        progress.result(output);
         messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, content: output });
         continue;
       }
@@ -2105,6 +2128,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       if((WRITE_TOOLS.has(tc.name) && !/^(error|\(declined)/.test(output ?? '')) || tc.name === 'run_command') {
         seenCalls.clear();
         toolCache.clear();
+        coverage.clear();
         if(tc.name === 'run_command') {
           seenCalls.set(sig, 1);
           toolCache.set(sig, { output, round });
@@ -2133,9 +2157,18 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       }
       control?.activity('toolresult', { name: tc.name, text: String(output).slice(0, 2000) });
       log.toolResults(`${tc.name}(${JSON.stringify(tc.args)})\n${output}`);
+      if(tc.name === 'read_file') coverage.add(tc.args ?? {}, output);
+
+      if(covered) {
+        repeats++;
+        if(!opts.quiet) console.log(note('read_file overlaps an earlier read - counted as a repeat'));
+      }
+
+      progress.result(output, { write: WRITE_TOOLS.has(tc.name) && !/^(error|\(declined)/.test(output ?? ''), repeat: covered });
       messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, content: output });
     }
 
+    progress.endRound();
     repeatRounds = repeats === result.toolCalls.length ? repeatRounds + 1 : 0;
   }
 }
@@ -4438,13 +4471,15 @@ async function main() {
         let writes = writeCount;
         let reply = await runToolLoop(client, subMessages, sub, log, confirmRun, askUser, abortRef);
 
-        /* nothing was written: a fresh conversation gets a second try (a
-           small model's failures here are mostly one-off, not systematic) */
-        if(!stopRequested && writeCount === writes && asksForChange(subMessages)) {
-          console.log(dim('  (no change made - retrying once)'));
+        /* nothing was written after a tool error: a fresh conversation gets a second try, without an error the
+           answer would only be repeated (lib/agent/loop-control.js shouldRetryItem) */
+        if(shouldRetryItem({ stopped: stopRequested, wrote: writeCount !== writes, messages: subMessages })) {
+          console.log(dim('  (no change made after a tool error - retrying once)'));
           subMessages.length = 2;
           reply = await runToolLoop(client, subMessages, sub, log, confirmRun, askUser, abortRef);
         }
+
+        if(!stopRequested && writeCount === writes && asksForChange(subMessages)) console.log(dim('  (no change made)'));
 
         const summary = (reply || '(no reply)').trim().split('\n')[0].slice(0, 200);
         console.log(dim(`  ${summary}`));

@@ -374,11 +374,58 @@ user line ─► ChatREPL.handleCmd ─► (busy? queue / immediate command / st
 2. **`chatRound`** → one model request (§10 for what wraps it).
 3. Text-written tool calls are converted (`extractTextToolCalls`).
 4. Assistant message pushed; if no tool calls: the **nudge** (the model was asked
-   to change something, wrote prose instead — up to `MAX_NUDGES`=2 re-prompts) or return.
+   to change something, wrote prose instead — up to `MAX_NUDGES`=2 re-prompts, see
+   "Loop control" below for when it fires) or return.
 5. Each tool call: loop guard (`seenCalls`, `toolCache`, `MAX_REPEAT_ROUNDS`),
    approval by mode (`needsApproval`, `confirmRun`, `approveWrite`, `approveSelf`),
    `executeTool(...)`, result pushed as a `tool` message. Final round
    (`maxRounds` or repeats) is sent with `toolChoice: 'none'`.
+
+**Loop control** (`lib/agent/loop-control.js`, pure functions with `tests/test-loop-control.js`).
+Two rules decide when the loop must not go on. Both are decisions, not tuning knobs: change the
+rule here first.
+
+- *The nudge fires only for an imperative request.* A request is a question when each of its
+  sentences is one: it ends with `?` or starts with how/why/what/which/where/when/who/is/are/
+  does/do/did/should, and is not a polite order (`can you ...`, `please ...`). `Why does X fail?
+  Fix it.` is imperative (one sentence is). A question is never nudged: the verbs of
+  `CHANGE_REQUEST` (`add`, `update`, `fix`, ...) appear in questions too, and "You have not
+  changed anything yet" after a complete answer made the model start over. A reply that ends
+  with `?` is a clarifying question to the user and is not nudged either. The other conditions
+  stay: no write yet, not plan mode, not the final round, at most `MAX_NUDGES`.
+- *The progress stop.* A round is **stale** when it wrote nothing successfully and fewer than
+  20% of its non-blank result lines (trimmed) are new in this turn; a repeated call (cached or
+  skipped) counts as no new lines. A result with no line counts as the one line `(empty)`, so the
+  first empty search result is news and the second is not. A successful write resets the count.
+  After `--max-stale N` stale rounds in a row (default 4, 0 = off) the next round is the final
+  one, as for `--max-rounds`: tools withdrawn (`toolChoice: 'none'`), the model answers from
+  what it has. The stop is announced (see the next rule). This also catches a model that rereads the same file in ranges after the
+  answer is known; reading ever new material is only bounded by `--max-rounds`.
+- *A covered read is a repeat.* A `read_file` with `start` and/or `end` whose lines all lie inside
+  an earlier `read_file` of the same path in this turn (a whole file that was not truncated, or a
+  range) is a repeat for `MAX_REPEAT_ROUNDS`, so two rounds of rereads end the loop instead of
+  four stale ones. The tool still runs and the model gets the real result (a cached slice would be
+  wrong after an elided result, a truncated read or an edit); only the counting changes, and the
+  harness prints `read_file overlaps an earlier read - counted as a repeat`. A write or a command
+  forgets all earlier reads, as it does for exact repeats. A partial overlap is not a repeat (it
+  brings new lines), a read of the whole file is only an exact repeat, and `grep` and
+  `list_directory` have no fuzzy rule: a reworded pattern or a subdirectory can bring new lines and
+  nobody saw those loop yet.
+- *Every stop by the harness says why.* One line, printed before the request that ends the loop
+  and emitted as a `loop` event (`warn`): `stopped: <why> - tools withdrawn, the model answers from
+  what it has; say "continue" to go on`, with `, or raise --max-rounds` after the round limit.
+  `<why>` is the same calls repeated for N rounds, no new information for N rounds, or the round
+  limit (N) reached (in that order when several hold). The nudge limit is announced when it is
+  hit: `stopped: no change after N nudges, the model answered in prose`. The token budget and a
+  stop by the user already had their own lines. A call the model wrote as text on the withdrawn
+  round gets a second line, `the model's next call (...) was not run`.
+- *The `for_each` item retry.* An item whose loop wrote nothing is run again once in a fresh
+  conversation only when the first run hit a tool error (a tool result starting with `error`;
+  `(declined` is the user's choice and is not one). A run without error that wrote nothing
+  was a complete answer or a refusal in prose, and a second identical request gets the same
+  answer at the same cost: the item is reported `(no change made)` and the batch goes on.
+  The retry is also skipped when the user stopped the batch.
+- Not changed: `MAX_REPEAT_ROUNDS` (exact repeats), `maxRounds`.
 
 **`chatRoundOnce`** is one request: spinner, verbose panels (`showPanel`),
 `client.chat`/`chatStream`, streamed text through `MarkdownStream`, reasoning
