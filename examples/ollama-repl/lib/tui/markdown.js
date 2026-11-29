@@ -16,27 +16,29 @@
  *   `code` **b** *i* ~~s~~ [text](url)   inline styles
  */
 import { stripAnsi } from 'terminal';
-import { AMBER as AMBER_HEX, LIME as LIME_HEX, onThemeChange, REPLY, TEAL as TEAL_HEX } from '../palette.js';
+import { AMBER, LIME, onThemeChange, REPLY, TEAL, VIOLET, OK } from '../palette.js';
 
 const CSI = '\x1b[';
 const fg = hex => `${CSI}38;2;${[1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)).join(';')}m`;
 
-let TEAL = fg(TEAL_HEX);
-let AMBER = fg(AMBER_HEX);
-let LIME = fg(LIME_HEX);
-const VIOLET = fg('#c084fc');
-const GREEN = fg('#4ade80');
+let TEAL_SGR = fg(TEAL);
+let AMBER_SGR = fg(AMBER);
+let LIME_SGR = fg(LIME);
+let BASE = fg(REPLY);
+let VIOLET_SGR = fg(VIOLET);
+let GREEN_SGR = fg(OK);
 const DIM = CSI + '2m';
 const BOLD = CSI + '1m';
 const RESET = CSI + '0m';
-let BASE = fg(REPLY);
 
 /* the theme editor changes the colours while the REPL runs */
 onThemeChange(() => {
-  TEAL = fg(TEAL_HEX);
-  AMBER = fg(AMBER_HEX);
-  LIME = fg(LIME_HEX);
+  TEAL_SGR = fg(TEAL);
+  AMBER_SGR = fg(AMBER);
+  LIME_SGR = fg(LIME);
   BASE = fg(REPLY);
+  VIOLET_SGR = fg(VIOLET);
+  GREEN_SGR = fg(OK);
 });
 
 /* the plain text of a reply in the reply color; every reset inside it (inline code, bold) starts the color again */
@@ -50,9 +52,9 @@ const KEYWORDS = new Set(
 export function highlight(line) {
   return line.replace(/(\/\/.*$|#(?!include|define)\s.*$|\/\*.*?\*\/)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|\b(\d[\d_.xXa-fA-F]*)\b|\b([A-Za-z_]\w*)\b/g, (m, comment, str, num, word) => {
     if(comment) return DIM + comment + RESET;
-    if(str) return LIME + str + RESET;
-    if(num) return AMBER + num + RESET;
-    return KEYWORDS.has(word) ? VIOLET + word + RESET : word;
+    if(str) return LIME_SGR + str + RESET;
+    if(num) return AMBER_SGR + num + RESET;
+    return KEYWORDS.has(word) ? VIOLET_SGR + word + RESET : word;
   });
 }
 
@@ -62,7 +64,7 @@ export function inline(text) {
     .split(/(`[^`]+`)/)
     .map((part, k) =>
       k % 2
-        ? AMBER + part.slice(1, -1) + RESET
+        ? AMBER_SGR + part.slice(1, -1) + RESET
         : part
             .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (m, a, b) => BOLD + (a ?? b) + RESET)
             .replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\*)/g, (m, pre, t) => `${pre}${CSI}3m${t}${RESET}`)
@@ -107,12 +109,12 @@ export class MarkdownStream {
     if(this.#code !== null) return `${DIM}│${RESET} ${highlight(l)}`;
 
     let m;
-    if((m = /^(#{1,6})\s+(.*)$/.exec(l))) return (m[1].length === 1 ? BOLD + TEAL : m[1].length === 2 ? BOLD + AMBER : BOLD) + stripAnsi(inline(m[2])) + RESET;
+    if((m = /^(#{1,6})\s+(.*)$/.exec(l))) return (m[1].length === 1 ? BOLD + TEAL_SGR : m[1].length === 2 ? BOLD + AMBER_SGR : BOLD) + stripAnsi(inline(m[2])) + RESET;
     if(/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) return DIM + '─'.repeat(40) + RESET;
-    if((m = /^(\s*)>\s?(.*)$/.exec(l))) return `${m[1]}${TEAL}▎${RESET} ${DIM}${inline(m[2])}${RESET}`;
-    if((m = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(l))) return `${m[1]}${m[2] === ' ' ? '☐' : GREEN + '☑' + RESET} ${body(inline(m[3]))}`;
-    if((m = /^(\s*)[-*+]\s+(.*)$/.exec(l))) return `${m[1]}${TEAL}•${RESET} ${body(inline(m[2]))}`;
-    if((m = /^(\s*)(\d+)([.)])\s+(.*)$/.exec(l))) return `${m[1]}${TEAL}${m[2]}${m[3]}${RESET} ${body(inline(m[4]))}`;
+    if((m = /^(\s*)>\s?(.*)$/.exec(l))) return `${m[1]}${TEAL_SGR}▎${RESET} ${DIM}${inline(m[2])}${RESET}`;
+    if((m = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(l))) return `${m[1]}${m[2] === ' ' ? '☐' : GREEN_SGR + '☑' + RESET} ${body(inline(m[3]))}`;
+    if((m = /^(\s*)[-*+]\s+(.*)$/.exec(l))) return `${m[1]}${TEAL_SGR}•${RESET} ${body(inline(m[2]))}`;
+    if((m = /^(\s*)(\d+)([.)])\s+(.*)$/.exec(l))) return `${m[1]}${TEAL_SGR}${m[2]}${m[3]}${RESET} ${body(inline(m[4]))}`;
     if(/^\s*\|.*\|\s*$/.test(l)) return body(inline(l).replace(/\|/g, DIM + '│' + RESET));
 
     return body(inline(l));
