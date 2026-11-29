@@ -39,8 +39,7 @@ let shellArgv;
 
 function resolveShell() {
   if(shellArgv) return shellArgv;
-
-  shellArgv = exec(['shish', '-c', 'exit 0'], { block: true }) === 0 ? ['shish', '-c'] : ['/bin/sh', '-c'];
+  shellArgv = ['/bin/sh', '-c'];
   return shellArgv;
 }
 
@@ -66,58 +65,62 @@ function scratchFile() {
  * @returns {Promise<{ output: string, status: number|null, timedOut: boolean }>}
  */
 export async function runCommand(cmd, { cwd = '.', timeoutMs = 20000 } = {}) {
-  const fd = scratchFile();
-  const pid = exec([...resolveShell(), cmd], { block: false, stdout: fd, stderr: fd, cwd });
+  try {
+    const fd = scratchFile();
+    const pid = exec(['sh', '-c', cmd], { block: false, stdout: fd, stderr: fd, cwd });
+    if (pid < 0) return { output: 'exec returned ' + pid, status: pid, timedOut: false };
+    const deadline = Date.now() + timeoutMs;
+    let timedOut = false;
+    let tooBig = false;
+    let status = null;
 
-  const deadline = Date.now() + timeoutMs;
-  let timedOut = false;
-  let tooBig = false;
-  let status = null;
+    for(;;) {
+      if(!timedOut && !tooBig) {
+        const over = Date.now() > deadline;
+        tooBig = !over && seek(fd, 0, SEEK_END) > MAX_FILE_BYTES;
 
-  for(;;) {
-    if(!timedOut && !tooBig) {
-      const over = Date.now() > deadline;
-      tooBig = !over && seek(fd, 0, SEEK_END) > MAX_FILE_BYTES;
+        if(over || tooBig) {
+          timedOut = over;
 
-      if(over || tooBig) {
-        timedOut = over;
-
-        try {
-          kill(pid, SIGKILL);
-        } catch(e) {
-          /* already exited */
+          try {
+            kill(pid, SIGKILL);
+          } catch(e) {
+            /* already exited */
+          }
         }
+      }
+
+      const [rpid, st] = waitpid(pid, timedOut || tooBig ? 0 : WNOHANG);
+
+      if(rpid === pid) {
+        status = st;
+        break;
+      }
+
+      await new Promise(resolve => setTimeout(resolve, POLL_MS));
+    }
+
+    let out = '';
+    const buf = new Uint8Array(4096);
+
+    seek(fd, 0, SEEK_SET);
+
+    for(;;) {
+      const n = read(fd, buf.buffer, 0, buf.length);
+      if(n <= 0) break;
+
+      out += toString(buf.buffer.slice(0, n));
+
+      if(out.length > MAX_OUTPUT_BYTES) {
+        out = out.slice(0, MAX_OUTPUT_BYTES) + '\n... (truncated)';
+        break;
       }
     }
 
-    const [rpid, st] = waitpid(pid, timedOut || tooBig ? 0 : WNOHANG);
+    close(fd);
 
-    if(rpid === pid) {
-      status = st;
-      break;
-    }
-
-    await new Promise(resolve => setTimeout(resolve, POLL_MS));
+    return { output: timedOut ? `${out}\n... (timed out after ${timeoutMs}ms, process killed)` : tooBig ? `${out}\n... (more than ${MAX_FILE_BYTES >> 20} MB of output, process killed)` : out, status, timedOut };
+  } catch(err) {
+    return { output: 'ERROR: ' + err.stack + ' / ' + err.message, status: 1, timedOut: false };
   }
-
-  let out = '';
-  const buf = new Uint8Array(4096);
-
-  seek(fd, 0, SEEK_SET);
-
-  for(;;) {
-    const n = read(fd, buf.buffer, 0, buf.length);
-    if(n <= 0) break;
-
-    out += toString(buf.buffer.slice(0, n));
-
-    if(out.length > MAX_OUTPUT_BYTES) {
-      out = out.slice(0, MAX_OUTPUT_BYTES) + '\n... (truncated)';
-      break;
-    }
-  }
-
-  close(fd);
-
-  return { output: timedOut ? `${out}\n... (timed out after ${timeoutMs}ms, process killed)` : tooBig ? `${out}\n... (more than ${MAX_FILE_BYTES >> 20} MB of output, process killed)` : out, status, timedOut };
 }
