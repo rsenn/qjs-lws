@@ -685,3 +685,4 @@
 	the source directory: a second module instance was loaded from it).
 	* cmake/subst-lib-imports.cmake: Rewrite '../../lib/ imports of the
 	installed script.
+	* cmake/BuildOpenSSL.cmake: Android NDK builds use OpenSSL's android-* target (ANDROID_NDK_ROOT, NDK bin on PATH, -D__ANDROID_API__) instead of a host-ABI build; CMakeLists.txt: no -lpthread on Android (2026-11-29)

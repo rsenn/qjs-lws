@@ -602,7 +602,12 @@ if(OPENSSL_SSL_LIBRARY AND OPENSSL_CRYPTO_LIBRARY)
   endif(NOT OPENSSL_LIBRARIES)
 endif(OPENSSL_SSL_LIBRARY AND OPENSSL_CRYPTO_LIBRARY)
 
-list(APPEND OPENSSL_LIBRARIES pthread dl)
+# bionic has no libpthread (it is in libc)
+if(ANDROID)
+  list(APPEND OPENSSL_LIBRARIES dl)
+else(ANDROID)
+  list(APPEND OPENSSL_LIBRARIES pthread dl)
+endif(ANDROID)
 
 macro(target_link TARGET)
   # only when libwebsockets itself was built against it: probing the host would
