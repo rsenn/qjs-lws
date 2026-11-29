@@ -1005,8 +1005,47 @@ and with `/sessions list` the same sessions are printed as the text table; `/ses
   changes says so once (key line) and a second `q` closes and keeps them for this run only.
 - **Piped / no TUI.** `/theme` prints the entries with their hex; `/theme reset` deletes `theme.json` and resets
   the running palette.
-- Not in this version: typing a hex value, mouse (the wheel is up/down as in the browser; `rgbKey` can take a
-  mouse key but the editor does not enable mouse reporting), several named themes, light-background themes.
+- Not in this version: typing a hex value, several named themes, light-background themes. Mouse and the preview pane
+  are the next step, below.
+
+#### Theme editor: pick a colour from a preview (decided 2026-11-29, not built yet)
+
+To change a colour "directly", the editor shows a sample screen and the user points at a cell; the entry that coloured
+the cell is selected and edited with the sliders. There is no way to read what the terminal shows at a cell (the
+terminal owns its screen, `terminal/screen.js` is only a write buffer), and a shadow screen would need a terminal
+emulator (scroll regions, scrollback), so the sample is **built by us** and its cells are known by construction.
+
+- **Sample.** A fixed set of lines made with the real functions of `look.js`, `markdown.js` and `rawcolor.js`: banner
+  line, panel with border and header, a tool line per kind, a note, a warning, an error, highlighted text (file,
+  tokens, size, time, number, arrow), a model reply with inline code and a fenced block, a diff, a shell command, a
+  selected and a marked row, the status colours. `sampleLines()` returns the lines as strings.
+- **Cell map.** `cellMap(lines)` renders the sample **once with every entry set to a unique marker colour** (entry
+  `i` is `#0000` + `i` in two hex digits, `palette.js` `setColor` without the change event, restored afterwards),
+  parses the SGR of the result (`38;2` and `48;2`, resets, bold and dim kept as they are) into rows of cells
+  `{ ch, fg, bg }` and turns each marker back into the entry index. Two entries with the same real hex stay
+  distinct, which a lookup by colour could not do. The map is rebuilt when the width changes, not on every colour
+  change (the entry of a cell does not change with its colour).
+- **Gradients.** `gradient()` blends the three `STOPS`; a blended marker is not a marker. A cell whose colour is no
+  marker maps to the nearest of `STOPS.0..2` by its position in the run (first third, middle third, last third).
+- **Drawing.** The preview is drawn with the real colours: the same lines as the sample, not the marker version. It
+  sits in the editor between the list and the picker, or full width when the terminal is wide enough (list left,
+  preview right). Which entry is selected is shown by an underline on the cells that use it (a cell map lookup, no
+  re-render needed).
+- **Selecting.** The left button on a preview cell selects the entry of that cell's foreground (the background when
+  the cell has no foreground marker, e.g. a selected row); `Tab` on the list or `p` moves a cell cursor in the preview
+  (arrow keys, Enter selects), for terminals without a mouse. A cell without a marker (plain text in the terminal's
+  own colour) says so in the key line and selects nothing.
+- **Mouse.** The editor enables mouse reporting while open (`mouseEnable`) and restores the TUI's setting on close;
+  `decodeKeys` of the raw input gives the mouse key. The wheel keeps scrolling the list (3 rows). The sliders take
+  the mouse too: `rgbKey` with the picker's screen position (`row`, `col`, `width`); `rgbPicker`'s lines start at
+  column 3 (two spaces of indent).
+- **Tests.** `sampleLines()` fits the width; `cellMap` finds every entry that the sample uses; two entries with the
+  same hex map apart; a gradient cell maps to a `STOPS` entry; a click at a known cell selects the expected entry
+  (all without a terminal). Entries the sample cannot show are listed by the test, so a new palette entry that is not
+  in the sample is noticed.
+- **Open.** Colours that only appear in situations the sample cannot stage (a spinner state, the raw verbose view
+  of a long response) are reachable by the list only. Picking from the real transcript (tagging `style()` output at
+  write time) is not planned.
 
 `XDG_CACHE_HOME`/`XDG_CONFIG_HOME` override the bases (tests set them to a temp dir).
 All JSON writes use `writeConfigFile` (write + rename). Persisted data survives
