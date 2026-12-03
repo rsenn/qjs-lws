@@ -1050,25 +1050,36 @@ emulator (scroll regions, scrollback), so the sample is **built by us** and its 
   tokens, size, time, number, arrow), a model reply with inline code and a fenced block, a diff, a shell command, a
   selected and a marked row, the status colours. `sampleLines()` returns the lines as strings.
 - **Cell map.** `cellMap(lines)` renders the sample **once with every entry set to a unique marker colour** (entry
-  `i` is `#0000` + `i` in two hex digits, `palette.js` `setColor` without the change event, restored afterwards),
-  parses the SGR of the result (`38;2` and `48;2`, resets, bold and dim kept as they are) into rows of cells
-  `{ ch, fg, bg }` and turns each marker back into the entry index. Two entries with the same real hex stay
+  `i` is `#0000` + `i` in two hex digits; at most 255 entries, a test checks it). The markers go in with
+  `loadTheme()` (one change event, because look.js, markdown.js and rawcolor.js cache SGR strings and only re-derive
+  on the event) and the saved colours go back the same way in a `finally`; the sample is therefore built between the
+  two events by `sampleLines()` called inside `cellMap`. The SGR of the result is parsed by `sgrCells()` of
+  qjs-modules (`terminal/style`: generic, rows of `{ ch, w, fg, bg, bold, dim, ... }`, state carried across lines;
+  ollama-repl only adds the marker lookup) and each marker is turned back into the entry index. Two entries with the same real hex stay
   distinct, which a lookup by colour could not do. The map is rebuilt when the width changes, not on every colour
   change (the entry of a cell does not change with its colour).
 - **Gradients.** `gradient()` blends the three `STOPS`; a blended marker is not a marker. A cell whose colour is no
   marker maps to the nearest of `STOPS.0..2` by its position in the run (first third, middle third, last third).
-- **Drawing.** The preview is drawn with the real colours: the same lines as the sample, not the marker version. It
-  sits in the editor between the list and the picker, or full width when the terminal is wide enough (list left,
-  preview right). Which entry is selected is shown by an underline on the cells that use it (a cell map lookup, no
-  re-render needed).
+- **Drawing.** The preview is drawn with the real colours: the same lines as the sample, not the marker version
+  (`previewLines`, which re-emits the parsed cells and underlines those of the selected entry). It sits **right of the
+  list** when the terminal has `WIDE_COLS` (112) columns or more (the list takes `LIST_WIDTH` 50, the preview the rest,
+  at most 120); narrower terminals have no preview, the list keeps the whole width (the first plan, a preview between
+  list and picker, would take the rows the list needs). The preview is scrolled so that the first row that shows the
+  selected entry is in view (`previewTop`); the map is rebuilt when the width changes, not on every colour change.
 - **Selecting.** The left button on a preview cell selects the entry of that cell's foreground (the background when
-  the cell has no foreground marker, e.g. a selected row); `Tab` on the list or `p` moves a cell cursor in the preview
-  (arrow keys, Enter selects), for terminals without a mouse. A cell without a marker (plain text in the terminal's
-  own colour) says so in the key line and selects nothing.
-- **Mouse.** The editor enables mouse reporting while open (`mouseEnable`) and restores the TUI's setting on close;
-  `decodeKeys` of the raw input gives the mouse key. The wheel keeps scrolling the list (3 rows). The sliders take
-  the mouse too: `rgbKey` with the picker's screen position (`row`, `col`, `width`); `rgbPicker`'s lines start at
-  column 3 (two spaces of indent).
+  the cell has no foreground marker, e.g. a selected row); the list cursor goes there and the focus stays on the list.
+  `Tab` or `p` on the list (when the preview is shown; on a narrow terminal Tab still goes to the picker) moves a cell
+  cursor in the preview, drawn in reverse video, starting at the first cell of the selected entry: arrows and
+  `hjkl`, PgUp/PgDn, Home/End move it, Enter selects the entry of that cell, Esc, Tab or `q` go back. A cell without a
+  marker (plain text in the terminal's own colour) says so in the key line and selects nothing. The left button on a
+  list row selects that entry too (a heading row does nothing).
+- **Mouse.** While open the editor needs mouse reports: when the TUI has them on already (`tui.mouse`, passed as the
+  `mouse` option) it only uses them, otherwise it turns them on (`mouseEnable`) and off on close. `chat-repl.js`
+  `handleMouse` hands the raw report to the editor's `mouse()` when the pager has one; `decodeKeys` of the raw input
+  gives the mouse key (1-based `x`, `y`). The wheel moves the list 3 rows; over the picker's three slider rows it
+  changes that slider instead. A click on a slider sets the channel to the column (`rgbKey` with `row` the screen row
+  of the first slider, `col` 3 because `rgbPicker`'s lines start after two spaces of indent, and `width`). A drag is
+  not followed: the TUI enables reports in `click` mode, which sends no motion.
 - **Tests.** `sampleLines()` fits the width; `cellMap` finds every entry that the sample uses; two entries with the
   same hex map apart; a gradient cell maps to a `STOPS` entry; a click at a known cell selects the expected entry
   (all without a terminal). Entries the sample cannot show are listed by the test, so a new palette entry that is not

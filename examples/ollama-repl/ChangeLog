@@ -1,3 +1,47 @@
+2026-12-03  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/tui/theme-editor.js (ThemeEditor key, mouse, pickerWidth),
+	lib/tui/theme-cellmap.js (previewLines, entryOfCell, firstCellOf),
+	lib/tui/chat-repl.js (handleMouse, openThemeEditor),
+	tests/test-theme-sample.js, doc/ARCHITECTURE.md, README.md: Pick a
+	colour from the preview. A click on a preview cell selects the entry
+	of its foreground (else background), a click on a list row selects
+	that entry, the wheel moves the list 3 rows or a slider when over the
+	picker, a click on a slider sets the channel (rgbKey with the picker's
+	screen position). Tab or p on the list moves a cell cursor (reverse
+	video) in the preview, Enter selects its entry; a cell with no theme
+	colour says so in the key line. On a narrow terminal Tab still goes to
+	the picker. The editor turns mouse reports on only when the TUI has
+	them off (new option mouse); handleMouse passes the raw report to a
+	pager that has a mouse method. A drag is not followed (the TUI uses
+	click mode).
+
+	* lib/tui/theme-editor.js (ThemeEditor, previewWidth, LIST_WIDTH,
+	WIDE_COLS), lib/tui/theme-cellmap.js (previewLines, firstRowOf),
+	tests/test-theme-sample.js, doc/ARCHITECTURE.md: The theme editor draws
+	the sample screen right of the list on a terminal of 112 columns or
+	more, in the real colours, the cells of the highlighted entry
+	underlined and the preview scrolled to the entry's first row. The list
+	keeps its own width (50) beside it; a narrower terminal has no preview.
+	The design doc now says so (it had the preview between list and
+	picker).
+
+	* lib/tui/theme-sample.js (sampleLines), lib/tui/theme-cellmap.js
+	(cellMap, entryAt, entryOfColor, usedEntries, marker),
+	tests/test-theme-sample.js, doc/ARCHITECTURE.md, BUGS: New. The sample
+	screen of the theme editor (a line per tool kind, notes, a reply, a
+	diff, the raw views, the selected and marked rows, the status colours,
+	all made with the real functions of look.js, markdown.js and
+	rawcolor.js) and the map of which palette entry coloured which cell.
+	cellMap renders the sample once with every entry set to a marker
+	colour (loadTheme, one change event in and one out, so the modules
+	that cache SGR strings follow), parses the result with sgrLines of
+	qjs-modules and turns each marker back into its entry; two entries
+	with the same hex stay apart and a gradient cell maps to the nearest
+	stop. The test lists every entry the sample does not show. The design
+	doc now says the markers go in with loadTheme, not setColor without
+	the event, which left the cached colours stale.
+
 2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lib/project/file-refs.js (extractFileRefs, formatFileRefs), repl.js
