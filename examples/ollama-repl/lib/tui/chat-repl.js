@@ -745,6 +745,7 @@ export class ChatREPL extends REPL {
     this.#pager = new ThemeEditor({
       ...o,
       out: stdout,
+      mouse: this.tui.mouse,
       header: this.pagerHeader,
       sync: this.tui.sync,
       onClose: () => {
@@ -867,6 +868,9 @@ export class ChatREPL extends REPL {
    * ignored.
    */
   handleMouse(keys) {
+    /* a full-screen view that takes the mouse itself (the theme editor: clicks, sliders) */
+    if(this.#pager?.mouse) return void this.#pager.mouse(keys);
+
     const b = +(/<(\d+)/.exec(keys)?.[1] ?? -1);
     if(b !== 64 && b !== 65) return;
 

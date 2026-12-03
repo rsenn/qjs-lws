@@ -115,7 +115,9 @@ driven in your own browser (`--provider bridge`).
   (swatch, name, hex, `*` when changed) and the rgb sliders of the highlighted one. Enter goes to the sliders (Up/Down
   channel, Left/Right 1, Shift 16, Home/End 0/255, Enter back), `r` resets a colour, `R` all, `s` saves
   `~/.config/ollama-repl/theme.json` (only the colours that differ from the defaults), `u` goes back to the saved
-  state, `q` closes. Every change shows at once in the whole TUI. `/theme list` prints the colours, `/theme reset`
+  state, `q` closes. On a terminal of 112 columns or more a sample screen sits right of the list, the cells of the
+  highlighted colour underlined: click a cell (or `Tab`/`p`, arrows, Enter) to pick the colour that draws it; the
+  wheel scrolls the list, a click on a slider row sets the channel. Every change shows at once in the whole TUI. `/theme list` prints the colours, `/theme reset`
   puts the defaults back and saves. Design in `doc/ARCHITECTURE.md`, "Theme editor".
 - **`/sessions` (session browser), `--sessions`.** In the TUI `/sessions` opens a full-screen browser: the saved
   sessions as a list that scrolls (the highlighted row has a background; `*` is this session, `●` one that runs in
