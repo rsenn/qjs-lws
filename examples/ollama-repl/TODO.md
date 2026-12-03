@@ -31,8 +31,37 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
 
 ## Uncommitted and open right now
 
-- **Theme editor** (done 2026-11-29, design in `doc/ARCHITECTURE.md` "Theme editor"): `/theme`, live recolor, `theme.json`. Built 2026-12-03: `sampleLines()` (lib/tui/theme-sample.js) and `cellMap()` (lib/tui/theme-cellmap.js, needs `sgrLines` of qjs-modules `terminal/sgr`: rebuild/install qjsm first), tests/test-theme-sample.js (run under `script -qec`). Preview drawn beside the list 2026-12-03 (width >= 112, selected entry underlined). Click/cursor selection in the preview built 2026-12-03 (not tried in a real terminal yet; a drag on a slider needs the TUI's mouse mode `drag`). Design: `doc/ARCHITECTURE.md`, "pick a colour from a preview". Still open: trying it in a real terminal; typing a hex value, named themes / light backgrounds; the literals that are not in `palette.js` yet (`#c084fc` and `#4ade80` in
-  `markdown.js`, other literals in `repl.js`) do not follow the theme; confirm in a long session that no module still caches a colour.
+- **Keyboard help and context menu** (decided 2026-12-03, design in `doc/ARCHITECTURE.md` "Keyboard help and the context menu").
+  Done 2026-12-04, **uncommitted**: step 1, the table `lib/tui/keys-help.js`, `/keys` (`/shortcuts`), the README block
+  checked by `tests/test-keys-help.js`, the `smoke.sh` run. In progress: nothing. Next, in order (step 2, not started):
+  1. Give the rows that are menu items an action (a command like `/split next` or a key to feed): mode cycle, verbose,
+     split views, clear the transcript, cancel, send now, `/theme`, `/sessions`, `/keys`, quit. Input-line editing keys
+     get no action and stay out of the menu. Record the field in the doc.
+  2. The menu box: title, items with their shortcut in parentheses, separators, greyed-out items (cancel with nothing
+     running), choose by arrows and Enter, a hotkey letter or a click, Esc closes. A pure `menuLines(items, state)` so it
+     is tested without a terminal, then the overlay drawing in `tui.js`. First ask the qjs-modules session whether it
+     belongs in `terminal/widgets` (then it is written there, like `sgrLines`).
+  3. Openers: a right click (`handleMouse`, button 2), `Ctrl-X` then `m`, `Alt-M`; the items per context (a request is
+     running or not). Add the opener keys to the table, so `/keys` and the README name them.
+  4. Tests (headless, like the theme tests), README, ChangeLog; the row `Mouse` of the screen section gets the right click.
+  5. Postponed: a drift test between the table and the base REPL's own keys (copied by hand from qjs-modules `repl.js`,
+     its `commands` map) and the pager, session browser and theme editor key handlers; today only the keys that
+     `chat-repl.js` binds are checked.
+- **Theme editor** (design in `doc/ARCHITECTURE.md` "Theme editor"). Done and committed (`e8adf11`, 2026-12-03): `/theme`, live
+  recolour, `theme.json`; the sample screen `sampleLines()` and `cellMap()`; the preview beside the list at 112 columns or
+  more with the selected entry underlined; picking a colour by click or by the cell cursor (`Tab`/`p`). Next, in order:
+  1. Try it in a real terminal (the tests only send fake mouse reports): look for a flicker of the prompt when the map is
+     built, it fires two theme-change events and `chat-repl.js` re-sets the prompt on each; if so, a quiet load.
+  2. Typing a hex value in the picker.
+  3. Named themes and light backgrounds (design in the doc first).
+  4. Move the colour literals into `palette.js` so they follow the theme: `#c084fc` and `#4ade80` in `markdown.js`, the
+     ten in `repl.js`; add them to the sample so the test sees them.
+  5. Follow a drag on a slider: the editor asks the TUI for mouse mode `drag` while it is open.
+  6. Confirm in a long session that no module still caches a colour.
+  7. `skyblue-unused` (BUGS): use the entry or drop it; then drop it from `NOT_SHOWN` in `tests/test-theme-sample.js`.
+- **qjs-modules dependency** (other repo, the user commits): `sgrLines`/`sgrCells` in `terminal/sgr.js` are uncommitted there;
+  the installed qjsm has them. Until they are committed and built, a fresh checkout cannot import `terminal/sgr`
+  (`lib/tui/theme-cellmap.js`, so `smoke.sh` fails).
 - **Loop control** (in progress 2026-11-29, design in `doc/ARCHITECTURE.md` "Loop control"): (1) the nudge only for imperative
   requests, (2) the progress stop `--max-stale`, (3) the `for_each` retry only after a tool error, (4) a stop reason line for every stop, (5) covered reads
   count as repeats. Done in `lib/agent/loop-control.js`, wired in `runToolLoop` and the `for_each` item loop. Open: fuzzy rules for `grep` and `list_directory` if such loops show up;
@@ -173,7 +202,7 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 78. **J6** (H, M) a `load_skill` tool, skills in the system prompt, plugin skills and `allowed-tools`.
 79. **J1** (H, L, after H3 and J3) several conversations in one process (an `Agent` class, per-agent state, an agent list in the TUI).
 80. **J2** (H, M, after J1) `ollama-repl-ctl -a NAME` and a `multi` NDJSON mode.
-81. **J4** (H, L, research first) Claude Code as a provider through headless `claude -p` stream-json; verify `--resume` with stream-json and Agent SDK attach first.
+81. **J4** (H, L, research first) Claude Code as a provider through headless `claude -p` stream-json; verify `--resume` with stream-json and Agent SDK attach first. Proposed 2026-12-03, not agreed or started: a throwaway spike that spawns `claude -p --input-format stream-json --output-format stream-json`, two turns with `--resume`, prints the events; then choose between a pure-model provider (Claude's tools off, ollama-repl's tool format) and a front-end over Claude's own loop. Never read the subscription's OAuth token out of `~/.claude/`.
 
 ### 13. Bridge (when chat-bridge work resumes)
 
