@@ -163,7 +163,7 @@ shared part to the base. Tests stay flat in `tests/`. Moves are done with
 | `ctl.js` | `ollama-repl-ctl`: `list`, `send`, `watch`, `monitor`, `steer`, `cancel`, `restart` against a session's control socket. |
 | `usage-baseline.js` | `qjsm usage-baseline.js [--days N] [--origin URL] [--json]`: the health numbers of `usage.jsonl` (over `lib/session/usage-baseline.js`). |
 | `check-names.cjs` | `node --expose-internals check-names.cjs repl.js $(find lib -name '*.js')`: names used but not declared, and doubly declared names (§22). |
-| `smoke.sh` | Restart gate and quick check: imports every `lib/**/*.js`, runs a few tests, starts the REPL in a pty and sends 7 commands. §19–20. |
+| `smoke.sh` | Restart gate and quick check: imports every `lib/**/*.js`, runs a few tests, starts the REPL in a pty and sends 8 commands. §19–20. |
 
 ### Model clients (`lib/clients/*-client.js`)
 
@@ -1088,6 +1088,29 @@ emulator (scroll regions, scrollback), so the sample is **built by us** and its 
   of a long response) are reachable by the list only. Picking from the real transcript (tagging `style()` output at
   write time) is not planned.
 
+#### Keyboard help and the context menu (decided 2026-12-03, step 1 built, the menu not yet)
+
+The keys are spread over four places (the base REPL's emacs keys in qjs-modules' `repl.js`, `chat-repl.js`, the
+pager / session browser / theme editor, the dialogs) and the README. They are collected in **one table**,
+`lib/tui/keys-help.js` (`KEY_SECTIONS`: sections of `[keys, what]` rows), and everything else is made from it.
+
+- **`/keys [WORD]`** (alias `/shortcuts`) prints the table, as a panel in the TUI and as plain text when piped; with a
+  word only the sections whose title contains it. It runs at once, also while a request is running. `/help` lists
+  it and the startup tips name it.
+- **README.** The section "Keyboard shortcuts" between `<!-- keys:begin -->` and `<!-- keys:end -->` is the table as
+  markdown (`keysMarkdown()`). `tests/test-keys-help.js` fails when the README block differs from the table;
+  `UPDATE=1 qjsm tests/test-keys-help.js` rewrites it. The table is the source, the README is never edited by hand.
+- **What the table holds.** Only keys that exist in the code; a key that is added or changed in `chat-repl.js` or a
+  full-screen view is changed in the table in the same change.
+- **Context menu (step 2, not built).** A floating box over the transcript like tmux's pane menu: items with their
+  shortcut in parentheses, separators between groups, unavailable items greyed out (cancel with nothing running).
+  Opened by a right click, by `Ctrl-X` then `m`, or by `Alt-M` (the same pattern as the split pane: one key, with a
+  `Ctrl-X` fallback where the terminal does not pass it; `F1` is not used, terminals keep it for their own help).
+  Arrows and Enter, the hotkey letter or a click choose, Esc closes. An item runs the same command or key as its
+  shortcut. The items come from the same table (rows that name an action, not the input-line editing keys), so the
+  menu cannot show a key the table does not have. The drawing code is generic and goes to qjs-modules'
+  `terminal/widgets` if it turns out so.
+
 `XDG_CACHE_HOME`/`XDG_CONFIG_HOME` override the bases (tests set them to a temp dir).
 All JSON writes use `writeConfigFile` (write + rename). Persisted data survives
 a restart and is the source for startup lists (likely routes need no network).
@@ -1103,7 +1126,7 @@ The harness can edit and restart itself (`/restart`, the `restart_harness` tool)
   `approveSelf`, `--self-edit`); `SELF_NOTES` tells the model.
 - `prepareRestart(opts, messages, base, overrides)`: runs the **check** first —
   from a source tree `sh smoke.sh repl.js` (≈13 s: imports of every `lib/**/*.js`,
-  a few tests, a pty start with 7 commands; timeout 180 s), else `qjsm repl.js --help`.
+  a few tests, a pty start with 8 commands; timeout 180 s), else `qjsm repl.js --help`.
   A failing check aborts and leaves the session unchanged. Then it writes the
   state (messages, model, mode, skips, queue, session id) to a temp file and
   returns the new argv (`--resume FILE`) and a fallback (the snapshot).

@@ -1,3 +1,20 @@
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/tui/keys-help.js (KEY_SECTIONS, keysText, keysMarkdown,
+	keySectionTitles), repl.js (/keys, /shortcuts, HELP_TEXT, HELP_SECTIONS,
+	INSTANT, TIPS), tests/test-keys-help.js, smoke.sh, README.md,
+	doc/ARCHITECTURE.md: New. Every keyboard shortcut in one table: the
+	input line (the base REPL's emacs keys), a running request, the screen,
+	the split pane, questions, the full-screen views, the session browser and
+	the theme editor. /keys (alias /shortcuts) prints it, as a panel in the
+	TUI wrapped to its width and as plain text when piped; a word after it
+	keeps only the sections whose title contains it. It runs at once, also
+	while a request runs. The README section "Keyboard shortcuts" is the
+	table as markdown between two markers; the test fails when it differs
+	(UPDATE=1 rewrites it) and checks that the keys chat-repl.js binds are in
+	the table. smoke.sh runs the test and sends /keys split. The design doc
+	also records the context menu planned on the same table (not built).
+
 2026-12-03  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lib/tui/theme-editor.js (ThemeEditor key, mouse, pickerWidth),
