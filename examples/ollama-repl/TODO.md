@@ -30,6 +30,80 @@ as `script -qec "qjsm tests/test-theme-sample.js" /dev/null`. Tests are in
 change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scripts that talk to the gateway use
 `FREELLMAPI_URL` and `FREELLMAPI_KEY`, never `OPENAI_API_URL` (another service here).
 
+## Priority order (most leverage first, 2026-12-04)
+
+The metric: it helps ollama-repl get more useful work done, fail over better, or explore providers and models better. This is
+a judgement from the task descriptions, not a measurement. Work down this list; the IDs are those of the sections below and of
+`doc/PLAN.md`, which have the detail. Tiers 1 and 2 are what the next sessions take; re-rank when B1 has data.
+
+Tier 1, do first (they unblock or verify the rest):
+1. A4 restart the two stale sessions (B1's clock starts here)
+2. C1 provoke a 429 and a mid-stream cut on a pinned model
+3. B1 fill the "after" column of the health baseline (needs A4 and a day of traffic)
+4. A2 decide who takes the gateway proposals D4 to D8 (the user)
+5. L1 + L2 the `for_each` nudge and verify-after-edit
+
+Tier 2, better failover and routing:
+6. B2 faster switch on "All models exhausted" for a pinned model
+7. B3 failover headroom: prefer a provider with quota left
+8. D5 (G) `blocked` false negatives
+9. D7 (G) route check for tool support before counting routes
+10. B4 the req/day meter feeds the rating and the exit decision
+11. C2, C3 likely routes, `/model health`, key spread; key restriction
+12. D6 (G) daily resets as resets with the exact end
+13. B5 which tokens `budget.totalUsed` counts
+14. F3 queue limited models until their `until`
+15. B6, D8 (G), D4 (G) base nemotron rerun, the invalid upstream key, the kilo key spread
+
+Tier 3, long sessions and work quality:
+16. I3 compaction accuracy
+17. L3 `think` per round, Gemini thinking level, longer busy retries, several `for_each` items per request
+18. Loop control open items: fuzzy rules for `grep`/`list_directory`, an optional `done` tool, `--max-stale` saved
+19. I6 tool-use reminder, "already shown" set, cached directory reads, the `.so` project guess
+20. I5 `tools: false` in `/v1/models` so the repl switches to `--no-tools` by itself
+21. L4 a rename across files
+22. I1 attachment limits and the allowance for named files
+23. I4 takeover: abort an expensive in-flight request, hold sub-agents
+24. L7, M1 the comment task on other providers; the binding demo re-run (gateway model)
+25. L6 re-test piped input at `ask_user` and `[y/N]`
+
+Tier 4, exploration and rating:
+26. F8 fit the rating weights to `usage.jsonl` (after a week of data)
+27. F9 a benchmark table by model family as a strength tie-break
+28. F4 decide on the explored identity
+29. F10 save `/model a,b,c` and the last sweep with the session
+30. F6 rest make the TCP check connect to the model's upstream
+31. C5, C4 a tier 0/1 sweep and the diagnosis steps; the Tor and proxy pass
+32. E4 rest, E5 tune `ipLimitedPlatforms` from real verdicts; `/proxy keyless fix` per model
+33. G1 rest, G2, G4, G6 more events, a `quota.jsonl` trend, config cleanup, panels for local-model calls
+34. F12, F11, F1 the `/gateway` details, tables and pagers, probing Ollama and Gemini with tier 0
+35. E3 (G) a proxy for a keyless platform without a key row
+
+Tier 5, responsiveness:
+36. N1 rest and BUGS `loadavailability-stalls-the-loop`
+37. BUGS `stream-dropped-in-long-reasoning`
+38. H3 rest move the pure parts of `main()` into `lib/` (prerequisite of H2, H1, J1)
+39. C6 one terminal pass (net pane, live panels, pickers)
+40. A5 check the wording of an automatic skip
+
+Tier 6, agents and peers:
+41. C7, C8, C9 live checks: Ollama and Gemini token counts, agents, the bridge provider
+42. J7, J3, J5 delegation hygiene, non-blocking `spawn_agent`, peer updates
+43. J6 a `load_skill` tool
+44. J4 Claude Code as a provider (research spike first)
+45. J1, J2 several conversations in one process; `ollama-repl-ctl -a NAME`
+
+Tier 7, UI polish:
+46. Theme editor steps: look at the prompt flicker and the repaint in a real terminal, a hex value in the picker, named themes, colour literals into `palette.js`, drag on a slider, confirm no cached colours
+47. H2 rest, H1, H6, H7 pinned panels, net pane scrolling, verbose colouring, `/context` subcommands
+48. H8, H4/H5 move helpers to qjs-modules; kitty keyboard and the line editor
+49. Session browser extras, the `--resume` temp file, the first `/sessions prune 7`, the keys-help drift test, the panel-style tests a to c
+50. A3 keep or move `harness.mp4`, decide on `qwen2.5-coder.json`
+
+Tier 8, lowest leverage:
+51. K2, K3, K1 bridge
+52. M3 keep the docs true (continuous)
+
 ## Uncommitted and open right now
 
 - **Keyboard help and context menu** (decided 2026-12-03, design in `doc/ARCHITECTURE.md` "Keyboard help and the context menu").
@@ -98,7 +172,7 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
 
 ### 1. Decisions and housekeeping (minutes each, mostly the user)
 
-1. **A3** (U, S) DONE 2026-12-04: `strace.log*` and `perf.data` deleted. Left: keep or move `harness.mp4` (2.5 MB) and decide on `qwen2.5-coder.json`.
+1. **A3** (U, S) DONE 2026-12-04: `strace.log*` and `perf.data` deleted. Left: keep or move `harness.mp4` (2.5 MB) and decide on `qwen2.5-coder.json` (qwen2.5-coder is no longer a target, see section 14).
 2. **A5** (U, S) look at a real automatic skip once (the hop line, colours, a piped run) and say whether the wording is right.
 3. **A2** (U, S) who takes the gateway proposals D4 to D8: the user changes freellmapi, a patch is prepared against
    `~/Sources/freellmapi`, or the harness keeps working around them. Needed before D4 to D8.
@@ -202,7 +276,7 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 71. **I3** (H, M) compaction accuracy: real token counts as the trigger, a gateway model as summarizer, pinned skills, gentler cuts of a single long turn.
 72. **I4** (H, M) takeover: abort an expensive in-flight request, hold sub-agents too.
 73. **I5** (H, M) a handoff-aware prompt budget for duck (16000 characters); `tools: false` in `/v1/models` so the repl switches to `--no-tools` by itself.
-74. **I6** (H, M, needs live runs) a periodic tool-use reminder, an "already shown" set, cached directory reads, show the `.so` project guess to the model, verify the shorter system prompt on `qwen2.5-coder`.
+74. **I6** (H, M, needs live runs) a periodic tool-use reminder, an "already shown" set, cached directory reads, show the `.so` project guess to the model, verify the shorter system prompt on a gateway model.
 
 ### 12. Agents, peers, providers
 
@@ -222,7 +296,8 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 
 ### 14. Coding quality of the models (need a model to test against)
 
-85. **L5** (H, M, needs a working Ollama) fix the Ollama install, pull `qwen2.5-coder`, run the two PoC tasks and read the log; try the other candidate models.
+Decided 2026-12-04: the local Ollama models (only the small ones: `gemma4:e4b`, `qwen3.5:9b`, `qwen3:4b-instruct`; the 13 to 18 GB models in `ollama list` are not used) are used only to write the summaries of compaction and handoff, never as the coding model; `qwen2.5-coder` is not installed and not a target. Coding quality is judged on the gateway models. L5 is dropped.
+
 86. **L6** (H, S) re-test piped input at `ask_user` and `[y/N]` (the 90 s timeout at EOF).
 87. **L1** (H, M) the `for_each` nudge or harness-side item extraction.
 88. **L2** (H, M) verify after edit: a comment-only check with auto-undo, a `max_lines` check, the anchor check.

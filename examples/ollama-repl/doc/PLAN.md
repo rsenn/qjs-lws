@@ -243,7 +243,7 @@ Harness side (H) unless marked G.
   "already shown" set like `SentFiles`); `qjsProjectDirs()`, `referenceFiles()`, `nativeModules()` re-read directories
   on every call (cache per session when it gets slow); `nativeModules()`' guess of which sibling project a `.so` came
   from is not shown to the model (inject it, or expose it as a tool argument); unverified: whether the shorter system
-  prompt changes `qwen2.5-coder`, whether the model reads a file before rewriting it, whether it prefers checking over
+  prompt changes a gateway model, whether the model reads a file before rewriting it, whether it prefers checking over
   guessing in C/QuickJS work (read the binding and `quickjs.h` first).
 
 ## J. Agents, peers, sessions, providers
@@ -293,6 +293,8 @@ Plan and rationale: `../chat-bridge/doc/HARNESS.md` and `../chat-bridge/TODO.md`
 
 ## L. Coding quality of the models (assessments of 2026-08 to 2026-10, none verified live)
 
+The local Ollama models are only the summarizers of compaction and handoff, and only the small ones (`gemma4:e4b`, `qwen3.5:9b`, `qwen3:4b-instruct`; decided 2026-12-04); the coding model is always a gateway model. The old L5 (a local `qwen2.5-coder` as target) is dropped.
+
 - **L1. `for_each` choice (M).** A model does not always pick it (one run did 25 edits itself and deleted three
   declarations). Option 1: a harness nudge, when the prompt matches `/every|each|all .* (function|file)/` and edits
   start without `for_each`, reject the first edit with "use for_each". Option 2: run the item extraction in the
@@ -307,14 +309,6 @@ Plan and rationale: `../chat-bridge/doc/HARNESS.md` and `../chat-bridge/TODO.md`
   per request to save quota.
 - **L4. Refactors (M).** A rename across files is untested: needs `grep` then `for_each(files)` and a build/test step
   via `run_command`.
-- **L5. The target model (M, needs an Ollama server).** `qwen2.5-coder` via a local Ollama was never run here (the
-  install was broken: snap leftovers, `/usr/local/bin/ollama` mode 700, AppArmor). Fix the install, `ollama pull
-  qwen2.5-coder`, run the two PoC tasks (a `RingBuffer` class on `std.open()`; a small C routine against `quickjs.h`)
-  through `--provider ollama --model qwen2.5-coder` and read the `<model>.log`. Known: it inserts comments above a
-  neighbouring declaration and ends items with a text `run_command` call although that tool is withheld.
-  Candidates not tried: `qwen3.5:9b`, `gemma4:e4b`, `gpt-oss:20b`, `qwen3-coder:30b`, `devstral-small:24b`
-  (8 GB VRAM, 32 GB RAM; up to about 9B parameters fits in VRAM, larger models run partly offloaded; raising
-  `--num-ctx` above the default 16384 costs VRAM).
 - **L6. Piped input at a prompt (S).** `ask_user` and `[y/N]` at EOF of piped stdin end the session without an answer;
   a PoC run piped as `<prompt>\n/exit\n` hit a 90 s timeout after a `run_command` reached `confirm()`. Re-test piped
   input against `confirm()`/`ask()` before trusting non-interactive tests.
