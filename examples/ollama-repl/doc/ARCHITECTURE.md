@@ -778,6 +778,15 @@ input rows (grow with text); status rows (3). Everything printed with
   `repl.js` wraps them: `showPanel`, `keepPanel` (full text for `/view N`),
   `livePanel` (returns `{n, update}`), `backgroundReport` (live "loading …"
   panel, then the result).
+- **Repaint rule (decided 2026-12-04, H2, less flicker).** `#drawHistory` and `drawPane` write only the rows
+  that differ from what they painted last (`#shown`, `#paneShown`: the clipped row text), and a row is written
+  as its text followed by an erase to the end of the line, never erased first, so a changed row is never
+  blank on screen even without synchronized output. The caches are dropped (the next paint writes everything)
+  whenever something else changed the cells: `write()` (the terminal scrolled or wrote into the rows),
+  `#layout` (resize, input rows, resume after a full-screen view), `setPane`, and a box drawn by
+  `setOverlay`. A panel update whose lines are the same as before returns without a repaint
+  (`updatePanel`), and the prompt listener of `ChatREPL` sets the prompt once per turn of the loop however many theme
+  changes came in (the palette listeners stay synchronous: derived colours must be current at once).
 - **Split pane** (`setPane(fn)`, `drawPane`): right-hand column (≥80 cols);
   content from `paneLines` (`repl.js`): `diff`, `git`, `status`, `net`.
   `/split [diff|git|status|net|off|next|prev]`; keys in `ChatREPL`:

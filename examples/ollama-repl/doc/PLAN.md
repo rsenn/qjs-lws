@@ -191,7 +191,7 @@ Harness side (H) unless marked G.
   host share the first socket); the exploration's requests show with the label `explore` (filter option); name the
   key (needs the gateway to send more than the ordinal; D-level G ask); a short subject for handoff and `/compact`
   prompts instead of the first line of the user message.
-- **H2. Live panels (M).** A repaint every 120 ms redraws the whole window; repaint changed rows only; the exploration
+- **H2. Live panels (M).** The transcript and pane repaint changed rows only (done 2026-12-04); the exploration
   panels scroll away as the chat goes on (pin them in the split pane, or a `/events` follow mode); a tool that throws
   leaves its panel on the failure line only when `runToolLoop` catches it (make every path close its panel).
 - **H3. Testability of `repl.js` (rest, S).** Done 2026-11-25: `hopStyle` (`lib/failover/hop-line.js`), `makeModelName`,

@@ -69,6 +69,9 @@ export class Tui {
   #owner = [];
   #panelSeq = 0;
   #repaintTimer = null;
+  /* the transcript rows and the pane rows as last painted (null: unknown, paint everything), see "Repaint rule" in ARCHITECTURE.md */
+  #shown = null;
+  #paneShown = null;
   #repaintAt = 0;
   #cur = '';
   #sgr = '';
@@ -160,6 +163,7 @@ export class Tui {
     const had = !!this.pane;
 
     this.pane = fn && this.cols >= 80 ? fn : null;
+    this.#shown = this.#paneShown = null;
     this.paneOff = 0;
     this.paneWidth = this.pane ? Math.max(30, Math.floor(this.cols * 0.42)) : 0;
 
@@ -196,9 +200,17 @@ export class Tui {
     const lines = all.slice(this.paneOff);
     let s = SAVE;
 
-    for(let r = 1; r <= height; r++) s += `${goto(r, this.width + 1)}${CSI}0m${CSI}2m│${CSI}0m ${clip(lines[r - 1] ?? '', w)}${CSI}K`;
+    const rows = [];
+    const old = this.#paneShown?.w === w && this.#paneShown.col === this.width ? this.#paneShown.rows : [];
 
-    this.#write(s + RESTORE);
+    for(let r = 1; r <= height; r++) {
+      const row = `${CSI}0m${CSI}2m│${CSI}0m ${clip(lines[r - 1] ?? '', w)}${CSI}K`;
+      rows.push(row);
+      if(old[r - 1] !== row) s += goto(r, this.width + 1) + row;
+    }
+
+    this.#paneShown = { w, col: this.width, rows };
+    if(s !== SAVE) this.#write(s + RESTORE);
     this.#paintOverlay();
   }
 
@@ -227,6 +239,7 @@ export class Tui {
   #paintOverlay() {
     const o = this.#overlay;
     if(!o || this.#closed || this.#held) return;
+    this.#shown = this.#paneShown = null; // the box covers cells the caches think are text
     this.#write(drawBox(o.lines, o.x, o.y));
   }
 
@@ -289,6 +302,7 @@ export class Tui {
   }
 
   #layout() {
+    this.#shown = this.#paneShown = null;
     this.#inputRegion.invalidate();
     this.#statusRegion.invalidate();
     this.#ruleRegion.invalidate();
@@ -431,9 +445,13 @@ export class Tui {
     }
 
     this.#write(s + RESTORE);
+    this.#shown = null; // the terminal wrote into the rows, and scrolling moved them
 
     /* scrolling moved the pane up with the transcript, an erase in the text may have cut into it */
-    if(this.pane && (scrolled || /\x1b\[[0-2]?K/.test(text))) this.drawPane();
+    if(this.pane && (scrolled || /\x1b\[[0-2]?K/.test(text))) {
+      this.#paneShown = null;
+      this.drawPane();
+    }
     this.#paintOverlay();
     return true;
   }
@@ -451,6 +469,22 @@ export class Tui {
       this.owner = 0;
     }
     return id;
+  }
+
+  closePanel(id) {
+    const a = this.#owner.indexOf(id);
+    if(a < 0) return false;
+
+    let b = a;
+    while(b < this.#owner.length && this.#owner[b] === id) b++;
+
+    const kind = this.#kinds[a];
+    this.#hist.splice(a, b - a);
+    this.#kinds.splice(a, b - a);
+    this.#owner.splice(a, b - a);
+
+    if(this.#shows(kind) && !this.#closed && !this.#held) this.#repaintSoon();
+    return true;
   }
 
   /**
@@ -471,6 +505,18 @@ export class Tui {
       .replace(/\n+$/, '')
       .split('\n')
       .map(l => l + CSI + '0m');
+
+    let same = b - a === lines.length;
+    if(same) {
+      for(let i = 0; i < lines.length; i++) {
+        if(this.#hist[a + i] !== lines[i]) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if(same) return true;
+
     this.#hist.splice(a, b - a, ...lines);
     this.#kinds.splice(a, b - a, ...lines.map(() => kind));
     this.#owner.splice(a, b - a, ...lines.map(() => id));
@@ -586,9 +632,21 @@ export class Tui {
     const end = all.length - this.scrollOff;
     const view = all.slice(Math.max(0, end - height), end);
     let s = SAVE;
+    const old = this.#shown?.width === this.width ? this.#shown.rows : [];
+    const rows = [];
 
-    for(let r = 0; r < height; r++) s += `${goto(r + 1)}${CSI}0m${CSI}2K${view[r] !== undefined ? clip(view[r], this.width) : ''}`;
-    this.#write(s + RESTORE);
+    /* a changed row is written over the old one and cleared to its end, never blanked first: no flicker */
+    for(let r = 0; r < height; r++) {
+      const row = `${CSI}0m${view[r] !== undefined ? clip(view[r], this.width) : ''}${CSI}K`;
+      rows.push(row);
+      if(old[r] !== row) {
+        s += goto(r + 1) + row;
+        if(this.#paneShown) this.#paneShown.rows[r] = null; // the erase to the end of the row took the pane's cells
+      }
+    }
+
+    this.#shown = { width: this.width, rows };
+    if(s !== SAVE) this.#write(s + RESTORE);
     this.drawPane();
     this.#paintOverlay();
 
