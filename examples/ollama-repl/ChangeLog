@@ -1,5 +1,49 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	lib/gateway/headroom.js (platformShares, modelHeadroom), lib/gateway/rating.js
+	(score), repl.js (ratingInputs), tests/test-headroom.js, doc/ARCHITECTURE.md,
+	doc/PLAN.md, TODO.md: New. The share of the month budget left per platform
+	(the best platform of the model) is a term of the rating: -10 under 10 %, -4
+	under 30 %, +2 over 70 %, nothing where no budget is known. Recorded that
+	kilo has no budget in the gateway's tables, so this does not lower its share.
+
+	TODO.md: Recorded that the mid-stream cut (D9) was checked live against a
+	fake server and works.
+
+	TODO.md, BUGS: Recorded the C1 run (the 429 on a pinned model) and the open
+	parts, and the two roundings of one skip duration.
+
+	lib/tui/tui.js (expandTabs, clip), tests/test-tui-clip.js: A TAB in a row of
+	the transcript or the split pane is expanded to spaces before the row is cut,
+	so a row of a diff of a TAB indented file (the ChangeLog) no longer runs past
+	its width and wraps its tail onto the left edge of the next row. New test.
+
+	repl.js (chatRound, /model skip cause), tests/test-provider-fallback.js,
+	doc/ARCHITECTURE.md (section 10): A 429 that is a limit (a pinned model whose
+	keys are paused) now skips to the next gateway model like the other limit and
+	outage cases, instead of reaching the provider fallback (the local model)
+	when no standby is warm. The hop line names it as rate limited.
+
+	repl.js (main), doc/ARCHITECTURE.md: A plain start works in the directory it
+	was launched from instead of the last directory of the saved session (a
+	/cd of an earlier run moved a start in qjs-lws to dejavu); --root still
+	wins and --resume still goes on where the session was. The start is
+	recorded in the directory chain as start. Removed the unused pickRoot
+	import, isDir and the fallback note; pickRoot stays in session-cache.js.
+
+	TODO.md: Recorded the install tree to use (qjs-lws/build/x86_64-linux-gnu)
+	and why the superbuild tree breaks every import of lws; the regrouped lib/
+	is installed.
+
+	lib/agent/edit-check.js (repeatsChange, isCommentOnly, isCommentLine,
+	editRejection, MAX_INSERT_LINES), tests/test-edit-check.js, repl.js
+	(runToolLoop, forEach, omitToolsFor), doc/ARCHITECTURE.md, doc/PLAN.md,
+	TODO.md: New. A write is refused before it happens when a repeated job starts
+	without for_each (once per loop), when an insert_above text is over 40 lines
+	or has code in a comment-only task, or when a for_each item's anchor does not
+	contain the item name. repl.js uses repeatsChange and isCommentOnly from the
+	new module instead of its own copies.
+
 	TODO.md: Added the priority order of every pending task, most leverage first
 	(more useful work, better failover, better provider and model exploration),
 	in eight tiers.

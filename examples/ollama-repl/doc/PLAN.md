@@ -66,7 +66,7 @@ whether the pinned model should be dropped for the whole run after the first "Al
 `AUTO_SKIPS`; (4) a test on `lib/gateway/skips.js` or a new pure helper (the choice must live in a `lib/` function: `repl.js`
 cannot be imported by a test). Success: failure run length and time to the next success in the baseline fall.
 
-**B3. 3.4 Failover headroom (M, needs `/gateway quota` data).**
+**B3. 3.4 Failover headroom (done 2026-12-04 for platforms with a month budget; the kilo case is open).** Built: `lib/gateway/headroom.js`, a term in `score()`, ARCHITECTURE "Headroom". Kilo has no budget or limit in the gateway's tables, so the share of kilo after failures needs a load-share term (open, decide after B1). Original task text:
 Prefer a provider with quota left over the biggest one in `pickNext` (standby, takeover, `/model next`, the
 auto-skip choice). Steps: define headroom per platform (share of the month's token budget left, requests left in
 the day window, whether its keys are cooling) from `availability` and `gateway.state.budget`; add it as a term to
@@ -295,14 +295,8 @@ Plan and rationale: `../chat-bridge/doc/HARNESS.md` and `../chat-bridge/TODO.md`
 
 The local Ollama models are only the summarizers of compaction and handoff, and only the small ones (`gemma4:e4b`, `qwen3.5:9b`, `qwen3:4b-instruct`; decided 2026-12-04); the coding model is always a gateway model. The old L5 (a local `qwen2.5-coder` as target) is dropped.
 
-- **L1. `for_each` choice (M).** A model does not always pick it (one run did 25 edits itself and deleted three
-  declarations). Option 1: a harness nudge, when the prompt matches `/every|each|all .* (function|file)/` and edits
-  start without `for_each`, reject the first edit with "use for_each". Option 2: run the item extraction in the
-  harness (`/each`-style) for prompts that name a header. Test on the slugify and `lib/path.h` tasks.
-- **L2. Verify after edit (M).** A per-task check hook: for a comment-only task `git diff` must have no removed lines
-  and no added non-comment lines, else auto-`/undo` that item and retry; a `max_lines` check on `insert_above`
-  (items still sometimes paste the whole doc block); verify that the anchor line of a `for_each` insert contains the
-  item name (an anchor on a neighbouring declaration is accepted today).
+- **L1. `for_each` choice (done 2026-12-04, live run open).** The first edit of a repeated job without `for_each` is refused once (`lib/agent/edit-check.js`, ARCHITECTURE "Edit checks"). Open: a live run on the slugify and `lib/path.h` tasks; option 2 (harness-side item extraction) only if the nudge is not enough.
+- **L2. Verify after edit (done 2026-12-04, live run open).** Pre-write checks instead of an auto-`/undo`: comment-only text, `MAX_INSERT_LINES`, the item name in the anchor (ARCHITECTURE "Edit checks"). Open: tune `MAX_INSERT_LINES` from real item logs; a post-write diff check if a pre-write rule turns out too weak.
 - **L3. Thinking and retries (S).** `think: true` for the planning round only and `think: false` for sub-items;
   Gemini `thinkingConfig.thinkingLevel` as a client option (`"low"` works on `gemini-3.8-flash`, `"minimal"` does
   not); a busy Gemini 503 outlasts all 5 retries (retry longer, or skip a busy item); pack several `for_each` items
