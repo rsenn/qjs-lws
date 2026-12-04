@@ -105,7 +105,7 @@ import { ipProxyTargets, ipProxyReleases, ipLimitedPlatforms, routedAll, ANON_PR
 import { ipGroups, ipChangePanel, ipChangeParts } from './lib/tui/ip-pane.js';
 import { netPaneLines, annotateRates } from './lib/tui/net-pane.js';
 import { SETTINGS, configDir, settingsPath, globalSettings, setSetting, unsetSetting, loadEnvFile, userSystemPrompt } from './lib/config.js';
-import { sessionKey, sessionFile, sessionDir, loadSessionState, saveSessionState, setLogName, readSession, addRoot, pickRoot, adoptLegacySession, listSavedSessions, pruneSessions, pickSettings, applySettings } from './lib/session/session-cache.js';
+import { sessionKey, sessionFile, sessionDir, loadSessionState, saveSessionState, setLogName, readSession, addRoot, adoptLegacySession, listSavedSessions, pruneSessions, pickSettings, applySettings } from './lib/session/session-cache.js';
 import { findPeers, askPeer, peerAnswer } from './lib/agent/peer.js';
 import { listSkills, findSkill, skillMessage, skillMarker, skillDirs } from './lib/agent/skills.js';
 import { Delegates, KINDS, DELEGATE_NOTES, discoverGateway, memoryLines } from './lib/agent/delegates.js';
@@ -3172,25 +3172,15 @@ async function main() {
     if(getenv('FREELLMAPI_KEY')) opts.apiKeyEnv = 'FREELLMAPI_KEY';
   }
 
-  /* the working directory: the session goes on where it was (--root wins), and its chain of directories is kept */
+  /* the working directory: a plain start works where it was launched (--root wins; only --resume goes on where the session was), and the chain of directories is kept */
   const realRoot = d => realpath(d)[0] ?? d;
-  const isDir = d => fileMode(resolveDir('.', d)) === S_IFDIR;
   const launchDir = realRoot(opts.root);
-  let rootNote = null;
-
-  if(!opts.given.has('root')) {
-    const pick = pickRoot(savedState, isDir);
-    if(pick) {
-      opts.root = pick.root;
-      if(pick.fallback) rootNote = `the last directory of this session (${savedState.root}) is gone: continuing in ${pick.root}`;
-    } else if(savedState.root) rootNote = `no directory of this session exists any more: staying in ${launchDir}`;
-  }
 
   const startRoot = savedState.startRoot ?? launchDir;
   let rootsList = savedState.roots ?? (savedState.root ? addRoot([], savedState.root, 'start', savedState.updatedAt) : []);
   const nowRoot = realRoot(opts.root);
   if(!rootsList.length) rootsList = addRoot(rootsList, nowRoot, 'start');
-  else rootsList = addRoot(rootsList, nowRoot, opts.given.has('root') ? '--root' : 'fallback');
+  else rootsList = addRoot(rootsList, nowRoot, opts.given.has('root') ? '--root' : 'start');
 
   if(savedState.settings?.verbose !== undefined && !opts.given.has('verbose') && savedState.settings.verbose !== ui.verbose) {
     ui.verbose = savedState.settings.verbose;
@@ -5981,7 +5971,6 @@ async function main() {
 
   /* the /model pattern of the last run of this session */
   const lastPattern = loadSessionState(cacheKey).modelPattern;
-  if(rootNote) console.log(note(rootNote, 'warn'));
   if(envRestored.length) console.log(note(`environment from the session (not set in this shell): ${envRestored.map(n => `${n}=${maskValue(n, getenv(n))}`).join(', ')}`, 'resume'));
   if(restored.length) console.log(note(`settings of the last run of this session: ${restored.map(k => `${k}=${k === 'verbose' ? ui.verbose : opts[k]}`).join(', ')} (the command line wins; /sessions lists the saved ones)`, 'resume'));
   if(lastPattern) console.log(dim(`last /model pattern of this session: ${lastPattern} (/model ${lastPattern} cycles it)`));
