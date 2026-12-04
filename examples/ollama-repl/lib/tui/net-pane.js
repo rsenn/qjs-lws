@@ -87,8 +87,6 @@ export function annotateRates(sockets, now = Date.now()) {
 const portOf = url => /:(\d+)(?:\/|$)/.exec(String(url ?? ''))?.[1] ?? (/^https:/.test(url) ? '443' : '80');
 const pathOf = url => /^[a-z]+:\/\/[^/]+(\/.*)?$/.exec(String(url ?? ''))?.[1] ?? '/';
 
-const STATE_COLOR = { ESTAB: '#4ade80', 'TIME-WAIT': '#787878' };
-
 /**
  * the hops the gateway tried, from its X-Fallback-Detail (with timings) or X-Fallback-Trail header:
  * "blaze/glm-5.2 key1=rate_limited t=0+62ms msg=...; router9/glm-5.2 key2=upstream_error" -> [{ route, platform, key, outcome, ms }]
