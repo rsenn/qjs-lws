@@ -174,8 +174,35 @@ const GET = {
   OK: () => OK, MUTED: () => MUTED, SPENT: () => SPENT, SLATE: () => SLATE, GREY: () => GREY, CYAN: () => CYAN, FUCHSIA: () => FUCHSIA, WHITE: () => WHITE, CORAL: () => CORAL,
 };
 
-/** the editable colours in list order: { name, group, desc } */
-export const ENTRIES = LIST.map(([name, group, desc]) => ({ name, group, desc }));
+/* panel types: [name, description, default mode, default border colour, default fill colour]. A type keeps a colour per
+   mode (the stored names `PANEL.<type>.border` and `.fill`, and the mode `PANEL.<type>.mode`); its one visible entry
+   `PANEL.<type>` is the colour of the active mode. The defaults are the colours the panels had before they were typed */
+const PANEL_LIST = [
+  ['thinking', 'the reasoning panel', 'border', '#e07a5f', '#3a1f18'],
+  ['tool', 'tool call, result and diff panels', 'border', '#c084fc', '#2a1f3d'],
+  ['request', 'verbose request and reply panels', 'border', '#c084fc', '#2a1f3d'],
+  ['error', 'error panels', 'border', '#f87171', '#3d1a1a'],
+  ['warn', 'give-up and exhausted panels', 'border', '#fbbf24', '#3d2e0f'],
+  ['info', 'quota, help, keys, about, ip change, /view', 'border', '#2dd4bf', '#0f3d3a'],
+  ['net.model', 'net pane card: model', 'fill', '#2dd4bf', '#0f3d3a'],
+  ['net.sub', 'net pane card: sub-agent', 'fill', '#38bdf8', '#17304f'],
+  ['net.standby', 'net pane card: standby', 'fill', '#8b5cf6', '#2b2350'],
+  ['net.explore', 'net pane card: exploration', 'fill', '#f59e0b', '#4a3410'],
+  ['net.compact', 'net pane card: compaction', 'fill', '#c026d3', '#43204a'],
+  ['net.cdp', 'net pane card: CDP', 'fill', '#22c55e', '#15401f'],
+  ['net.http', 'net pane card: http', 'fill', '#60a5fa', '#1d3347'],
+  ['net.tcp', 'net pane card: tcp', 'fill', '#9ca3af', '#2a2a2a'],
+];
+
+/** the panel types: { name, desc, mode, border, fill } (the defaults) */
+export const PANEL_TYPES = PANEL_LIST.map(([name, desc, mode, border, fill]) => ({ name, desc, mode, border, fill }));
+
+const PANEL_MODES = new Set(['border', 'fill']);
+const panelMode = {};
+for(const t of PANEL_TYPES) panelMode[t.name] = t.mode;
+
+/** the editable colours in list order: { name, group, desc }; a panel type is one entry (its colour in the active mode) */
+export const ENTRIES = [...LIST.map(([name, group, desc]) => ({ name, group, desc })), ...PANEL_TYPES.map(t => ({ name: `PANEL.${t.name}`, group: 'panels', desc: t.desc }))];
 
 /** a '#rrggbb' string, lower-cased, or null */
 export const normalizeHex = v => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null);
@@ -190,16 +217,27 @@ export const rgbToHex = rgb => `#${rgb.map(v => Math.max(0, Math.min(255, Math.r
 export function getColor(name) {
   if(name.startsWith('STOPS.')) return STOPS[+name.slice(6)];
   if(name.startsWith('TOOL_COLORS.')) return TOOL_COLORS[name.slice(12)];
+  if(name in panelStore) return panelStore[name];
+  if(panelType(name)) return panelColor(name.slice(6));
   return GET[name]?.();
 }
 
+/* the stored colours of the panel types, by their full name `PANEL.<type>.border` / `.fill` */
+const panelStore = {};
+for(const t of PANEL_TYPES) (panelStore[`PANEL.${t.name}.border`] = t.border), (panelStore[`PANEL.${t.name}.fill`] = t.fill);
+
+/* a panel entry name is `PANEL.<type>` (the active mode), `PANEL.<type>.border` or `.fill` (stored), or `PANEL.<type>.mode` */
+const panelType = name => PANEL_TYPES.find(t => name === `PANEL.${t.name}`)?.name;
+const panelColor = (type, mode = panelMode[type]) => panelStore[`PANEL.${type}.${mode}`];
+
 /* the defaults are lower-case, as setColor() stores them, so a colour put back compares equal */
-const DEFAULTS = Object.fromEntries(LIST.map(([name]) => [name, getColor(name).toLowerCase()]));
+const DEFAULTS = { ...Object.fromEntries(LIST.map(([name]) => [name, getColor(name).toLowerCase()])), ...panelStore };
+const MODE_DEFAULTS = Object.fromEntries(PANEL_TYPES.map(t => [`PANEL.${t.name}.mode`, t.mode]));
 const listeners = new Set();
 let version = 0;
 
 /** the default colour of an entry */
-export const defaultColor = name => DEFAULTS[name];
+export const defaultColor = name => (panelType(name) ? DEFAULTS[`${name}.${panelMode[name.slice(6)]}`] : DEFAULTS[name]);
 
 /** counts the changes, so a cache can tell it is stale */
 export const themeVersion = () => version;
@@ -220,13 +258,15 @@ const changed = () => {
 function put(name, hex) {
   if(name.startsWith('STOPS.')) STOPS[+name.slice(6)] = hex;
   else if(name.startsWith('TOOL_COLORS.')) TOOL_COLORS[name.slice(12)] = hex;
+  else if(name in panelStore) panelStore[name] = hex;
+  else if(panelType(name)) panelStore[`${name}.${panelMode[name.slice(6)]}`] = hex;
   else SET[name](hex);
 }
 
 /** sets an entry; false for an unknown name or a value that is not '#rrggbb' (nothing changes) */
 export function setColor(name, value) {
   const hex = normalizeHex(value);
-  if(!hex || !(name in DEFAULTS)) return false;
+  if(!hex || !(name in DEFAULTS || panelType(name))) return false;
   if(getColor(name) !== hex) {
     put(name, hex);
     changed();
@@ -234,17 +274,51 @@ export function setColor(name, value) {
   return true;
 }
 
-/** puts every entry of `colors` ({ name: '#rrggbb' }) in, the others back to their default; one change event */
+/** puts every entry of `colors` ({ name: '#rrggbb' }, panel modes as `PANEL.<type>.mode`) in, the others back to their
+    default; one change event. The entry `PANEL.<type>` itself sets the colour of the type's mode in `colors` */
 export function loadTheme(colors = {}) {
   for(const name of Object.keys(DEFAULTS)) put(name, normalizeHex(colors?.[name]) ?? DEFAULTS[name]);
+  for(const name of Object.keys(MODE_DEFAULTS)) panelMode[name.slice(6, -5)] = PANEL_MODES.has(colors?.[name]) ? colors[name] : MODE_DEFAULTS[name];
+  for(const t of PANEL_TYPES) if(normalizeHex(colors?.[`PANEL.${t.name}`])) put(`PANEL.${t.name}`, normalizeHex(colors[`PANEL.${t.name}`]));
   changed();
 }
 
-/** an entry back to its default */
-export const resetColor = name => setColor(name, DEFAULTS[name]);
+/** an entry back to its default; a panel type goes back in mode and in both colours */
+export function resetColor(name) {
+  const type = panelType(name);
+  if(!type) return setColor(name, DEFAULTS[name]);
+  panelMode[type] = MODE_DEFAULTS[`${name}.mode`];
+  for(const m of PANEL_MODES) panelStore[`${name}.${m}`] = DEFAULTS[`${name}.${m}`];
+  changed();
+  return true;
+}
 
-/** { name: hex } of the entries that differ from the defaults: what theme.json holds */
-export const themeOverrides = () => Object.fromEntries(Object.keys(DEFAULTS).filter(n => getColor(n) !== DEFAULTS[n]).map(n => [n, getColor(n)]));
+/** the mode of a panel type, 'border' or 'fill' (undefined for an unknown type) */
+export const getPanelMode = type => panelMode[type];
+
+/** sets the mode of a panel type; false for an unknown type or mode (nothing changes) */
+export function setPanelMode(type, mode) {
+  if(!(type in panelMode) || !PANEL_MODES.has(mode)) return false;
+  if(panelMode[type] !== mode) {
+    panelMode[type] = mode;
+    changed();
+  }
+  return true;
+}
+
+/** the options of `widgets.panel` for a panel type: a box with a border on the terminal's background, or a borderless
+    panel on a background; {} for an unknown type */
+export function panelStyle(type) {
+  const mode = panelMode[type];
+  if(!mode) return {};
+  return mode === 'fill' ? { kind: 'plain', background: panelColor(type, 'fill') } : { kind: 'box', border: panelColor(type, 'border') };
+}
+
+/** { name: value } of what differs from the defaults: the colours as hex and the panel modes: what theme.json holds */
+export const themeOverrides = () => ({
+  ...Object.fromEntries(Object.keys(DEFAULTS).filter(n => getColor(n) !== DEFAULTS[n]).map(n => [n, getColor(n)])),
+  ...Object.fromEntries(Object.keys(MODE_DEFAULTS).filter(n => panelMode[n.slice(6, -5)] !== MODE_DEFAULTS[n]).map(n => [n, panelMode[n.slice(6, -5)]])),
+});
 
 export const themePath = () => `${configDir()}/theme.json`;
 
@@ -252,7 +326,7 @@ export const themePath = () => `${configDir()}/theme.json`;
 export function readTheme(path = themePath()) {
   try {
     const data = JSON.parse(loadFile(path) ?? '{}');
-    return data && typeof data === 'object' ? Object.fromEntries(Object.entries(data).filter(([n, v]) => n in DEFAULTS && normalizeHex(v))) : {};
+    return data && typeof data === 'object' ? Object.fromEntries(Object.entries(data).filter(([n, v]) => (n in DEFAULTS && normalizeHex(v)) || (n in MODE_DEFAULTS && PANEL_MODES.has(v)))) : {};
   } catch(e) {
     return {};
   }
@@ -263,6 +337,9 @@ export const saveTheme = (path = themePath()) => writeConfigFile(path, `${JSON.s
 
 /* the saved theme applies before any consumer builds a cache (no event: nobody listens yet) */
 for(const name of Object.keys(DEFAULTS)) put(name, DEFAULTS[name]);
-for(const [name, hex] of Object.entries(readTheme())) put(name, normalizeHex(hex));
+for(const [name, value] of Object.entries(readTheme())) {
+  if(name in MODE_DEFAULTS) panelMode[name.slice(6, -5)] = value;
+  else put(name, normalizeHex(value));
+}
 ACCENT = STOPS[0];
 WARN = STOPS[2];

@@ -29,15 +29,15 @@ check('groups: kilo and ovh, not the credit-limited zai', groups.map(g => g.plat
 
 const [title, text, opts] = ipChangeParts({ before: '1.1.1.1', after: '2.2.2.2', direct: '9.9.9.9', groups, now });
 const plain = stripAnsi(text);
-check('title says changed, amber border', stripAnsi(title) === '⚠ exit address changed' && opts.border === '#fbbf24');
+check('title says changed, warn panel', stripAnsi(title) === '⚠ exit address changed' && opts.type === 'warn');
 check('old and new address', /old +1\.1\.1\.1/.test(plain) && /new +2\.2\.2\.2/.test(plain) && /ours +9\.9\.9\.9/.test(plain));
 check('models that could work again', /3 models of 2 providers could work again/.test(plain) && /↻ kilo +kilo\/a, kilo\/b/.test(plain) && /↻ ovh +ovh\/c/.test(plain) && !/zai/.test(plain));
 check('old address is struck through', text.includes('\x1b[9m') || /\x1b\[[0-9;]*9[;m]/.test(text));
 
 const same = ipChangeParts({ before: '1.1.1.1', after: '1.1.1.1', groups, now });
-check('unchanged: red, no model list', stripAnsi(same[0]) === '⚠ exit address UNCHANGED' && same[2].border === '#f87171' && !/could work again/.test(stripAnsi(same[1])));
+check('unchanged: red, no model list', stripAnsi(same[0]) === '⚠ exit address UNCHANGED' && same[2].type === 'error' && !/could work again/.test(stripAnsi(same[1])));
 const own = ipChangeParts({ before: '1.1.1.1', after: '9.9.9.9', direct: '9.9.9.9', groups, now });
-check('own address: red', stripAnsi(own[0]) === '⚠ exit address is our own' && own[2].border === '#f87171');
+check('own address: red', stripAnsi(own[0]) === '⚠ exit address is our own' && own[2].type === 'error');
 check('no limited model: said so', /no model is limited per IP address/.test(stripAnsi(ipChangeParts({ before: 'a', after: 'b', groups: [], now })[1])));
 
 const panelText = stripAnsi(ipChangePanel({ before: '1.1.1.1', after: '2.2.2.2', groups, now }, 100));

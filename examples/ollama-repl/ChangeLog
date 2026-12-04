@@ -1,5 +1,20 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	lib/palette.js (PANEL_TYPES, panelStyle, getPanelMode, setPanelMode,
+	getColor, setColor, loadTheme, resetColor, themeOverrides, readTheme),
+	lib/look.js (panel), lib/tui/net-pane.js (TYPES, block, legendChip),
+	lib/tui/ip-pane.js, lib/tui/theme-editor.js (rowText, panelOf, #flipMode),
+	lib/tui/theme-sample.js, lib/tui/keys-help.js, repl.js, README.md,
+	doc/ARCHITECTURE.md, TODO.md, tests/test-theme.js,
+	tests/test-theme-sample.js, tests/test-ip-pane.js: Panel styles. A panel
+	has a type (thinking, tool, request, error, warn, info and the eight net
+	pane cards) and the theme gives the type a mode, a box with a border on
+	the terminal background or a borderless panel on a background, and a
+	colour per mode. look.js panel() takes `type`, the call sites say what a
+	panel is instead of which colour it has. The editor lists the types in
+	the group panels with a [border] or [fill] chip, `m` flips the mode.
+	theme.json keeps PANEL.<type>.mode, .border and .fill.
+
 	lib/project/file-refs.js (extractFileRefs), tests/test-file-refs.js,
 	README.md, doc/ARCHITECTURE.md, doc/PLAN.md: A glob that appears only
 	inside a double-quoted span with whitespace is prose and attaches

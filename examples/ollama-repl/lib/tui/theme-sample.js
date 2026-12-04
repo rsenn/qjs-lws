@@ -15,6 +15,7 @@ import { style } from 'terminal/style';
 import { bgSgr } from '../ansi.js';
 import { gradientRule, highlight, meter, note, numberedDiff, panel, remoteMark, remoteText, replyMark, statusWord, toolLine, toolResult } from '../look.js';
 import { MarkdownStream } from './markdown.js';
+import { TYPES, legendChip } from './net-pane.js';
 import { colorContent, colorJson, colorMeta, colorReasoning, fg, paint } from './rawcolor.js';
 import { BORDER, CORAL, CYAN, FUCHSIA, GREY, HEADER, HINT, MARK_BG, MUTED, OK, SELECT_BG, SLATE, SPENT, TOOL_COLORS, WHITE } from '../palette.js';
 
@@ -93,6 +94,12 @@ export function sampleLines(width = 80) {
       { border: BORDER },
     ),
   );
+  /* one panel per panel type (palette.js PANEL_TYPES), the net cards as a row of chips: the types of panel the theme edits */
+  for(const [type, title, body] of [['thinking', '◌ reasoning', 'Let me look at the palette first.'], ['tool', '⚙ read_file · running', 'lib/look.js'], ['request', '→ qwen · 3 messages', 'POST /v1/chat/completions'], ['error', '⎿ read_file result', 'error: no such file'], ['warn', '⚠ every keyless provider is exhausted', 'asking for a new exit address …'], ['info', 'quota', 'plenty left']])
+    add(panel(title, body, w, { type }));
+  const kinds = Object.keys(TYPES);
+  add(kinds.slice(0, 4).map(legendChip).join(' '));
+  add(kinds.slice(4).map(legendChip).join(' '));
   add(colorJson('{"model": "qwen", "n": 3, "stream": true, "stop": null}'));
   add(colorContent('plain content of a tool result'));
   add('');

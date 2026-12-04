@@ -83,7 +83,7 @@ export function ipChangeParts({ before, after, direct = null, groups = [], now =
     lines.push('', style('the gateway looks again in 6 s and 30 s; /model list shows what is usable', { dim: true }));
   }
 
-  return [title, lines.join('\n'), { border: color }];
+  return [title, lines.join('\n'), { type: bad ? 'error' : 'warn' }];
 }
 
 /** the pane as a string, at most cols - 1 wide */

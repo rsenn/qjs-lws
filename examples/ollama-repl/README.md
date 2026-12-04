@@ -118,7 +118,9 @@ driven in your own browser (`--provider bridge`).
   state, `q` closes. On a terminal of 112 columns or more a sample screen sits right of the list, the cells of the
   highlighted colour underlined: click a cell (or `Tab`/`p`, arrows, Enter) to pick the colour that draws it; the
   wheel scrolls the list, a click on a slider row sets the channel. Every change shows at once in the whole TUI. `/theme list` prints the colours, `/theme reset`
-  puts the defaults back and saves. Design in `doc/ARCHITECTURE.md`, "Theme editor".
+  puts the defaults back and saves. The group `panels` has one row per panel type (thinking, tool, request, error, warn,
+  info and the eight net pane cards): `m` flips it between a box with a border on the terminal background and a borderless
+  panel on a background, each mode keeping its own colour. Design in `doc/ARCHITECTURE.md`, "Theme editor" and "Theme editor: panel styles".
 - **`/sessions` (session browser), `--sessions`.** In the TUI `/sessions` opens a full-screen browser: the saved
   sessions as a list that scrolls (the highlighted row has a background; `*` is this session, `●` one that runs in
   another process), and below it the details of the highlighted one (project, model, messages, size, last update,
@@ -962,6 +964,7 @@ contains the word. The table is generated from `lib/tui/keys-help.js`, so it can
 | `Enter`, `→`, `l` | edit the colour with the sliders (↑ ↓ channel, ← → 1, Shift 16, Home / End 0 / 255, Enter back) |
 | `Tab`, `p` | with the sample screen beside the list (112 columns or more): move a cell cursor in it; arrows move, Enter picks the colour of the cell, Esc back |
 | `Mouse` | click a sample cell or a list row to select its colour, click a slider to set it, wheel scrolls the list |
+| `m` | on a panel row (group panels): border (a box on the terminal background) or fill (no border, a background); each mode keeps its colour |
 | `r`, `R` | reset this colour, reset all |
 | `s`, `u` | save to theme.json, go back to the saved colours |
 | `q` | close (asks once when there are unsaved changes) |
