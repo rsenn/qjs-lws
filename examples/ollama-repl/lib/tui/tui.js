@@ -50,9 +50,46 @@ const HISTORY_MAX = 10000;
 const REPAINT_MS = 120;
 const SGR = /^\x1b\[[\d;]*m$/;
 
-/** str cut to `width` cells using terminal.js truncate, escape sequences kept, reset at the end */
+/**
+ * TABs as spaces up to the next 8-column stop. A TAB moves the terminal's cursor to the stop, but truncate() counts it as
+ * one cell, so a row with TABs ran past the right edge and wrapped onto the left edge of the next row (a diff of a file
+ * indented with TABs in the split pane).
+ */
+export function expandTabs(str) {
+  if(!str.includes('\t')) return str;
+
+  let out = '',
+    col = 0;
+
+  for(let i = 0; i < str.length;) {
+    if(str[i] === ESC) {
+      const m = ANSI_AT.exec(str.slice(i));
+      if(m) {
+        out += m[0];
+        i += m[0].length;
+        continue;
+      }
+    }
+
+    const ch = String.fromCodePoint(str.codePointAt(i));
+    i += ch.length;
+
+    if(ch === '\t') {
+      const n = 8 - (col % 8);
+      out += ' '.repeat(n);
+      col += n;
+    } else {
+      out += ch;
+      col += charWidth(ch);
+    }
+  }
+
+  return out;
+}
+
+/** str cut to `width` cells using terminal.js truncate, escape sequences kept, reset at the end; TABs are expanded first */
 export function clip(str, width) {
-  return terminal.truncate(str, width, '') + '\x1b[0m';
+  return terminal.truncate(expandTabs(str), width, '') + '\x1b[0m';
 }
 
 export class Tui {
