@@ -32,11 +32,9 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
 ## Uncommitted and open right now
 
 - **Keyboard help and context menu** (decided 2026-12-03, design in `doc/ARCHITECTURE.md` "Keyboard help and the context menu").
-  Done 2026-12-04, **uncommitted**: step 1, the table `lib/tui/keys-help.js`, `/keys` (`/shortcuts`), the README block
-  checked by `tests/test-keys-help.js`, the `smoke.sh` run. In progress: nothing. Next, in order (step 2, not started):
-  1. Give the rows that are menu items an action (a command like `/split next` or a key to feed): mode cycle, verbose,
-     split views, clear the transcript, cancel, send now, `/theme`, `/sessions`, `/keys`, quit. Input-line editing keys
-     get no action and stay out of the menu. Record the field in the doc.
+  Done 2026-12-04: step 1, the table `lib/tui/keys-help.js`, `/keys` (`/shortcuts`), the README block
+  checked by `tests/test-keys-help.js`, the `smoke.sh` run; step 2 task 1 (menu items in the table). In progress: nothing. Next, in order (step 2):
+  1. DONE 2026-12-04: the rows carry `items` (`menuItems()` in `keys-help.js`), recorded in the doc.
   2. The menu box: title, items with their shortcut in parentheses, separators, greyed-out items (cancel with nothing
      running), choose by arrows and Enter, a hotkey letter or a click, Esc closes. A pure `menuLines(items, state)` so it
      is tested without a terminal, then the overlay drawing in `tui.js`. First ask the qjs-modules session whether it

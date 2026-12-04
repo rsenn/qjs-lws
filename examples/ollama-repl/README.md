@@ -901,6 +901,14 @@ contains the word. The table is generated from `lib/tui/keys-help.js`, so it can
 | `Mouse wheel` | scroll the transcript (Shift-drag selects text; /mouse off gives the terminal its selection back) |
 | `Ctrl-L` | clear the transcript |
 
+#### Commands with a screen of their own
+
+| Keys | What it does |
+| --- | --- |
+| `/theme` | edit the colours full-screen (see Theme editor below) |
+| `/sessions` | browse the saved sessions (see Session browser below) |
+| `/keys [WORD]` | this table; a word shows only the sections whose title contains it |
+
 #### Split pane
 
 | Keys | What it does |

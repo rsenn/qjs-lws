@@ -1,5 +1,16 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS: tests-read-user-theme: a saved theme.json makes
+	tests/test-quota-panel.js fail; found while running smoke.sh.
+
+	* lib/tui/keys-help.js (KEY_SECTIONS, menuItems), tests/test-keys-help.js,
+	README.md, doc/ARCHITECTURE.md, TODO.md: A row of the key table may carry
+	the items it gives the context menu (label, an action that is a "/"
+	command or raw keys, the shortcut shown, and whether it needs a running
+	request); menuItems() lists them in table order. New section "Commands
+	with a screen of their own" for /theme, /sessions and /keys. The test
+	checks the shape of the items; the README block is regenerated.
+
 	* lib/tui/keys-help.js (KEY_SECTIONS, keysText, keysMarkdown,
 	keySectionTitles), repl.js (/keys, /shortcuts, HELP_TEXT, HELP_SECTIONS,
 	INSTANT, TIPS), tests/test-keys-help.js, smoke.sh, README.md,
