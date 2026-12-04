@@ -2,7 +2,7 @@
    is the table as markdown. UPDATE=1 qjsm tests/test-keys-help.js rewrites the README block. */
 import { loadFile, open } from 'std';
 import { stringWidth, stripAnsi } from 'terminal';
-import { KEY_SECTIONS, keySectionTitles, keysMarkdown, keysText } from '../lib/tui/keys-help.js';
+import { KEY_SECTIONS, keySectionTitles, keysMarkdown, keysText, menuItems } from '../lib/tui/keys-help.js';
 
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-keys-help: ${what}`);
@@ -10,7 +10,7 @@ const check = (what, ok) => {
 
 /* the table */
 check('sections', KEY_SECTIONS.length >= 6 && new Set(keySectionTitles()).size === KEY_SECTIONS.length);
-check('rows are [keys, what] with text', KEY_SECTIONS.every(([t, rows]) => t && rows.length && rows.every(r => r.length === 2 && r[0].trim() && r[1].trim())));
+check('rows are [keys, what, items?] with text', KEY_SECTIONS.every(([t, rows]) => t && rows.length && rows.every(r => (r.length === 2 || (r.length === 3 && Array.isArray(r[2]))) && r[0].trim() && r[1].trim())));
 check('no key listed twice in a section', KEY_SECTIONS.every(([, rows]) => new Set(rows.map(r => r[0])).size === rows.length));
 check('no pipe in a cell (it would break the markdown)', KEY_SECTIONS.every(([, rows]) => rows.every(r => !r[0].includes('|') && !r[1].includes('|'))));
 
@@ -33,6 +33,14 @@ const narrow = keysText({ width: 60 });
 check('wrapped lines fit', narrow.split('\n').every(l => stringWidth(l) <= 60));
 check('wrapping keeps every word', narrow.replace(/\s+/g, ' ') === keysText({ width: 60 }).replace(/\s+/g, ' ') && KEY_SECTIONS.every(([, rows]) => rows.every(r => r[1].split(' ').every(w => narrow.includes(w)))));
 check('a continuation is indented under the description', narrow.split('\n').some(l => /^ {20,}\S/.test(l)));
+
+/* the context menu items: each has a label and an action (a "/" command or raw keys), a known `when`, no duplicates */
+const items = menuItems();
+check('menu has items', items.length >= 12 && items.every(it => it.group && it.label));
+check('menu actions', items.every(it => (typeof it.run === 'string' ? /^\/\w/.test(it.run) : typeof it.run?.key === 'string' && it.run.key.length > 0)));
+check('menu when', items.every(it => it.when === undefined || it.when === 'running' || it.when === 'idle'));
+check('menu labels are unique', new Set(items.map(it => it.label)).size === items.length);
+check('menu skips editing keys', !items.some(it => it.group === 'Input line'));
 
 /* the README block */
 const readme = new URL('../README.md', import.meta.url).pathname;

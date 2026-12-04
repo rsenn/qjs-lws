@@ -1088,7 +1088,7 @@ emulator (scroll regions, scrollback), so the sample is **built by us** and its 
   of a long response) are reachable by the list only. Picking from the real transcript (tagging `style()` output at
   write time) is not planned.
 
-#### Keyboard help and the context menu (decided 2026-12-03, step 1 built, the menu not yet)
+#### Keyboard help and the context menu (decided 2026-12-03, step 1 and the menu items built, the menu box not yet)
 
 The keys are spread over four places (the base REPL's emacs keys in qjs-modules' `repl.js`, `chat-repl.js`, the
 pager / session browser / theme editor, the dialogs) and the README. They are collected in **one table**,
@@ -1108,7 +1108,15 @@ pager / session browser / theme editor, the dialogs) and the README. They are co
   `Ctrl-X` fallback where the terminal does not pass it; `F1` is not used, terminals keep it for their own help).
   Arrows and Enter, the hotkey letter or a click choose, Esc closes. An item runs the same command or key as its
   shortcut. The items come from the same table (rows that name an action, not the input-line editing keys), so the
-  menu cannot show a key the table does not have. The drawing code is generic and goes to qjs-modules'
+  menu cannot show a key the table does not have.
+- **Menu items in the table (built).** A row of `KEY_SECTIONS` may carry a third element, a list of
+  `{ label, run, shortcut?, when? }`; `menuItems()` returns them flat in table order with the section title as `group`
+  (the menu draws a separator where it changes). `run` is either a command line starting with `/` (submitted as typed)
+  or `{ key }`, the raw bytes fed to the key handler as if typed (Ctrl-O is `'\x0f'`), so an item does exactly what its
+  shortcut does. `shortcut` is the text in parentheses (none: the label is the command). `when` is `'running'` or
+  `'idle'`: the item is greyed out in the other state (cancel and send-now need a running request). Input-line
+  editing rows have no items. The commands that open a screen (`/theme`, `/sessions`, `/keys`) have no key, so they
+  sit in their own table section "Commands with a screen of their own". `tests/test-keys-help.js` checks the shape. The drawing code is generic and goes to qjs-modules'
   `terminal/widgets` if it turns out so.
 
 `XDG_CACHE_HOME`/`XDG_CONFIG_HOME` override the bases (tests set them to a temp dir).

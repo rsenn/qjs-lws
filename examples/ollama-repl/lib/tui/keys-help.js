@@ -14,8 +14,13 @@ import { pad, stringWidth, wrap } from 'terminal';
 import { style } from 'terminal/style';
 
 /**
- * [title, [[keys, what], ...]]: `keys` are alternatives separated by ", ", a pair joined with " / " is two
+ * [title, [[keys, what, items?], ...]]: `keys` are alternatives separated by ", ", a pair joined with " / " is two
  * actions (first key first action, second key second action).
+ *
+ * `items` makes the row appear in the context menu: a list of `{ label, run, shortcut?, when? }`. `run` is a command
+ * line that starts with "/" (submitted as typed) or `{ key }`, the raw bytes to feed as if typed. `shortcut` is what
+ * the menu shows in parentheses (none: the command itself is the label). `when` is 'running' or 'idle': the item is
+ * greyed out in the other state. Rows without `items` (the input-line editing keys) stay out of the menu.
  */
 export const KEY_SECTIONS = [
   [
@@ -43,11 +48,11 @@ export const KEY_SECTIONS = [
   [
     'Running a request',
     [
-      ['Esc, Ctrl-C', 'cancel the running request (a lone Esc with nothing running is ignored)'],
-      ['Esc Esc', 'on an empty line, quit'],
-      ['Ctrl-X Ctrl-S', 'send the typed prompt now: it goes ahead of the queue and cancels the running request'],
-      ['Shift-Tab, Alt-Tab', 'cycle the mode: plan, auto, manual, edits'],
-      ['Ctrl-O', 'show or hide everything the model gets and says (verbose)'],
+      ['Esc, Ctrl-C', 'cancel the running request (a lone Esc with nothing running is ignored)', [{ label: 'Cancel the request', run: { key: '\x03' }, shortcut: 'Esc', when: 'running' }]],
+      ['Esc Esc', 'on an empty line, quit', [{ label: 'Quit', run: '/quit', shortcut: 'Esc Esc' }]],
+      ['Ctrl-X Ctrl-S', 'send the typed prompt now: it goes ahead of the queue and cancels the running request', [{ label: 'Send the prompt now', run: { key: '\x18\x13' }, shortcut: 'C-x C-s', when: 'running' }]],
+      ['Shift-Tab, Alt-Tab', 'cycle the mode: plan, auto, manual, edits', [{ label: 'Next mode', run: { key: '\x1b[Z' }, shortcut: 'S-Tab' }]],
+      ['Ctrl-O', 'show or hide everything the model gets and says (verbose)', [{ label: 'Verbose on/off', run: { key: '\x0f' }, shortcut: 'C-o' }]],
     ],
   ],
   [
@@ -55,15 +60,23 @@ export const KEY_SECTIONS = [
     [
       ['PgUp, PgDn', 'scroll the transcript back and forth'],
       ['Mouse wheel', 'scroll the transcript (Shift-drag selects text; /mouse off gives the terminal its selection back)'],
-      ['Ctrl-L', 'clear the transcript'],
+      ['Ctrl-L', 'clear the transcript', [{ label: 'Clear the transcript', run: { key: '\x0c' }, shortcut: 'C-l' }]],
+    ],
+  ],
+  [
+    'Commands with a screen of their own',
+    [
+      ['/theme', 'edit the colours full-screen (see Theme editor below)', [{ label: 'Theme editor', run: '/theme' }]],
+      ['/sessions', 'browse the saved sessions (see Session browser below)', [{ label: 'Sessions', run: '/sessions' }]],
+      ['/keys [WORD]', 'this table; a word shows only the sections whose title contains it', [{ label: 'Keyboard shortcuts', run: '/keys' }]],
     ],
   ],
   [
     'Split pane',
     [
-      ['F2 / Shift-F2', 'next / previous view (off, diff, git, status, net)'],
-      ['Alt-1, Alt-2, Alt-3, Alt-4', 'diff, git, status, net'],
-      ['Alt-0 / Alt-\\', 'turn the pane off / on or off'],
+      ['F2 / Shift-F2', 'next / previous view (off, diff, git, status, net)', [{ label: 'Next pane view', run: '/split next', shortcut: 'F2' }, { label: 'Previous pane view', run: '/split prev', shortcut: 'S-F2' }]],
+      ['Alt-1, Alt-2, Alt-3, Alt-4', 'diff, git, status, net', [{ label: 'Pane: diff', run: '/split diff', shortcut: 'M-1' }, { label: 'Pane: git', run: '/split git', shortcut: 'M-2' }, { label: 'Pane: status', run: '/split status', shortcut: 'M-3' }, { label: 'Pane: net', run: '/split net', shortcut: 'M-4' }]],
+      ['Alt-0 / Alt-\\', 'turn the pane off / on or off', [{ label: 'Pane off', run: '/split off', shortcut: 'M-0' }]],
       ['Alt-PgUp, Alt-PgDn', 'scroll the pane instead of the transcript'],
       ['Ctrl-X then d, g, s, n, o, Tab', 'diff, git, status, net, off, next view (where the terminal does not pass the keys above)'],
     ],
@@ -118,6 +131,14 @@ export const KEY_SECTIONS = [
 
 /* the sections whose title contains `filter` (case-insensitive); all of them without one */
 const pick = filter => (filter ? KEY_SECTIONS.filter(([title]) => title.toLowerCase().includes(String(filter).toLowerCase())) : KEY_SECTIONS);
+
+/**
+ * the items of the context menu, in table order: `{ group, label, run, shortcut, when }` (see KEY_SECTIONS); `group`
+ * is the section title, the menu draws a separator where it changes
+ *
+ * @returns {object[]}
+ */
+export const menuItems = () => KEY_SECTIONS.flatMap(([group, rows]) => rows.flatMap(([, , items = []]) => items.map(it => ({ group, ...it }))));
 
 /** the titles of the sections, for the error line of a filter that matches nothing */
 export const keySectionTitles = () => KEY_SECTIONS.map(([title]) => title);
