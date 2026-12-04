@@ -1,5 +1,10 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	TODO.md, doc/ARCHITECTURE.md: Recorded the open work of the panel styles
+	(tests for the net card border mode and the typed panel output, the mode in
+	/theme list, with its spec), the strength gradient and route chip colours
+	still hard coded, and that test-theme-sample needs a tty.
+
 	lib/palette.js (LIST), lib/tui/net-pane.js, TODO.md: The BORDER entry is
 	described as the context menu border, which is all it colours now. Removed
 	STATE_COLOR, which nothing read.

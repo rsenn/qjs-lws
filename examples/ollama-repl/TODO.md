@@ -24,7 +24,8 @@ removed from here and from the plan (git history and `README.md` / `doc/ARCHITEC
 `doc/GATEWAY-PROPOSALS.md`.
 
 Checks before a commit: `for t in tests/test-*.js; do qjsm $t >/dev/null 2>&1 || echo FAIL $t; done` and
-`node --expose-internals check-names.cjs repl.js $(find lib -name '*.js')` (undeclared and doubly declared names). Tests are in
+`node --expose-internals check-names.cjs repl.js $(find lib -name '*.js')` (undeclared and doubly declared names). `tests/test-theme-sample.js` skips itself when stdout is not a tty (the loop above counts that as a pass): run it
+as `script -qec "qjsm tests/test-theme-sample.js" /dev/null`. Tests are in
 `tests/` (`qjsm tests/test-x.js`, run from this directory); bare test names in the docs mean those files. After a
 change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scripts that talk to the gateway use
 `FREELLMAPI_URL` and `FREELLMAPI_KEY`, never `OPENAI_API_URL` (another service here).
@@ -55,14 +56,22 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
      with a mode (border on the terminal background, or fill without a border) and a colour per mode; `palette.js` model,
      `look.js` `panel({ type })`, the call sites of `repl.js`, `net-pane.js`, `ip-pane.js`, the editor rows with a `[mode]`
      chip and the `m` key, the sample. Not tried: in a real terminal, with the live panels (reasoning, tool call) and the net pane
-     open while flipping modes. Postponed: a text colour per type, the `BORDER` entry is only the context menu's border now (`menu.js`); the sample shows it on its request panel.
+     open while flipping modes. Postponed: a text colour per type. `BORDER` is only the context menu's border now (`menu.js`);
+     the sample shows it on its request panel. Open, in order (each S, 2026-12-04):
+     a. `tests/test-net-pane.js`: a net card in border mode keeps its outer width and is one row taller than a filled card
+        (checked by hand: 30 columns, 6 rows against 5); `legendChip` is a background in fill mode, a foreground colour in border mode.
+     b. `tests/test-panel-type.js` (new, needs a tty like the sample test, skips itself when piped): `look.js` `panel({ type })`
+        draws `╭` in border mode, no box and a `48;2;` background in fill mode, and an explicit `border`, `background` or `kind`
+        wins over the type; find out what an unknown type draws (`panelStyle` gives `{}`, so `widgets.panel` falls back to its own defaults) and fix it to the `info` look if that is a bare box.
+     c. `/theme list` shows the mode of a panel row (`[border]` / `[fill]` after the hex) and marks a changed mode with `*`
+        (spec in the doc); the line moves into `themeListLine()` of `theme-editor.js` so a test covers it; README `/theme` line.
   1. Try it in a real terminal (the tests only send fake mouse reports): look for a flicker of the prompt when the map is
      built, it fires two theme-change events and `chat-repl.js` re-sets the prompt on each; if so, a quiet load.
   2. Typing a hex value in the picker.
   3. Named themes and light backgrounds (design in the doc first).
   4. Move the colour literals into `palette.js` so they follow the theme: done 2026-12-04 for `freellm.js`, `availability.js`,
-     `ip-pane.js` and `hop-line.js`; left: the ten in `repl.js`, the `net-pane.js` colours (the `STATE_COLOR` there is unused),
-     the `look.js`/`markdown.js` ones if any remain; add them to the sample so the test sees them.
+     `ip-pane.js` and `hop-line.js`; left: the ten of the strength gradient in `repl.js` (`STRENGTH_COLORS`: ten new entries would be needed, decide first), the
+     `net-pane.js` card rows and route chips (`ROUTES`, the colours of the chips), `ip-pane.js` and `look.js` ones if any remain; add them to the sample so the test sees them.
   5. Follow a drag on a slider: the editor asks the TUI for mouse mode `drag` while it is open.
   6. Confirm in a long session that no module still caches a colour.
 - **qjs-modules dependency**: `sgrLines`/`sgrCells` in `terminal/sgr.js` are committed and pushed there (a659e993, with the
