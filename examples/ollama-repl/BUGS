@@ -12,10 +12,6 @@
 
     note: a cut mid-body is now retried once on the same route (repl.js:chatRound), which hides the symptom, not the cause; the "asking once more" line in the transcript marks each occurrence
 
-- skyblue-unused (lib/tui/rawcolor.js:33): the palette entry SKYBLUE is editable in the theme editor but nothing uses it, rawcolor.js derives SKYBLUE_SGR and never reads it, so changing it colours nothing; found by tests/test-theme-sample.js, which checks that the sample shows every entry
-
-    note: either use it where the raw view wants a light accent or drop the entry from palette.js and theme.json readers (an old theme.json with SKYBLUE is ignored already)
-
 - tests-read-user-theme (lib/palette.js:251): the tests colour-check against the default palette but themePath() reads the real ~/.config/ollama-repl/theme.json at import, so once a theme is saved tests/test-quota-panel.js fails ("plenty left: teal border"); with XDG_CONFIG_HOME pointing at an empty directory the whole of smoke.sh passes
 
     note: smoke.sh and the tests should set XDG_CONFIG_HOME to a temp directory (tests/test-theme.js writes to its own path already), or palette.js should load theme.json only from the REPL start, not at import

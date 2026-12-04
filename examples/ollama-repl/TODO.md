@@ -59,7 +59,6 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
      ten in `repl.js`; add them to the sample so the test sees them.
   5. Follow a drag on a slider: the editor asks the TUI for mouse mode `drag` while it is open.
   6. Confirm in a long session that no module still caches a colour.
-  7. `skyblue-unused` (BUGS): use the entry or drop it; then drop it from `NOT_SHOWN` in `tests/test-theme-sample.js`.
 - **qjs-modules dependency**: `sgrLines`/`sgrCells` in `terminal/sgr.js` are committed and pushed there (a659e993, with the
   `qjsm.cmake` registration); a qjsm built from it is needed (`lib/tui/theme-cellmap.js`, so `smoke.sh`).
 - **Loop control** (in progress 2026-11-29, design in `doc/ARCHITECTURE.md` "Loop control"): (1) the nudge only for imperative

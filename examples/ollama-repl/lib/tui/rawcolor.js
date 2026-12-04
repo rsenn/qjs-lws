@@ -20,7 +20,7 @@ const CSI = '\x1b[';
 export const fg = hex => `${CSI}38;2;${[1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)).join(';')}m`;
 export const bg = hex => `${CSI}48;2;${[1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)).join(';')}m`;
 
-let TEAL_SGR, LIME_SGR, AMBER_SGR, VIOLET_SGR, GREEN_SGR, RED_SGR, SKYBLUE_SGR;
+let TEAL_SGR, LIME_SGR, AMBER_SGR, VIOLET_SGR, GREEN_SGR, RED_SGR;
 
 /* derived from the palette, again after every change (the theme editor) */
 const derive = () => {
@@ -30,7 +30,6 @@ const derive = () => {
   VIOLET_SGR = fg(P.VIOLET);
   GREEN_SGR = fg(P.GREEN);
   RED_SGR = fg(P.RED);
-  SKYBLUE_SGR = fg(P.SKYBLUE);
 };
 
 derive();

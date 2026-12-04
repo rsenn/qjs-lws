@@ -61,7 +61,6 @@ export let AMBER = '#d9a51f';
 export let VIOLET = '#651dff';
 export let GREEN = '#07923a';
 export let RED = '#f83171';
-export let SKYBLUE = '#a9d8ea';
 
 /** the background of the selected row of a list (bright enough to stand out on a dark terminal) and of a marked one */
 export let SELECT_BG = '#1c7f72';
@@ -140,7 +139,6 @@ const LIST = [
   ['VIOLET', 'raw', 'literals in raw content'],
   ['GREEN', 'raw', 'added diff lines'],
   ['RED', 'raw', 'removed diff lines'],
-  ['SKYBLUE', 'raw', 'raw content, light accent'],
   ['INLINE_CODE', 'code', 'inline code'],
   ['CODE_FENCE', 'code', 'code fence'],
   ['CODE_STRING', 'code', 'strings in fenced code'],
@@ -162,7 +160,7 @@ const SET = {
   TEXT: v => (TEXT = v), REPLY: v => (REPLY = v), PROSE: v => (PROSE = v), ERROR: v => (ERROR = v), REMOTE: v => (REMOTE = v),
   FILE: v => (FILE = v), TOKENS: v => (TOKENS = v), SIZES: v => (SIZES = v), TIMES: v => (TIMES = v), NUMBERS: v => (NUMBERS = v), ARROWS: v => (ARROWS = v),
   SHELL_STRING: v => (SHELL_STRING = v), SHELL_OP: v => (SHELL_OP = v), SHELL_VAR: v => (SHELL_VAR = v), SHELL_PATH: v => (SHELL_PATH = v),
-  TEAL: v => (TEAL = v), LIME: v => (LIME = v), AMBER: v => (AMBER = v), VIOLET: v => (VIOLET = v), GREEN: v => (GREEN = v), RED: v => (RED = v), SKYBLUE: v => (SKYBLUE = v),
+  TEAL: v => (TEAL = v), LIME: v => (LIME = v), AMBER: v => (AMBER = v), VIOLET: v => (VIOLET = v), GREEN: v => (GREEN = v), RED: v => (RED = v),
   INLINE_CODE: v => (INLINE_CODE = v), CODE_FENCE: v => (CODE_FENCE = v), CODE_STRING: v => (CODE_STRING = v), CODE_BG: v => (CODE_BG = v),
   OK: v => (OK = v), MUTED: v => (MUTED = v), SPENT: v => (SPENT = v), SLATE: v => (SLATE = v), GREY: v => (GREY = v), CYAN: v => (CYAN = v), FUCHSIA: v => (FUCHSIA = v), WHITE: v => (WHITE = v), CORAL: v => (CORAL = v),
 };
@@ -171,7 +169,7 @@ const GET = {
   TEXT: () => TEXT, REPLY: () => REPLY, PROSE: () => PROSE, ERROR: () => ERROR, REMOTE: () => REMOTE,
   FILE: () => FILE, TOKENS: () => TOKENS, SIZES: () => SIZES, TIMES: () => TIMES, NUMBERS: () => NUMBERS, ARROWS: () => ARROWS,
   SHELL_STRING: () => SHELL_STRING, SHELL_OP: () => SHELL_OP, SHELL_VAR: () => SHELL_VAR, SHELL_PATH: () => SHELL_PATH,
-  TEAL: () => TEAL, LIME: () => LIME, AMBER: () => AMBER, VIOLET: () => VIOLET, GREEN: () => GREEN, RED: () => RED, SKYBLUE: () => SKYBLUE,
+  TEAL: () => TEAL, LIME: () => LIME, AMBER: () => AMBER, VIOLET: () => VIOLET, GREEN: () => GREEN, RED: () => RED,
   INLINE_CODE: () => INLINE_CODE, CODE_FENCE: () => CODE_FENCE, CODE_STRING: () => CODE_STRING, CODE_BG: () => CODE_BG,
   OK: () => OK, MUTED: () => MUTED, SPENT: () => SPENT, SLATE: () => SLATE, GREY: () => GREY, CYAN: () => CYAN, FUCHSIA: () => FUCHSIA, WHITE: () => WHITE, CORAL: () => CORAL,
 };
