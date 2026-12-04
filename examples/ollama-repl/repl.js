@@ -1242,7 +1242,7 @@ async function chatRound(client, messages, opts, abortRef, chatOptions = {}) {
         }
       }
 
-      if(autoSkipHook && skips < AUTO_SKIPS && !opts.quiet && client === autoSkipHook.client() && (isExhaustedError(text) || isUpstreamFailure(text) || isGone(e) || e.code === 'timeout')) {
+      if(autoSkipHook && skips < AUTO_SKIPS && !opts.quiet && client === autoSkipHook.client() && (isExhaustedError(text) || isUpstreamFailure(text) || isGone(e) || e.code === 'timeout' || fail?.kind === 'limit')) {
         const from = client.model;
         skips++;
         if(await autoSkipHook.skip(text, e) && client.model !== from) continue;
@@ -5224,7 +5224,7 @@ async function main() {
           /* done above */
         } else if(verb === 'skip') {
           /* the real cause when the round skips by itself, 'manual' only when the user typed it */
-          const cause = !skipError ? 'manual' : /model_not_found|no longer available/i.test(skipError) ? 'no longer available' : isUpstreamFailure(skipError) ? 'every route failed upstream' : isExhaustedError(skipError) ? 'rate limited or quota used up' : String(skipError).split('\n')[0].slice(0, 60);
+          const cause = !skipError ? 'manual' : /model_not_found|no longer available/i.test(skipError) ? 'no longer available' : isUpstreamFailure(skipError) ? 'every route failed upstream' : isExhaustedError(skipError) || /rate_limit_exceeded|keys are paused/i.test(skipError) ? 'rate limited or quota used up' : String(skipError).split('\n')[0].slice(0, 60);
           const n = skipModels(target, cause, known, skipRetryMs ?? SKIP_COOLDOWN_MS);
           if(!n) return void console.log(red(`error: no model matches "${target}"`));
           if(skipError && n === 1) hop = { from: target, via: servedVia(target), why: `${cause}, skipped ${Math.ceil((skipRetryMs ?? SKIP_COOLDOWN_MS) / 60000)}m` };
