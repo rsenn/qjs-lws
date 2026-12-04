@@ -123,6 +123,7 @@ export const KEY_SECTIONS = [
       ['Enter, →, l', 'edit the colour with the sliders (↑ ↓ channel, ← → 1, Shift 16, Home / End 0 / 255, Enter back)'],
       ['Tab, p', 'with the sample screen beside the list (112 columns or more): move a cell cursor in it; arrows move, Enter picks the colour of the cell, Esc back'],
       ['Mouse', 'click a sample cell or a list row to select its colour, click a slider to set it, wheel scrolls the list'],
+      ['m', 'on a panel row (group panels): border (a box on the terminal background) or fill (no border, a background); each mode keeps its colour'],
       ['r, R', 'reset this colour, reset all'],
       ['s, u', 'save to theme.json, go back to the saved colours'],
       ['q', 'close (asks once when there are unsaved changes)'],

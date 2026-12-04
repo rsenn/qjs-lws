@@ -1053,6 +1053,49 @@ and with `/sessions list` the same sessions are printed as the text table; `/ses
 - Not in this version: typing a hex value, several named themes, light-background themes. Mouse and the preview pane
   are the next step, below.
 
+#### Theme editor: panel styles (decided 2026-12-04)
+
+Panels have two looks, and the theme editor chooses per panel **type** which one and in which colour:
+
+- **border**: a rounded box in the colour, the background is the terminal's own (nothing is painted, so it also works
+  on a light terminal). `terminal/widgets` `panel(.., { kind: 'box', border })`.
+- **fill**: no border, the whole panel on a background of the colour, one blank row above and below.
+  `panel(.., { kind: 'plain', background })`: the look the net pane cards already have.
+
+- **Types** (`PANEL_TYPES` in `palette.js`: name, group, description, default mode and colours):
+  `thinking` (the reasoning panel), `tool` (tool call, result and diff panels), `request` (the verbose request and
+  reply panels), `error`, `warn` (give-up and "keyless exhausted" panels), `info` (quota, help, keys, about, ip
+  change, loading, `/view`: every panel that has no type of its own), and the eight net pane cards `net.model`,
+  `net.sub`, `net.standby`, `net.explore`, `net.compact`, `net.cdp`, `net.http`, `net.tcp` (today `TYPES` in
+  `net-pane.js`).
+- **Style of a type**: a mode (`border` or `fill`) and **a colour per mode**, so flipping the mode brings back a colour
+  made for it (a bright border colour as a background would hide the text). The defaults are fixed copies of what the
+  panels had before they were typed (`info` the default `ACCENT`, `error` `ERROR`, `warn` `WARN`, `request` and
+  `tool` `SHELL_VAR`, `thinking` `CORAL`), each with a dark fill; the net cards start in fill mode with the colours of
+  `TYPES` and a bright border. They no longer follow the entry: editing `ACCENT` recolours notes and the prompt, the
+  border of the info panels is `PANEL.info`.
+- **API** (`palette.js`): `PANEL_TYPES`, `panelStyle(type)` returns the options for `widgets.panel`
+  (`{ kind: 'box', border }` or `{ kind: 'plain', background }`), `getPanelMode`, `setPanelMode(type, mode)`; the type's
+  colour of the active mode is an entry of `ENTRIES` named `PANEL.<type>` (group `panels`), so `getColor`, `setColor`,
+  `resetColor` and the change event work as for any colour. `look.js` `panel(title, text, cols, { type })` takes the
+  style of the type below the explicit options, so a call site says what the panel *is* (`{ type: 'thinking' }`), not
+  which colour it has. A site that still passes `border` keeps it (it wins over the type).
+- **theme.json**: flat like the rest, only what differs from the defaults: `"PANEL.thinking.mode": "fill"`,
+  `"PANEL.thinking.fill": "#102030"`, `"PANEL.thinking.border": "#e07a5f"` (the stored names of the two colours and the
+  mode); an unknown type, a bad mode and a value that is not `#rrggbb` are ignored. The one entry `PANEL.<type>` of
+  `ENTRIES` is an alias for the colour of the active mode (never written).
+- **Editor**: the entries of the group `panels` are rows with a mode chip (`[border]` or `[fill]`); the picker edits
+  the colour of the active mode; the key `m` flips the mode of the selected panel row (list or picker focus; a row
+  that is not a panel type ignores it, and the key line names `m` only on a panel row). `r` resets mode and both
+  colours of the type. Marker colours of the cell map go to the active mode, so a click on a sample panel selects its
+  type.
+- **Sample**: one small panel per type with a one-line body, drawn through `look.js` `panel`; the eight net cards as two
+  rows of one-line chips (`legendChip`, the legend of the net pane), in their mode: on the background in fill mode, in the
+  colour in border mode. The sample grew by about 24 lines; the preview scrolls to the selected entry.
+- **Net cards in border mode** (built): `block()` in `net-pane.js` passes `type: 'net.<kind>'`; the card keeps its outer
+  width (the lines are cut and padded to the width as before) and is one row taller than the filled card.
+- Not in this version: a text colour per panel type, typing a hex value (see the list above), a per-type gradient.
+
 #### Theme editor: pick a colour from a preview (decided 2026-11-29, not built yet)
 
 To change a colour "directly", the editor shows a sample screen and the user points at a cell; the entry that coloured

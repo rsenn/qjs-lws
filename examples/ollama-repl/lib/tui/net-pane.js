@@ -14,9 +14,9 @@
  * they are paired by the peer port of the request's URL, so connections of
  * other threads (the exploration worker) show without a request.
  */
-import { panel } from 'terminal/widgets';
 import { style } from 'terminal/style';
-import { meter } from '../look.js';
+import { meter, panel } from '../look.js';
+import { getColor, getPanelMode } from '../palette.js';
 import { PORT_NAMES } from '../project/resources.js';
 
 const esc = n => s => `\x1b[${n}m${s}\x1b[0m`;
@@ -149,16 +149,16 @@ function requestLines(r, w, now) {
  * @param {object[]} sockets   ownSockets() result, rates annotated
  * @param {object[]} records   NetActivity#records
  */
-/** the kinds of connection: background colour (dark, text stays readable), name */
+/** the kinds of connection: name; the colour and the look (fill or border) are the panel type `net.<kind>` of the theme */
 export const TYPES = {
-  model: ['#0f3d3a', 'model'],
-  sub: ['#17304f', 'sub-agent'],
-  standby: ['#2b2350', 'standby'],
-  explore: ['#4a3410', 'exploration'],
-  compact: ['#43204a', 'compaction'],
-  cdp: ['#15401f', 'CDP'],
-  http: ['#1d3347', 'http'],
-  tcp: ['#2a2a2a', 'tcp'],
+  model: 'model',
+  sub: 'sub-agent',
+  standby: 'standby',
+  explore: 'exploration',
+  compact: 'compaction',
+  cdp: 'CDP',
+  http: 'http',
+  tcp: 'tcp',
 };
 
 /** the type of a connection: what the request on it is for, else what its port says */
@@ -173,7 +173,11 @@ export function kindOf(port, label) {
   return ['80', '443', '8080'].includes(String(port)) ? 'http' : 'tcp';
 }
 
-const rgb = hex => `${parseInt(hex.slice(1, 3), 16)};${parseInt(hex.slice(3, 5), 16)};${parseInt(hex.slice(5, 7), 16)}`;
+/** the name of a kind in the colour of its card: on its background in fill mode, in its colour in border mode */
+export const legendChip = k => {
+  const hex = getColor(`PANEL.net.${k}`);
+  return getPanelMode(`net.${k}`) === 'fill' ? style(` ${TYPES[k]} `, { bg: hex }) : style(` ${TYPES[k]} `, { fg: hex });
+};
 const strip = s => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
 
 /**
@@ -187,7 +191,7 @@ export function block(kind, lines, width) {
     return t + ' '.repeat(Math.max(0, inner - [...strip(t)].length));
   });
 
-  return panel(title, rest.join('\n'), width + 1, { kind: 'plain', background: TYPES[kind][0] }).split('\n');
+  return panel(title, rest.join('\n'), width + 1, { type: `net.${kind}` }).split('\n');
 }
 
 /** how a connection leaves: through the SOCKS proxy, direct, or either (a gateway that proxies some platforms): the chip */
@@ -233,7 +237,7 @@ export function netPaneLines(width, sockets, records, now = Date.now(), route = 
     if(chip) routes.add(how);
 
     add(kind, [
-      `${chip ? `${chip} ` : ''}${bold(`${TYPES[kind][1]}${name && name !== TYPES[kind][1] ? ` · ${name}` : ''}${rs.some(r => !r.done) ? ' ●' : ''}`)} ${dim(s.state)}`,
+      `${chip ? `${chip} ` : ''}${bold(`${TYPES[kind]}${name && name !== TYPES[kind] ? ` · ${name}` : ''}${rs.some(r => !r.done) ? ' ●' : ''}`)} ${dim(s.state)}`,
       dim(`${s.local} → ${s.peer}`),
       `${col('163;230;53', `↑ ${bytes(s.sent)}`)}${s.upRate ? dim(` ${bytes(s.upRate)}/s`) : ''}  ${col('125;211;252', `↓ ${bytes(s.received)}`)}${s.downRate ? dim(` ${bytes(s.downRate)}/s`) : ''}${s.rtt != null ? dim(`  rtt ${s.rtt}ms`) : ''}`,
       ...(s.sendQ || s.recvQ ? [dim(`queued ${s.sendQ} out / ${s.recvQ} in`)] : []),
@@ -248,10 +252,10 @@ export function netPaneLines(width, sockets, records, now = Date.now(), route = 
     const how = route(null, r);
     const chip = routeBadge(how);
     if(chip) routes.add(how);
-    add(kind, [`${chip ? `${chip} ` : ''}${bold(`${TYPES[kind][1]} · ${PORT_NAMES[port] ?? `:${port}`} · ${r.label}${r.done ? '' : ' ●'}`)}`, ...requestLines(r, w, now)]);
+    add(kind, [`${chip ? `${chip} ` : ''}${bold(`${TYPES[kind]} · ${PORT_NAMES[port] ?? `:${port}`} · ${r.label}${r.done ? '' : ' ●'}`)}`, ...requestLines(r, w, now)]);
   }
 
   if(!blocks.length) out.push('', dim('(no connection open, no request yet)'));
-  else out.push([...seen].map(k => `\x1b[48;2;${rgb(TYPES[k][0])}m ${TYPES[k][1]} \x1b[0m`).join(' '), ...(routes.size ? [[...routes].map(routeBadge).join(' ')] : []));
+  else out.push([...seen].map(k => legendChip(k)).join(' '), ...(routes.size ? [[...routes].map(routeBadge).join(' ')] : []));
   return [...out, ...blocks.flat()];
 }

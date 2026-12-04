@@ -18,7 +18,7 @@ import { decodeKeys, mouseDisable, mouseEnable, pad, stringWidth, truncate, ttyW
 import * as terminal from 'terminal';
 import { hsvKey, hsvPicker, rgbKey, rgbPicker } from 'terminal/widgets';
 import { bgSgr } from '../ansi.js';
-import { ENTRIES, defaultColor, getColor, hexToRgb, loadTheme, resetColor, rgbToHex, saveTheme, setColor, themeOverrides, SELECT_BG } from '../palette.js';
+import { ENTRIES, defaultColor, getColor, getPanelMode, hexToRgb, loadTheme, resetColor, setPanelMode, rgbToHex, saveTheme, setColor, themeOverrides, SELECT_BG } from '../palette.js';
 import { scrollOffset } from './session-browser.js';
 import { cellMap, entryAt, entryOfCell, firstCellOf, firstRowOf, previewLines } from './theme-cellmap.js';
 
@@ -109,8 +109,12 @@ export function pickerKey(state, raw, mode = 'rgb') {
 export function rowText(entry, { pointer = ' ', width = 80 } = {}) {
   const hex = getColor(entry.name);
   const mark = hex === defaultColor(entry.name) ? ' ' : '*';
-  return `${pointer} ${'  '} ${pad(entry.name, Math.min(26, Math.max(10, width - 24)))} ${hex} ${mark}`;
+  const mode = panelOf(entry.name) ? ` [${getPanelMode(panelOf(entry.name))}]` : '';
+  return `${pointer} ${'  '} ${pad(entry.name, Math.min(26, Math.max(10, width - 24)))} ${hex} ${mark}${mode}`;
 }
+
+/** the panel type of an entry named `PANEL.<type>`, undefined for any other entry */
+export const panelOf = name => (name.startsWith('PANEL.') ? name.slice(6) : undefined);
 
 /** the colour of an entry as the editor draws its swatch: a background of two cells */
 export const swatch = hex => `${bgSgr(hex)}  ${CSI}0m`;
@@ -244,8 +248,8 @@ export class ThemeEditor {
       this.focus === 'preview'
         ? ' ←↑↓→ PgUp PgDn Home End move · ⏎ select the colour of this cell · Esc back to the list'
         : this.focus === 'picker'
-          ? ' Tab RGB/HSV · ↑↓ channel · ←→ ±1 (shift ±16) · Home/End min/max · ⏎ back to the list'
-          : ` ↑↓ PgUp PgDn Home End choose · ⏎ edit${previewWidth(cols) ? ' · Tab/p/click preview' : ''} · r reset · R reset all · s save · u undo · q close`;
+          ? ` Tab RGB/HSV · ↑↓ channel · ←→ ±1 (shift ±16) · Home/End min/max${panelOf(this.current.name) ? ' · m border/fill' : ''} · ⏎ back to the list`
+          : ` ↑↓ PgUp PgDn Home End choose · ⏎ edit${previewWidth(cols) ? ' · Tab/p/click preview' : ''}${panelOf(this.current.name) ? ' · m border/fill' : ''} · r reset · R reset all · s save · u undo · q close`;
     out.push(this.note ? `${CSI}33m${this.note}${CSI}0m` : `${CSI}2m${keys}${CSI}0m`);
     return out.map(l => truncate(l, cols));
   }
@@ -400,6 +404,7 @@ export class ThemeEditor {
     else if(this.focus === 'picker') {
       if(keys === '\r' || keys === '\x1b' || keys === '\x1b\x1b' || keys === 'q') this.focus = 'list';
       else if(keys === '\t') this.pickerPane = this.pickerPane === 'rgb' ? 'hsv' : 'rgb';
+      else if(keys === 'm') this.#flipMode();
       else {
         const rgb = hexToRgb(getColor(this.current.name));
         if(this.pickerPane === 'hsv') {
@@ -420,6 +425,7 @@ export class ThemeEditor {
     else if(keys === '\x1b[F' || keys === '\x1b[4~' || keys === 'G') this.#move(ENTRIES.length - 1);
     else if((keys === '\t' || keys === 'p') && previewWidth(this.cols)) this.#enterPreview();
     else if(keys === '\r' || keys === '\t' || keys === '\x1b[C' || keys === 'l') this.focus = 'picker';
+    else if(keys === 'm') this.#flipMode();
     else if(keys === 'r') resetColor(this.current.name);
     else if(keys === 'R') loadTheme({});
     else if(keys === 's') this.#save();
@@ -428,6 +434,13 @@ export class ThemeEditor {
 
     if(this.#open) this.draw();
     return this.#open;
+  }
+
+  /** `m` on a panel row: border (a box on the terminal's background) or fill (no border, a background); the colour of the other mode comes back */
+  #flipMode() {
+    const type = panelOf(this.current.name);
+    if(!type) return void (this.note = 'm: only on a panel row (group panels)');
+    setPanelMode(type, getPanelMode(type) === 'fill' ? 'border' : 'fill');
   }
 
   close() {

@@ -1,6 +1,6 @@
 /* test-theme.js: the mutable palette (override, save, load, listeners) and the theme editor's layout and picker keys (no terminal) */
-import { loadFile } from 'std';
-import { ACCENT, ENTRIES, FILE, STOPS, TOOL_COLORS, WARN, defaultColor, getColor, hexToRgb, loadTheme, normalizeHex, onThemeChange, readTheme, resetColor, rgbToHex, saveTheme, setColor, themeOverrides, themeVersion } from '../lib/palette.js';
+import { loadFile, open as fopen } from 'std';
+import { PANEL_TYPES, getPanelMode, panelStyle, setPanelMode, ACCENT, ENTRIES, FILE, STOPS, TOOL_COLORS, WARN, defaultColor, getColor, hexToRgb, loadTheme, normalizeHex, onThemeChange, readTheme, resetColor, rgbToHex, saveTheme, setColor, themeOverrides, themeVersion } from '../lib/palette.js';
 import { editorHeights, entryRows, pickerKey, rowOf, rowText, ThemeEditor } from '../lib/tui/theme-editor.js';
 
 const check = (what, ok) => {
@@ -85,4 +85,65 @@ check('first q warns', written.length === 0 && ed.note.includes('not saved'));
 ed.key('u');
 check('u goes back', FILE === defaultColor('FILE') && !ed.unsaved);
 loadTheme({});
+
+/* panel types: a mode and a colour per mode; the entry PANEL.<type> is the colour of the active mode */
+{
+  const st = t => JSON.stringify(panelStyle(t));
+  check('panel defaults', st('info') === '{"kind":"box","border":"#2dd4bf"}' && st('net.tcp') === '{"kind":"plain","background":"#2a2a2a"}' && st('nope') === '{}');
+  check('panel entries', PANEL_TYPES.length === 14 && PANEL_TYPES.every(t => ENTRIES.some(e => e.name === `PANEL.${t.name}` && e.group === 'panels')));
+
+  setColor('PANEL.thinking', '#112233');
+  check('colour goes to the active mode', getColor('PANEL.thinking') === '#112233' && st('thinking') === '{"kind":"box","border":"#112233"}');
+  check('only the changed mode shows in the overrides', JSON.stringify(themeOverrides()) === '{"PANEL.thinking.border":"#112233"}');
+
+  check('flip to fill brings its own colour', setPanelMode('thinking', 'fill') && st('thinking') === '{"kind":"plain","background":"#3a1f18"}' && getPanelMode('thinking') === 'fill');
+  check('flip back keeps the edited colour', setPanelMode('thinking', 'border') && st('thinking') === '{"kind":"box","border":"#112233"}');
+  check('bad mode and type', !setPanelMode('thinking', 'glow') && !setPanelMode('nope', 'fill') && getPanelMode('thinking') === 'border');
+
+  let events = 0;
+  const off = onThemeChange(() => events++);
+  setPanelMode('tool', 'fill');
+  setPanelMode('tool', 'fill');
+  check('a mode change is one event, the same mode none', events === 1);
+  off();
+  check('mode in the overrides', themeOverrides()['PANEL.tool.mode'] === 'fill');
+
+  /* save and load go through theme.json */
+  check('saved', saveTheme(dir));
+  loadTheme({});
+  check('loadTheme({}) is the default', st('tool') === '{"kind":"box","border":"#c084fc"}' && JSON.stringify(themeOverrides()) === '{}');
+  loadTheme(readTheme(dir));
+  check('theme.json restores mode and colours', st('tool') === '{"kind":"plain","background":"#2a1f3d"}' && getColor('PANEL.thinking') === '#112233');
+
+  const f = fopen(dir, 'w');
+  f.puts('{"PANEL.tool.mode":"glow","PANEL.nope.mode":"fill","PANEL.info.border":"red","PANEL.info.fill":"#102030","PANEL.error.mode":"fill"}');
+  f.close();
+  check('bad values in theme.json are dropped, good ones kept', JSON.stringify(readTheme(dir)) === '{"PANEL.info.fill":"#102030","PANEL.error.mode":"fill"}');
+  resetColor('PANEL.thinking');
+  resetColor('PANEL.tool');
+  check('reset puts mode and both colours back', JSON.stringify(themeOverrides()) === '{}');
+  loadTheme({ 'PANEL.info': '#abcdef', 'PANEL.net.tcp.mode': 'border', 'PANEL.error.mode': 'glow' });
+  check('the entry name and modes load', st('info') === '{"kind":"box","border":"#abcdef"}' && getPanelMode('net.tcp') === 'border' && getPanelMode('error') === 'border');
+  loadTheme({});
+
+  /* the editor: a chip on the row, m flips the mode, only on a panel row */
+  const at = n => ENTRIES.findIndex(e => e.name === n);
+  const row = n => rowText(ENTRIES[at(n)]);
+  check('chip on a panel row, none on another', row('PANEL.info').endsWith('[border]') && row('PANEL.net.tcp').endsWith('[fill]') && !/\[/.test(row('FILE')));
+  ed.cursor = at('FILE');
+  ed.key('m');
+  check('m on another row says so', ed.note.includes('only on a panel row') && getPanelMode('info') === 'border');
+  ed.cursor = at('PANEL.info');
+  ed.key('m');
+  check('m flips the mode', getPanelMode('info') === 'fill' && row('PANEL.info').endsWith('[fill]') && ed.unsaved);
+  check('the key line names m on a panel row', ed.frame().some(l => l.includes('m border/fill')));
+  ed.key('\r');
+  ed.key('m');
+  check('m works in the picker', getPanelMode('info') === 'border' && ed.focus === 'picker');
+  ed.key('\r');
+  setColor('PANEL.info', '#010203');
+  ed.key('r');
+  check('r resets mode and colours of the type', getPanelMode('info') === 'border' && getColor('PANEL.info') === defaultColor('PANEL.info') && !ed.unsaved);
+  loadTheme({});
+}
 console.log('ok');

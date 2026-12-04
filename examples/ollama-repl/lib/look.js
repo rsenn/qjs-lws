@@ -14,7 +14,7 @@ import * as widgets from 'terminal/widgets';
 import { bigText, keyValue } from 'terminal/widgets';
 import { piped } from './ansi.js';
 import { fmtNum } from './session/usage-stats.js';
-import { onThemeChange, ACCENT, ARROWS, ERROR, FILE, NUMBERS, REMOTE, SHELL_OP, SHELL_PATH, SHELL_STRING, SHELL_VAR, SIZES, STOPS, TEXT, TIMES, TOKENS, TOOL_COLORS, WARN } from './palette.js';
+import { onThemeChange, panelStyle, ACCENT, ARROWS, ERROR, FILE, NUMBERS, REMOTE, SHELL_OP, SHELL_PATH, SHELL_STRING, SHELL_VAR, SIZES, STOPS, TEXT, TIMES, TOKENS, TOOL_COLORS, WARN } from './palette.js';
 
 /* colors, defined in palette.js */
 export let C = { FILE, TOKENS, SIZES, TIMES, NUMBERS, ARROWS, STOPS, ACCENT, WARN, REMOTE, TEXT, ERROR, SHELL_OP, SHELL_PATH, SHELL_STRING, SHELL_VAR };
@@ -149,8 +149,11 @@ export const waveNote = text => `${style('≋', { fg: ACCENT })} ${labelled(text
 /** a horizontal line in the gradient, with an optional label */
 export const gradientRule = (cols, label = '') => widgets.gradientRule(cols, label, STOPS);
 
-/** text in a rounded box with a bold title, at most cols - 1 wide; the border defaults to the accent */
-export const panel = (title, text, cols, opts = {}) => widgets.panel(title, text, cols, { border: ACCENT, ...opts });
+/** text in a rounded box with a bold title, at most cols - 1 wide. `type` names what the panel is (palette.js
+    PANEL_TYPES, 'info' when none): its mode and colour come from the theme, a box with a border or a borderless panel on a
+    background. An explicit `border`, `background` or `kind` in opts wins and the type is not used */
+export const panel = (title, text, cols, { type, ...opts } = {}) =>
+  widgets.panel(title, text, cols, opts.border || opts.background || opts.kind ? opts : { ...panelStyle(type ?? 'info'), ...opts });
 
 /** fraction as a bar of width cells, green, amber from 60 %, red from 85 % */
 export const meter = (fraction, width) => widgets.meter(fraction, width, { ok: ARROWS, warn: WARN, bad: ERROR });
@@ -195,7 +198,7 @@ export function reportPanel(title, text, cols, opts = {}) {
   if(!plain.includes('\n') && /^\(.*\)$/.test(plain)) text = plain.slice(1, -1);
 
   text = text.replace(/^([a-z][a-z /-]{0,18}):( +|$)/gm, (m, k, sp) => style(k + ':', { fg: ACCENT }) + sp);
-  return panel(title, text, cols, { ...opts, border: error ? ERROR : ACCENT });
+  return panel(title, text, cols, { ...opts, type: error ? 'error' : 'info' });
 }
 
 /* the phases of the moon for the windows: a minute, an hour, a day */

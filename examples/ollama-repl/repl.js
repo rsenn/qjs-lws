@@ -122,15 +122,15 @@ import { PORT_NAMES, ownSockets, pollDelay, processInfo } from './lib/project/re
 import { MarkdownStream } from './lib/tui/markdown.js';
 import { isHarnessError } from './lib/agent/harness-error.js';
 import { done as doneQuip, quip } from './lib/tui/quips.js';
-import { colorArgs, colorContent, colorJson, colorMeta, colorReasoning, lastLines, fg, HEADER, BORDER, HINT, THEME } from './lib/tui/rawcolor.js';
-import { quotaPanel, file, highlight, note, card, controlNote, remoteText, replyMark, remoteMark, waveNote, banner, gradientRule, helpPanel, numberedDiff, toolLine, toolResult, meter, pctCell, modeBadge, panel, reportPanel, shortPath, WARN as WARN_BORDER } from './lib/look.js';
+import { colorArgs, colorContent, colorJson, colorMeta, colorReasoning, lastLines, fg, HEADER, HINT, THEME } from './lib/tui/rawcolor.js';
+import { quotaPanel, file, highlight, note, card, controlNote, remoteText, replyMark, remoteMark, waveNote, banner, gradientRule, helpPanel, numberedDiff, toolLine, toolResult, meter, pctCell, modeBadge, panel, reportPanel, shortPath } from './lib/look.js';
 import { stripAnsi } from 'terminal';
 import { enableCapabilities, queryCapabilities } from 'terminal/capabilities';
 import { keyValue, statusBar } from 'terminal/widgets';
 import { piped, dim, red, green, wrapHanging } from './lib/ansi.js';
 import { keySectionTitles, keysText } from './lib/tui/keys-help.js';
 
-import { ENTRIES as THEME_ENTRIES, defaultColor, getColor, loadTheme, saveTheme, ACCENT, ARROWS, CORAL, CYAN, ERROR, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
+import { ENTRIES as THEME_ENTRIES, defaultColor, getColor, loadTheme, saveTheme, ACCENT, ARROWS, CYAN, ERROR, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
 /* rmSync throws on a missing file, os.remove did not */
 const removeFile = path => rmSync(path, { force: true });
 
@@ -849,14 +849,14 @@ function localTrace(label) {
 
     if(ev.dir === 'out') {
       const title = `→ ${ev.model} (${label}) · ${n} messages, ${fmtNum(totalChars(ev.messages))} chars`;
-      if(tui?.active) showPanel(title, messagesText(ev.messages), { border: SHELL_VAR, kind: 1 });
+      if(tui?.active) showPanel(title, messagesText(ev.messages), { type: 'request', kind: 1 });
       else if(ui.verbose) console.log(dim(`${title}\n${stripAnsi(messagesText(ev.messages))}`));
       return;
     }
 
     const title = `← ${ev.model} (${label}) · ${fmtMs(ev.ms)}${ev.error ? ' · failed' : ''}`;
     const text = ev.error ? `\x1b[31m${ev.error}\x1b[0m` : colorContent(ev.content || '(empty)');
-    if(tui?.active) showPanel(title, text, { border: ev.error ? ERROR : SHELL_VAR, kind: 1 });
+    if(tui?.active) showPanel(title, text, { type: ev.error ? 'error' : 'request', kind: 1 });
     else if(ui.verbose) console.log(dim(`${title}\n${stripAnsi(text)}`));
   };
 }
@@ -1283,7 +1283,7 @@ async function chatRound(client, messages, opts, abortRef, chatOptions = {}) {
         const earliest = earliestReset(attempts);
         if(earliest) lines.push(`\x1b[2m${earliest}\x1b[0m`);
         const title = `every route failed · waiting ${secs}s · retry ${backoffs}/${BACKOFF_SECS.length}`;
-        if(tui?.active) console.log(panel(title, lines.join('\n'), tui.width, { border: WARN }));
+        if(tui?.active) console.log(panel(title, lines.join('\n'), tui.width, { type: 'warn' }));
         else console.log(card('⤼', `every route failed: waiting ${secs}s, retry ${backoffs}/${BACKOFF_SECS.length}`, lines, ARROWS));
         if(await backoff(secs, abortRef)) {
           providerHook.pf.release(['limit', 'upstream', 'network']);
@@ -1324,7 +1324,7 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
   if(panes) {
     /* a round of tool calls is titled by them, the stats of a plain request are in the title otherwise */
     const called = [...new Set(messages.slice(from).flatMap(m => (m.toolCalls ?? m.tool_calls ?? []).map(tc => tc.name ?? tc.function?.name)))];
-    showPanel(called.length ? `→ ${client.model} · tool call ${called.map(n => `\`${n}\``).join(', ')}` : `→ ${client.model} · ${messages.length} messages, ${fmtNum(totalChars(messages))} chars, ${chatOptions.tools?.length ?? 0} tools${from ? `, ${messages.length - from} new` : ''}`, messagesText(messages.slice(from)) || '(nothing new)', { border: SHELL_VAR, kind: 1 });
+    showPanel(called.length ? `→ ${client.model} · tool call ${called.map(n => `\`${n}\``).join(', ')}` : `→ ${client.model} · ${messages.length} messages, ${fmtNum(totalChars(messages))} chars, ${chatOptions.tools?.length ?? 0} tools${from ? `, ${messages.length - from} new` : ''}`, messagesText(messages.slice(from)) || '(nothing new)', { type: 'request', kind: 1 });
   } else if(verbose) console.log(dim(`-> ${client.model}: ${messages.length} messages, ${fmtNum(totalChars(messages))} chars, ${chatOptions.tools?.length ?? 0} tools${opts.stream ? ', streamed' : ''}${chatOptions.toolChoice ? `, tool_choice ${chatOptions.toolChoice}` : ''}`));
 
   /* verbose: reasoning text as it streams, dim, before the reply */
@@ -1337,7 +1337,7 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
     if(reasoning) {
       const body = colorReasoning(reasoning.trim());
       if(liveReasoning) liveReasoning.update('◌ reasoning', body);
-      else showPanel('◌ reasoning', body, { border: CORAL });
+      else showPanel('◌ reasoning', body, { type: 'thinking' });
     }
     reasoning = '';
     liveReasoning = null;
@@ -1352,7 +1352,7 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
         control?.activity('reasoning', { text });
         /* the panel shows the tail: colouring all of it on every chunk made a long reasoning block the loop (350 KB: 400 ms
            per chunk); the whole text is coloured once when the reply starts (showReasoning) */
-        if(!liveReasoning) liveReasoning = livePanel('◌ reasoning', colorReasoning(lastLines(reasoning).trim()), { border: BORDER, tail: true });
+        if(!liveReasoning) liveReasoning = livePanel('◌ reasoning', colorReasoning(lastLines(reasoning).trim()), { type: 'thinking', tail: true });
         else if(Date.now() - reasonAt >= 100) liveReasoning.update('◌ reasoning', colorReasoning(lastLines(reasoning).trim()));
         reasonAt = Date.now();
       },
@@ -1374,7 +1374,7 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
     };
 
   /* verbose: what came back, with every gateway header; the panel is there from the start and shows the progress until the answer is complete */
-  let liveResponse = panes ? livePanel('← waiting for the first token', dim('request sent'), { border: SHELL_VAR, kind: 1 }) : null;
+  let liveResponse = panes ? livePanel('← waiting for the first token', dim('request sent'), { type: 'request', kind: 1 }) : null;
   let responseAt = 0;
   const progress = (chars, chunks) => {
     if(!liveResponse || Date.now() - responseAt < 150) return;
@@ -1388,7 +1388,7 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
       const title = `← ${m.status ?? '-'} ${routeName(m)}${m.provider ? ` via ${m.provider}` : ''} · ${fmtMs(m.ms)}`;
       const body = colorMeta(formatMeta({ ...m, reasoning: result.reasoning }));
       if(liveResponse) liveResponse.update(title, body);
-      else showPanel(title, body, { border: SHELL_VAR, kind: 1 });
+      else showPanel(title, body, { type: 'request', kind: 1 });
       liveResponse = null;
       return;
     }
@@ -2080,7 +2080,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       };
 
       if(!opts.quiet) {
-        if(tui?.active) toolPanel = livePanel(`⚙ ${tc.name} · running`, colorArgs(tc.args), { border: SHELL_VAR, kind: 1 });
+        if(tui?.active) toolPanel = livePanel(`⚙ ${tc.name} · running`, colorArgs(tc.args), { type: 'tool', kind: 1 });
         else if(ui.verbose) console.log(toolLine(tc.name, tc.args ?? {}));
       }
 
@@ -2147,12 +2147,12 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
 
       /* TUI: a file change as a numbered diff, anything else as one summary line */
       if(tui?.active && !opts.quiet) {
-        if(WRITE_TOOLS.has(tc.name) && !asked && !/^(error|\(declined)/.test(output)) showPanel(`✔ ${tc.name} ${tc.args?.path ?? ''}`, numberedDiff(tc.name, tc.args ?? {}, loadFile(underRoot(opts.root, tc.args?.path)), true), { border: OK, kind: 1 });
+        if(WRITE_TOOLS.has(tc.name) && !asked && !/^(error|\(declined)/.test(output)) showPanel(`✔ ${tc.name} ${tc.args?.path ?? ''}`, numberedDiff(tc.name, tc.args ?? {}, loadFile(underRoot(opts.root, tc.args?.path)), true), { type: 'tool', kind: 1 });
         else inKind(1, () => console.log(toolResult(output)));
       }
 
       if(toolPanel) finishTool(output);
-      else if(!opts.quiet && tui?.active) showPanel(`⎿ ${tc.name} result · ${output.split('\n').length} lines, ${output.length} chars`, output ? colorContent(output, { code: tc.name === 'read_file' }) : '(empty)', { border: /^error/.test(output) ? ERROR : SHELL_VAR, kind: 1 });
+      else if(!opts.quiet && tui?.active) showPanel(`⎿ ${tc.name} result · ${output.split('\n').length} lines, ${output.length} chars`, output ? colorContent(output, { code: tc.name === 'read_file' }) : '(empty)', { type: /^error/.test(output) ? 'error' : 'tool', kind: 1 });
       else if(ui.verbose && !opts.quiet) {
         const lines = output.split('\n');
         const shown = lines.slice(0, 200).join('\n');
@@ -3400,7 +3400,7 @@ async function main() {
     }
 
     const body = [...(L.history.length > (ev.type === 'done' ? 1 : 0) ? [dim(L.history.slice(ev.type === 'done' ? -5 : -4, ev.type === 'done' ? -1 : undefined).join('  '))] : []), ...L.lines.slice(-14)].join('\n') || dim('starting');
-    if(!L.pane) L.pane = livePanel(title, body, { border: ACCENT, kind: 1 });
+    if(!L.pane) L.pane = livePanel(title, body, { type: 'info', kind: 1 });
     else L.pane.update(title, body);
   }
 
@@ -3621,7 +3621,7 @@ async function main() {
 
       const groups = ipGroups(availability, keys);
       emit('proxy', `every keyless provider is exhausted (${ex.platforms.join(', ')}): the exit address of ${socks} changes`, 'warn');
-      const pane = tui?.active ? livePanel('⚠ every keyless provider is exhausted', dim(`${ex.platforms.join(', ')}: asking for a new exit address …`), { border: WARN }) : null;
+      const pane = tui?.active ? livePanel('⚠ every keyless provider is exhausted', dim(`${ex.platforms.join(', ')}: asking for a new exit address …`), { type: 'warn' }) : null;
 
       try {
         await newExit({ host: torHost(socks) });
@@ -3737,7 +3737,7 @@ async function main() {
     const title = () => `likely routes · ${ids.length} best rated${todo.length && exploration.pending.size ? ` · probing ${exploration.pending.size}` : ''}`;
     const foot = dim('✔ verified · ◌ probing · · not probed yet · a model whose probe failed is left out, /model health tells why · /model next chooses');
 
-    const pane = tui?.active ? livePanel(title(), `${text()}\n${foot}`, { border: ACCENT }) : null;
+    const pane = tui?.active ? livePanel(title(), `${text()}\n${foot}`, { type: 'info' }) : null;
     if(!pane) console.log(`${waveNote(title())}\n${text()}\n${foot}`);
     const refresh = () => pane?.update(title(), `${text()}\n${foot}`);
 
@@ -4415,7 +4415,7 @@ async function main() {
   const approve = async (name, title, detail, question, options) => {
     if(allowedAlways.has(name)) return true;
 
-    if(tui?.active) showPanel(title, detail, { border: WARN_BORDER });
+    if(tui?.active) showPanel(title, detail, { type: 'warn' });
     else console.log(`${title}\n  ${stripAnsi(detail).split('\n').join('\n  ')}`);
 
     const before = { ...phase };
@@ -4441,7 +4441,7 @@ async function main() {
     const detail = tui?.active ? numberedDiff(name, args, loadFile(underRoot(opts.root, args.path)), false) : body.join('\n');
     const title = `⚠ ${head} - changes ollama-repl itself`;
 
-    if(tui?.active) showPanel(title, detail || head, { border: WARN_BORDER });
+    if(tui?.active) showPanel(title, detail || head, { type: 'warn' });
     else console.log(`${title}\n  ${stripAnsi(detail || head).split('\n').join('\n  ')}`);
 
     const before = { ...phase };
@@ -4538,7 +4538,7 @@ async function main() {
    */
   function backgroundReport(prompt, make) {
     const title = prompt.length > 40 ? prompt.slice(0, 39) + '…' : prompt;
-    const pane = livePanel(title, dim('loading …'), { border: ACCENT });
+    const pane = livePanel(title, dim('loading …'), { type: 'info' });
     const t0 = Date.now();
 
     make()
