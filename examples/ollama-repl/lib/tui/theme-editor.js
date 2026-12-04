@@ -1,6 +1,6 @@
 /**
  * theme-editor: the colour palette full-screen - a list of the colours with a swatch each, below it the
- * rgbPicker of qjs-modules' terminal widgets for the highlighted one and a sample line. Every edit applies at once
+ * rgbPicker and hsvPicker of qjs-modules' terminal widgets for the highlighted one and a sample line. Every edit applies at once
  * (palette.js setColor, the TUI recolours), `s` saves theme.json. On a wide terminal (previewWidth) the sample
  * screen of theme-sample.js sits right of the list, the cells of the highlighted entry underlined. Decided in
  * doc/ARCHITECTURE.md, "Theme editor".
@@ -16,7 +16,7 @@
  */
 import { decodeKeys, mouseDisable, mouseEnable, pad, stringWidth, truncate, ttyWrite, windowSize } from 'terminal';
 import * as terminal from 'terminal';
-import { rgbKey, rgbPicker } from 'terminal/widgets';
+import { hsvKey, hsvPicker, rgbKey, rgbPicker } from 'terminal/widgets';
 import { bgSgr } from '../ansi.js';
 import { ENTRIES, defaultColor, getColor, hexToRgb, loadTheme, resetColor, rgbToHex, saveTheme, setColor, themeOverrides, SELECT_BG } from '../palette.js';
 import { scrollOffset } from './session-browser.js';
@@ -30,21 +30,52 @@ const fgSgr = hex => `${CSI}38;2;${hexToRgb(hex).join(';')}m`;
 /** the entries that colour a background: the sample shows them as one */
 const BACKGROUNDS = new Set(['SELECT_BG', 'MARK_BG', 'CODE_BG']);
 
-/** rows below the list: rule, description, sample, the picker's 3 sliders and its preview */
+/** rows below the list: rule, description, sample, the pickers' 3 sliders and their preview */
 export const BELOW = 7;
 
 /** the list's width when the preview sits beside it, and the narrowest terminal that has room for both */
 export const LIST_WIDTH = 50;
 export const WIDE_COLS = 112;
 
+/** gap between side-by-side RGB and HSV pickers */
+const PICKER_GAP = 4;
+
+/** width of a single picker line excluding the 1-char label and 4-char (' ' + 3-digit value) suffix: slider + 1 space */
+const pickerBlockWidth = width => width + 6;
+
 /** the width of the preview beside the list: 0 on a terminal too narrow for it */
 export const previewWidth = cols => (cols >= WIDE_COLS ? Math.min(120, cols - LIST_WIDTH - 2) : 0);
 
+/** whether RGB and HSV pickers fit side-by-side on `cols` columns */
+export const canSideBySidePickers = cols => cols >= 2 * (8 + 6) + PICKER_GAP + 4;
+
 /** the width of the picker's sliders */
-export const pickerWidth = cols => Math.max(8, Math.min(32, cols - 12));
+export const pickerWidth = cols => (canSideBySidePickers(cols) ? Math.max(8, Math.min(32, Math.floor((cols - PICKER_GAP - 14) / 2))) : Math.max(8, Math.min(32, cols - 12)));
 
 /** rows of the screen -> the list's height: the header and the key line take 2, `BELOW` the picker (3 rows at least) */
 export const editorHeights = rows => Math.max(3, rows - 2 - BELOW);
+
+function rgbToHsv(r, g, b) {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+
+  if(d !== 0) {
+    if(max === r) h = ((g - b) / d) % 6;
+    else if(max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h = Math.round(h * 60);
+    if(h < 0) h += 360;
+  }
+
+  const s = max === 0 ? 0 : d / max;
+  const v = max;
+  return [h, Math.round(s * 100), Math.round(v * 100)];
+}
 
 /** the rows of the list: a heading per group and the index of every entry, in order */
 export function entryRows(entries = ENTRIES) {
@@ -62,15 +93,16 @@ export function entryRows(entries = ENTRIES) {
 export const rowOf = (rows, index) => rows.findIndex(r => r.index === index);
 
 /**
- * the picker's state after a key as the line editor delivers it (a raw string): rgbKey() of the decoded key.
+ * the picker's state after a key as the line editor delivers it (a raw string): rgbKey() or hsvKey() of the decoded key.
  *
- * @param {{rgb: number[], channel: number}} state
+ * @param {{rgb?: number[], hsv?: number[], channel: number}} state
  * @param {string} raw    e.g. '\x1b[C' (right), '\x1b[1;2C' (shift-right)
- * @returns {{rgb: number[], channel: number}}
+ * @param {'rgb' | 'hsv'} [mode]
  */
-export function pickerKey(state, raw) {
+export function pickerKey(state, raw, mode = 'rgb') {
   const key = decodeKeys(raw, true).keys[0]?.key;
-  return key ? rgbKey(state, key) : state;
+  if(!key) return state;
+  return mode === 'hsv' ? hsvKey(state, key) : rgbKey(state, key);
 }
 
 /** what the list shows for one entry: the pointer, a swatch, the name, the hex and a * when it was changed (no colour) */
@@ -95,6 +127,7 @@ export class ThemeEditor {
   cursor = 0;
   offset = 0;
   focus = 'list';
+  pickerPane = 'rgb';
   channel = 0;
   note = '';
   previewTop = 0;
@@ -149,6 +182,21 @@ export class ThemeEditor {
     this.draw();
   }
 
+  #hsvCol(width) {
+    return 3 + pickerBlockWidth(width) + PICKER_GAP;
+  }
+
+  #pickerLines(rgb, width) {
+    const rgbLines = rgbPicker({ rgb, channel: this.pickerPane === 'rgb' ? this.channel : -1 }, { width });
+    const hsvLines = hsvPicker({ hsv: rgbToHsv(...rgb), channel: this.pickerPane === 'hsv' ? this.channel : -1 }, { width });
+
+    if(canSideBySidePickers(this.cols)) {
+      const gap = ' '.repeat(PICKER_GAP);
+      return rgbLines.map((line, i) => `  ${line}${gap}${hsvLines[i] ?? ''}`);
+    }
+    return [...rgbLines.map(line => `  ${line}`), ...hsvLines.map(line => `  ${line}`)];
+  }
+
   /** the screen as rows of text, without cursor movement */
   frame() {
     const { cols, rows } = this;
@@ -190,12 +238,14 @@ export class ThemeEditor {
     out.push(` ${CSI}2msample${CSI}0m  ${BACKGROUNDS.has(e.name) ? `${bgSgr(hex)} ${text} ${CSI}0m` : `${fgSgr(hex)}${text}${CSI}0m`}`);
 
     const width = pickerWidth(cols);
-    for(const line of rgbPicker({ rgb: hexToRgb(hex), channel: this.channel }, { width })) out.push(`  ${line}`);
+    for(const line of this.#pickerLines(hexToRgb(hex), width)) out.push(line);
 
     const keys =
       this.focus === 'preview'
         ? ' ←↑↓→ PgUp PgDn Home End move · ⏎ select the colour of this cell · Esc back to the list'
-        : this.focus === 'picker' ? ' ↑↓ channel · ←→ ±1 (shift ±16) · Home/End 0/255 · ⏎ back to the list' : ` ↑↓ PgUp PgDn Home End choose · ⏎ edit${previewWidth(cols) ? ' · Tab/p/click preview' : ''} · r reset · R reset all · s save · u undo · q close`;
+        : this.focus === 'picker'
+          ? ' Tab RGB/HSV · ↑↓ channel · ←→ ±1 (shift ±16) · Home/End min/max · ⏎ back to the list'
+          : ` ↑↓ PgUp PgDn Home End choose · ⏎ edit${previewWidth(cols) ? ' · Tab/p/click preview' : ''} · r reset · R reset all · s save · u undo · q close`;
     out.push(this.note ? `${CSI}33m${this.note}${CSI}0m` : `${CSI}2m${keys}${CSI}0m`);
     return out.map(l => truncate(l, cols));
   }
@@ -219,11 +269,21 @@ export class ThemeEditor {
     (this.sync ? syncWrite : ttyWrite)(this.#out, out);
   }
 
-  /* a mouse key on a slider of the picker (rgbPicker's lines start at column 3, two cells of indent) */
-  #slider(key, row) {
-    const next = rgbKey({ rgb: hexToRgb(getColor(this.current.name)), channel: this.channel }, key, { row, col: 3, width: pickerWidth(this.cols) });
-    this.channel = next.channel;
-    setColor(this.current.name, rgbToHex(next.rgb));
+  /* a mouse key on a slider of the active or clicked picker */
+  #slider(key, row, pane) {
+    const width = pickerWidth(this.cols);
+    const rgb = hexToRgb(getColor(this.current.name));
+    if(pane) this.pickerPane = pane;
+
+    if(this.pickerPane === 'hsv') {
+      const next = hsvKey({ hsv: rgbToHsv(...rgb), channel: this.channel }, key, { row, col: this.#hsvCol(width), width });
+      this.channel = next.channel;
+      setColor(this.current.name, rgbToHex(hsvToRgbForEditor(...next.hsv)));
+    } else {
+      const next = rgbKey({ rgb, channel: this.channel }, key, { row, col: 3, width });
+      this.channel = next.channel;
+      setColor(this.current.name, rgbToHex(next.rgb));
+    }
   }
 
   #enterPreview() {
@@ -266,7 +326,7 @@ export class ThemeEditor {
 
   /**
    * an SGR mouse report (what handleMouse of the chat REPL passes on): the wheel moves the list 3 rows, or a slider
-   * when over the picker; the left button selects the entry of a preview cell or of a list row, or sets a slider
+   * when over a picker; the left button selects the entry of a preview cell or of a list row, or sets a slider
    *
    * @param {string} raw  e.g. '\x1b[<0;60;12M'
    */
@@ -279,16 +339,21 @@ export class ThemeEditor {
     const height = editorHeights(rows);
     const side = previewWidth(cols);
     const pickerRow = height + 5;
-    const onPicker = m.y >= pickerRow && m.y < pickerRow + 3;
+    const width = pickerWidth(cols);
+    const hsvCol = this.#hsvCol(width);
+    const onSideBySide = canSideBySidePickers(cols);
+    const onRgb = onSideBySide && m.y >= pickerRow && m.y < pickerRow + 3 && m.x < hsvCol - 1;
+    const onHsv = onSideBySide && m.y >= pickerRow && m.y < pickerRow + 3 && m.x >= hsvCol - 1;
+    const onPicker = onSideBySide ? onRgb || onHsv : m.y >= pickerRow && m.y < pickerRow + 3;
     this.note = '';
 
     if(m.action === 'wheel') {
       if(onPicker) {
-        this.#slider(key, pickerRow);
+        this.#slider(key, pickerRow, onHsv ? 'hsv' : onRgb ? 'rgb' : undefined);
       } else this.#move(this.cursor + (m.button === 'wheelup' ? -3 : 3));
     } else if(m.button === 'left' && m.action === 'press') {
       if(onPicker) {
-        this.#slider(key, pickerRow);
+        this.#slider(key, pickerRow, onHsv ? 'hsv' : onRgb ? 'rgb' : undefined);
       } else if(m.y >= 2 && m.y < 2 + height) {
         if(side && m.x >= LIST_WIDTH + 2) {
           if(this.#map?.width === side) this.#select(entryAt(this.#map, this.previewTop + m.y - 2, m.x - LIST_WIDTH - 2));
@@ -327,17 +392,25 @@ export class ThemeEditor {
         this.draw();
         return true;
       }
-      return this.close(), false;
+      return (this.close(), false);
     }
     this.#warned = false;
 
     if(this.focus === 'preview') this.#previewKey(keys, was);
     else if(this.focus === 'picker') {
       if(keys === '\r' || keys === '\x1b' || keys === '\x1b\x1b' || keys === 'q') this.focus = 'list';
+      else if(keys === '\t') this.pickerPane = this.pickerPane === 'rgb' ? 'hsv' : 'rgb';
       else {
-        const next = pickerKey({ rgb: hexToRgb(getColor(this.current.name)), channel: this.channel }, keys);
-        this.channel = next.channel;
-        setColor(this.current.name, rgbToHex(next.rgb));
+        const rgb = hexToRgb(getColor(this.current.name));
+        if(this.pickerPane === 'hsv') {
+          const next = pickerKey({ hsv: rgbToHsv(...rgb), channel: this.channel }, keys, 'hsv');
+          this.channel = next.channel;
+          setColor(this.current.name, rgbToHex(hsvToRgbForEditor(...next.hsv)));
+        } else {
+          const next = pickerKey({ rgb, channel: this.channel }, keys, 'rgb');
+          this.channel = next.channel;
+          setColor(this.current.name, rgbToHex(next.rgb));
+        }
       }
     } else if(keys === '\x1b[A' || keys === 'k') this.#move(this.cursor - 1);
     else if(keys === '\x1b[B' || keys === 'j') this.#move(this.cursor + 1);
@@ -366,4 +439,26 @@ export class ThemeEditor {
     ttyWrite(this.#out, `${CSI}?1007l${CSI}?25h${CSI}?1049l`);
     this.onClose?.();
   }
+}
+
+function hsvToRgbForEditor(h, s, v) {
+  h = ((h % 360) + 360) % 360;
+  s = Math.max(0, Math.min(100, s)) / 100;
+  v = Math.max(0, Math.min(100, v)) / 100;
+
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let r = 0,
+    g = 0,
+    b = 0;
+
+  if(h < 60) [r, g, b] = [c, x, 0];
+  else if(h < 120) [r, g, b] = [x, c, 0];
+  else if(h < 180) [r, g, b] = [0, c, x];
+  else if(h < 240) [r, g, b] = [0, x, c];
+  else if(h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
 }

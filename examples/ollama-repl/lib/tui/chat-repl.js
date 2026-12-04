@@ -1059,10 +1059,47 @@ export class ChatREPL extends REPL {
     this.cursorPos = pos;
   }
 
-  showCompletions(tab) {
-    if(!this.#tuiOn) return super.showCompletions(tab);
+  showCompletions(tab, ctx) {
+    if(!this.#tuiOn) return super.showCompletions(tab, ctx);
 
-    this.tui.write(tab.join('  ') + '\n');
+    const items = tab.map(name => this.completionLabel(ctx, name));
+    if(!items.length) return;
+
+    const width = Math.max(1, this.tui?.width ?? this.columns ?? 80);
+    const gap = 2;
+    const widths = items.map(s => stringWidth(stripAnsi(s)));
+    const maxItem = Math.max(1, ...widths);
+    const nCols = Math.max(1, Math.floor((width + gap) / (maxItem + gap)));
+    const nRows = Math.ceil(items.length / nCols);
+
+    /* each column only needs to fit the widest item actually sitting in it */
+    const colWidths = Array.from({ length: nCols }, (_, col) => {
+      let w = 0;
+      for(let row = 0; row < nRows; row++) {
+        const idx = col * nRows + row;
+        if(idx >= items.length) break;
+        w = Math.max(w, widths[idx]);
+      }
+      return w;
+    });
+
+    let out = '';
+    for(let row = 0; row < nRows; row++) {
+      let line = '';
+      for(let col = 0; col < nCols; col++) {
+        const idx = col * nRows + row;
+        if(idx >= items.length) break;
+
+        if(col > 0) line += ' '.repeat(gap);
+        line += items[idx];
+        if(col < nCols - 1 && idx + nRows < items.length) {
+          line += ' '.repeat(Math.max(0, colWidths[col] - widths[idx]));
+        }
+      }
+      out += line + '\n';
+    }
+
+    this.tui.write(out);
   }
 
   controlC() {

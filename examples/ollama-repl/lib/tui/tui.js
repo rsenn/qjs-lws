@@ -308,7 +308,7 @@ export class Tui {
    * it was. Wrapping and scrolling are tracked, so the next write goes on
    * where this one ended.
    */
-write(text, kind) {
+  write(text, kind) {
     /* an explicit kind is for this write only; without one the current Tui.kind (inKind) applies */
     if(kind !== undefined) {
       const prev = this.kind;
@@ -355,7 +355,7 @@ write(text, kind) {
       added++;
     };
 
-    for(let i = 0; i < text.length; ) {
+    for(let i = 0; i < text.length;) {
       const c = text[i];
 
       if(c === ESC) {
@@ -467,7 +467,10 @@ write(text, kind) {
     while(b < this.#owner.length && this.#owner[b] === id) b++;
 
     const kind = this.#kinds[a];
-    const lines = String(text).replace(/\n+$/, '').split('\n').map(l => l + CSI + '0m');
+    const lines = String(text)
+      .replace(/\n+$/, '')
+      .split('\n')
+      .map(l => l + CSI + '0m');
     this.#hist.splice(a, b - a, ...lines);
     this.#kinds.splice(a, b - a, ...lines.map(() => kind));
     this.#owner.splice(a, b - a, ...lines.map(() => id));
@@ -795,4 +798,3 @@ write(text, kind) {
     return n;
   }
 }
-
