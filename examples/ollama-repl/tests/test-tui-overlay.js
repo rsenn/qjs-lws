@@ -47,5 +47,12 @@ check('removing redraws the history, no box', s.includes('first line') && !s.inc
 tui.write('after\n');
 check('no box after it is gone', !fresh().includes('+--+'));
 
+/* a resize drops the box and draws the history again over where it was */
+tui.setOverlay(box);
+fresh();
+tui.resize();
+s = fresh();
+check('resize drops the box and redraws the history', tui.overlay === null && s.includes('first line'));
+
 tui.close();
 console.log('test-tui-overlay: ok');
