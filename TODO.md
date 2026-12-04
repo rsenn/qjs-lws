@@ -215,7 +215,6 @@ Open Items).
   per-reason marshaller functions would make new reasons safer to add.
 - `HttpClientProtocol.connect()` buffers the full request body to know
   `content-length` before sending (no chunked-encoding path).
-- `lib/lws/mimetypes.js` extra list is dev-specific (`.sublime-project` etc).
 - `h1-late-queued-pipeline-never-promoted` (BUGS) is unreproduced with the
   current lws; confirm it against a real Ollama server, then drop the entry
   (`tests/unittests/test-fetch-idle-gap.js` guards the idle-gap case) and
@@ -225,8 +224,9 @@ Open Items).
   overflow); reinstall it from `build/x86_64-linux-debug`.
 - Root-level `tests/test-{app,client,fetch,keepalive,middleware,serve,websocket}.js`
   are not wired into `DO_TESTS` (only `tests/unittests/test-*.js` are).
-- 19% of libwebsockets' public C API was bound (162/847) when last measured;
-  the figure is stale, regenerate it with `tools/binding_coverage.js`.
+- 17.4% of libwebsockets' public C API is bound (183/1054 symbols, measured
+  2026-12-04 against `build/x86_64-linux-debug`); regenerate with
+  `tools/binding_coverage.js`.
 
 ## Build on a fresh machine (found 2026-11-15, Termux restore)
 

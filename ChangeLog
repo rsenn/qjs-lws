@@ -1,3 +1,12 @@
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/lws/mimetypes.js: Dropped the .sublime-project and
+	.sublime-workspace entries (editor specific), and the trailing blanks of
+	the .patch mimetype.
+
+	* TODO.md: Binding coverage figure measured again, the mimetypes item
+	is closed.
+
 2026-11-26  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lws-spa.c (lwsjs_spa_get): paramNames lists the names lws
