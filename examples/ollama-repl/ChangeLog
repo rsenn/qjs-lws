@@ -1,5 +1,10 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/palette.js, lib/tui/rawcolor.js, tests/test-theme-sample.js,
+	BUGS, TODO.md: Dropped the SKYBLUE palette entry: nothing used it, so
+	editing it in the theme editor coloured nothing. An old theme.json with
+	SKYBLUE is ignored. The sample test now shows every entry.
+
 	* lib/tui/menu.js (menuKey), lib/tui/tui.js (resize), tests/test-menu.js,
 	tests/test-tui-overlay.js, TODO.md: Tried the menu in a real terminal
 	(tmux). The menu takes Home and End as ESC [ 1 ~, ESC [ 4 ~, ESC O H and

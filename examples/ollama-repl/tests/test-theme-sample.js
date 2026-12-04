@@ -19,8 +19,7 @@ const check = (what, ok) => {
 const idx = name => ENTRIES.findIndex(e => e.name === name);
 
 /* entries the sample cannot show, with the reason; anything else missing is a bug (a new palette entry that is not in the sample) */
-/* SKYBLUE: rawcolor.js derives SKYBLUE_SGR but nothing uses it (BUGS: skyblue-unused) */
-const NOT_SHOWN = new Set(['SKYBLUE']);
+const NOT_SHOWN = new Set([]);
 
 /* markers */
 check('markers fit', ENTRIES.length <= MAX_ENTRIES);
