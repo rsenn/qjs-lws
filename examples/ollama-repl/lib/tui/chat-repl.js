@@ -31,6 +31,8 @@ import { STOPS, remoteMark, remoteText, note } from '../look.js';
 import { red, yellow, bgSgr } from '../ansi.js';
 import { onThemeChange, SELECT_BG } from '../palette.js';
 import { ThemeEditor } from './theme-editor.js';
+import { menuItems } from './keys-help.js';
+import { availableItems, firstEnabled, menuHit, menuKey, menuLines, menuModel, placeMenu } from './menu.js';
 
 export const PrintError = e => console.log(red(`error: ${e.detail ?? e.message}${e.stack && e.message != 'interrupted' ? '\nstack: ' + e.stack : ''}`));
 
@@ -87,6 +89,8 @@ export class ChatREPL extends REPL {
   #busy = false;
   #queue = [];
   #chordX = false;
+  /** the open context menu: { model, cursor, box, at }, null when closed (openMenu) */
+  #menu = null;
   #front = false;
   #current = null; /* the line #run() is handling */
   #frontQueued = false;
@@ -227,6 +231,8 @@ export class ChatREPL extends REPL {
     ['diff', 'git', 'status', 'net'].forEach((m, i) => (this.commands[`\x1b${i + 1}`] = () => void this.runNow(`/split ${m}`)));
     this.commands['\x1b0'] = () => void this.runNow('/split off');
     this.commands['\x1b\\'] = () => void this.runNow('/split');
+    /* the context menu: Alt-M, Ctrl-X then m, or a right click (handleMouse) */
+    this.commands['\x1bm'] = () => void this.openMenu();
     /* PgUp/PgDn scroll the transcript back and forth (the TUI keeps its own history) */
     this.commands['\x1b[5~'] = () => void this.tui?.scrollBy(-Math.max(1, this.tui.top - 2));
     this.commands['\x1b[6~'] = () => void this.tui?.scrollBy(Math.max(1, this.tui.top - 2));
@@ -293,6 +299,64 @@ export class ChatREPL extends REPL {
     this.#frontQueued = false;
   }
 
+  /**
+   * opens the context menu over the transcript (the items of the key table, the ones that need a running request
+   * greyed out while idle). `at` is the 1-based cell it was asked for, the box is moved inside the transcript; without
+   * one it sits in the lower left corner. Returns whether it opened.
+   */
+  openMenu(at) {
+    if(!this.#tuiOn || this.#pager || this.#dialog) return false;
+
+    const model = menuModel(availableItems(menuItems(), { running: this.#busy }));
+    const box = menuLines(model, { cursor: firstEnabled(model), title: 'ollama-repl', maxWidth: Math.min(this.tui.width, 48), maxHeight: this.tui.top - 1 });
+    const pos = placeMenu(box, at ?? { x: 2, y: this.tui.top }, this.tui.width, this.tui.top - 1);
+
+    this.#menu = { model, cursor: firstEnabled(model), box, at: pos };
+    this.tui.setOverlay({ lines: box.lines, x: pos.x, y: pos.y });
+    return true;
+  }
+
+  /** the menu is open (a resize drops the box, then it is closed too) */
+  get menuOpen() {
+    if(this.#menu && !this.tui?.overlay) this.#menu = null;
+    return !!this.#menu;
+  }
+
+  closeMenu() {
+    if(!this.#menu) return;
+    this.#menu = null;
+    this.tui?.setOverlay(null);
+  }
+
+  /* draws the box again with the cursor on another row */
+  #menuRedraw() {
+    const m = this.#menu;
+    m.box = menuLines(m.model, { cursor: m.cursor, title: 'ollama-repl', maxWidth: m.box.width, maxHeight: m.box.height, first: m.box.first });
+    this.tui.setOverlay({ lines: m.box.lines, x: m.at.x, y: m.at.y });
+  }
+
+  /* an item was chosen: the menu closes, then the item does what its shortcut does */
+  #menuChoose(item) {
+    this.closeMenu();
+    const run = item.run;
+    if(typeof run === 'string') return void this.runNow(run);
+    if(run?.key === '\x03') return void this.sigintHandler();
+
+    /* raw keys, one after the other as if typed */
+    for(const k of run?.key.match(/\x1b\[[\d;]*[A-Za-z~]|\x1b.|[^]/g) ?? []) this.handleKey(k);
+  }
+
+  #menuKey(keys) {
+    const r = menuKey(this.#menu.model, this.#menu.cursor, keys);
+    if(r.action === 'close') return void this.closeMenu();
+    if(r.action === 'choose') return void this.#menuChoose(r.item);
+
+    if(r.cursor !== this.#menu.cursor) {
+      this.#menu.cursor = r.cursor;
+      this.#menuRedraw();
+    }
+  }
+
   /** a command line from a shortcut key: runs at once, beside a running request, without touching the line being typed */
   runNow(line) {
     if(this.onImmediate) Promise.resolve(this.onImmediate(line)).catch(PrintError);
@@ -339,6 +403,9 @@ export class ChatREPL extends REPL {
 
     const l = ttyRead(stdin.fileno(), this.readBuf.buffer, 0, this.readBuf.length);
     if(l == -EAGAIN) return;
+
+    /* a lone Esc closes the context menu */
+    if(l === 1 && this.readBuf[0] === 0x1b && this.menuOpen) return void this.closeMenu();
 
     if(l === 1 && this.readBuf[0] === 0x1b && !this.#dialog) {
       /* idle, a lone Esc is dropped: handed to the editor it would swallow the next key as an Alt chord */
@@ -840,6 +907,7 @@ export class ChatREPL extends REPL {
 
   handleKey(keys) {
     if(this.#pager) return void this.#pager.key(keys);
+    if(this.menuOpen) return void this.#menuKey(keys);
 
     /* any other key while scrolled back returns to the end first, then does its job */
     if(this.tui?.scrollOff && keys !== '\x1b[5~' && keys !== '\x1b[6~' && keys !== '\x1b[5;3~' && keys !== '\x1b[6;3~') this.tui.scrollEnd();
@@ -850,6 +918,10 @@ export class ChatREPL extends REPL {
       if(this.#chordX && SPLIT_CHORD[keys]) {
         this.#chordX = false;
         return void this.runNow(SPLIT_CHORD[keys]);
+      }
+      if(this.#chordX && keys === 'm') {
+        this.#chordX = false;
+        return void this.openMenu();
       }
       if(keys !== '\x18' && keys !== '\x13') this.#chordX = false;
       return super.handleKey(keys);
@@ -872,7 +944,33 @@ export class ChatREPL extends REPL {
     if(this.#pager?.mouse) return void this.#pager.mouse(keys);
 
     const b = +(/<(\d+)/.exec(keys)?.[1] ?? -1);
+
+    /* the context menu: a left press chooses the item under it or closes the menu, a right press opens it where it
+       was pressed (again: moves it), the wheel is ignored while it is open */
+    const m = /<(\d+);(\d+);(\d+)([Mm])/.exec(keys);
+
+    if(m && m[4] === 'M' && !this.#pager && this.#tuiOn && !this.#dialog) {
+      const x = +m[2];
+      const y = +m[3];
+
+      if(this.menuOpen) {
+        if(b === 0) {
+          const hit = menuHit(this.#menu.box, this.#menu.at, x, y);
+          const item = hit >= 0 ? this.#menu.model.items[hit] : undefined;
+          if(item && !item.disabled) this.#menuChoose(item);
+          else if(hit === undefined) this.closeMenu();
+          return;
+        }
+
+        if(b !== 2) return;
+        this.closeMenu();
+      }
+
+      if(b === 2 && y < this.tui.top) return void this.openMenu({ x, y });
+    }
+
     if(b !== 64 && b !== 65) return;
+    if(this.menuOpen) return;
 
     if(this.#pager) for(let k = 0; k < 3; k++) this.#pager.key(b === 64 ? '\x1b[A' : '\x1b[B');
     else if(this.#tuiOn && !this.#dialog) {

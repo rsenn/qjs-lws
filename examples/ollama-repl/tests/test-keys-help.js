@@ -17,7 +17,7 @@ check('no pipe in a cell (it would break the markdown)', KEY_SECTIONS.every(([, 
 /* the keys that chat-repl.js binds are in the table */
 const chat = loadFile(new URL('../lib/tui/chat-repl.js', import.meta.url).pathname);
 const all = KEY_SECTIONS.flatMap(([, rows]) => rows.map(r => r[0])).join(' ');
-for(const [needle, key] of [["'\\x0f'", 'Ctrl-O'], ["'\\x1b[Z'", 'Shift-Tab'], ["'\\x1b\\t'", 'Alt-Tab'], ["'\\x18'", 'Ctrl-X'], ["'\\x1b\\\\'", 'Alt-\\'], ["'\\x1b[5;3~'", 'Alt-PgUp'], ["'\\x1b0'", 'Alt-0']])
+for(const [needle, key] of [["'\\x0f'", 'Ctrl-O'], ["'\\x1b[Z'", 'Shift-Tab'], ["'\\x1b\\t'", 'Alt-Tab'], ["'\\x18'", 'Ctrl-X'], ["'\\x1b\\\\'", 'Alt-\\'], ["'\\x1b[5;3~'", 'Alt-PgUp'], ["'\\x1b0'", 'Alt-0'], ["'\\x1bm'", 'Alt-M']])
   if(chat.includes(`this.commands[${needle}]`)) check(`${key} is in the table`, all.includes(key));
 
 /* text */
