@@ -83,6 +83,7 @@ import { Gateway, FREELLM_URL } from './lib/gateway/freellm.js';
 import { pickNext, probeModel, isTransient } from './lib/failover/standby.js';
 import { shouldAskAgain, withContinuation } from './lib/failover/continuation.js';
 import { diagnose } from './lib/agent/diagnose.js';
+import { modelHeadroom, platformShares } from './lib/gateway/headroom.js';
 import { editRejection, isCommentOnly, repeatsChange } from './lib/agent/edit-check.js';
 import { createCoverage, createProgress, shouldNudge, shouldRetryItem, stopLine, wantsChange } from './lib/agent/loop-control.js';
 import { deepBudget } from './lib/gateway/probe-context.js';
@@ -2577,6 +2578,7 @@ function ratingInputs(id) {
     permanent: !!e?.permanent,
     cooling: !e?.blocked && e?.until != null,
     quotaLeft: i.budget > 0 ? 1 - i.used / i.budget : null,
+    headroom: modelHeadroom(e?.platforms, platformShares(gatewayRef?.state?.budget?.models)),
     toolsNeeded: true,
   };
 }

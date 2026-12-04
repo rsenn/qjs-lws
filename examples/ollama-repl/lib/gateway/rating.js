@@ -16,7 +16,7 @@
  * The score adds up: what the model is (the gateway's intelligence score, else the tier guessed from its name,
  * up to 55), its context window (+4 .. -4), the learned part (an adjustment that decays with a half-life of a
  * week, and the share of requests that worked), its latency, the exploration result, and the state now (limited
- * -40, cooling -10, quota nearly used up -8). Failures that are only a limit (429, quota, cooldown) do not count
+ * -40, cooling -10, quota nearly used up -8, the best platform's month budget nearly used up -10 or mostly left +2). Failures that are only a limit (429, quota, cooldown) do not count
  * against the model: the availability term already says so.
  */
 import { loadFile } from 'std';
@@ -51,7 +51,7 @@ export function reliability(ok, fail) {
 }
 
 /** the pure part: the score of a record and the live inputs */
-export function score(rec = {}, { intelligence = null, tier = null, ctx = null, blocked = false, permanent = false, cooling = false, quotaLeft = null, toolsNeeded = false } = {}, now = Date.now()) {
+export function score(rec = {}, { intelligence = null, tier = null, ctx = null, blocked = false, permanent = false, cooling = false, quotaLeft = null, headroom = null, toolsNeeded = false } = {}, now = Date.now()) {
   const i = typeof intelligence === 'number' ? intelligence : tier != null ? ((10 - tier) / 10) * 0.8 : 0.3;
   let s = 55 * clamp(i, 0, 1);
 
@@ -73,6 +73,8 @@ export function score(rec = {}, { intelligence = null, tier = null, ctx = null, 
   if(blocked) s -= permanent ? 60 : 40;
   else if(cooling) s -= 10;
   if(quotaLeft != null) s -= quotaLeft < 0.1 ? 8 : quotaLeft < 0.3 ? 3 : 0;
+  /* the best platform of the model has little or much of its month budget left (lib/gateway/headroom.js): a tie-break, not a verdict */
+  if(headroom != null) s += headroom < 0.1 ? -10 : headroom < 0.3 ? -4 : headroom > 0.7 ? 2 : 0;
 
   return Math.round(clamp(s, 0, 100));
 }
