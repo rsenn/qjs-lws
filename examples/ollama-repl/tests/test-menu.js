@@ -58,6 +58,7 @@ check('outside', menuHit(box, at, 9, 6) === undefined && menuHit(box, at, 10 + b
 /* keys: arrows skip disabled items and wrap, Enter chooses an enabled one, a hotkey chooses at once, Esc closes */
 check('down', menuKey(model, 1, '\x1b[B').cursor === 2 && menuKey(model, 3, '\x1b[B').cursor === 1);
 check('up skips the disabled item and wraps', menuKey(model, 1, '\x1b[A').cursor === 3 && menuKey(model, 2, '\x1b[A').cursor === 1);
+check('other spellings of the cursor keys', menuKey(model, 1, '\x1bOB').cursor === 2 && menuKey(model, 2, '\x1bOA').cursor === 1 && menuKey(model, 3, '\x1b[1~').cursor === 1 && menuKey(model, 1, '\x1b[4~').cursor === 3 && menuKey(model, 1, '\x1bOF').cursor === 3);
 check('home and end', menuKey(model, 3, '\x1b[H').cursor === 1 && menuKey(model, 1, '\x1b[F').cursor === 3);
 check('enter chooses', menuKey(model, 2, '\r').action === 'choose' && menuKey(model, 2, '\r').item.run === '/quit');
 check('enter on nothing', menuKey(model, -1, '\r').action === undefined);

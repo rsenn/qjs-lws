@@ -39,9 +39,12 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
      advised keeping it here until there is a second user. Not wired to anything yet.
   3. DONE 2026-12-04: the openers (right click, `Ctrl-X m`, `Alt-M`), in `chat-repl.js`; the table has the row, the
      README block is regenerated; a menu taller than the room scrolls (window, ▲ ▼).
-  4. Next: try it in a real terminal (the tests drive it headless): the box over a streaming reply, a right click over
-     the split pane, a resize with the menu open, the position of the box; then the README text about the menu, if
-     the real use shows something to change.
+  4. DONE 2026-12-04: tried in tmux (120x30, 100x16, 90x20): Alt-M, a right click (raw SGR report), arrows, End, a click
+     on an item (the mode changed), the window with ▲ ▼ on a short screen, the box staying on top while the likely-routes
+     panel and the split pane updated, a right click over the split pane (the box moved left of it), a resize with the
+     menu open. Found and fixed: End and Home in the spellings tmux sends (`ESC [ 4 ~`, `ESC [ 1 ~`, `ESC O F/H`) were
+     not taken, nor `ESC O A/B`; a resize with the box up left pieces of it in the transcript. Not tried: a real
+     streaming reply from a model (none reachable here), a terminal that does not report right clicks.
   5. Postponed: a drift test between the table and the base REPL's own keys (copied by hand from qjs-modules `repl.js`,
      its `commands` map) and the pager, session browser and theme editor key handlers; today only the keys that
      `chat-repl.js` binds are checked.

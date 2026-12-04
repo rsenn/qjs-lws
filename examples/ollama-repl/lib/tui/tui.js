@@ -763,6 +763,7 @@ write(text, kind) {
 
     const oldHeight = this.rows - this.top + 1;
     this.scrollOff = 0;
+    const hadOverlay = !!this.#overlay;
     this.#overlay = null; // the owner of the box draws it again for the new size
 
     [this.cols, this.rows] = windowSize(this.#out);
@@ -775,6 +776,13 @@ write(text, kind) {
     this.oRow = from;
     this.oCol = 0;
     this.#layout();
+
+    /* the terminal reflowed the box with the text: the transcript is drawn again from the history without it */
+    if(hadOverlay) {
+      this.#drawHistory();
+      this.drawRule();
+    }
+
     this.onResize?.(this.cols);
   }
 

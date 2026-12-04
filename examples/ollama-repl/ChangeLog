@@ -1,5 +1,12 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/menu.js (menuKey), lib/tui/tui.js (resize), tests/test-menu.js,
+	tests/test-tui-overlay.js, TODO.md: Tried the menu in a real terminal
+	(tmux). The menu takes Home and End as ESC [ 1 ~, ESC [ 4 ~, ESC O H and
+	ESC O F too, and the arrows as ESC O A and ESC O B. A resize with the box
+	up draws the transcript again from the history, so no part of the box is
+	left behind.
+
 	* lib/tui/chat-repl.js (openMenu, closeMenu, menuOpen, handleKey,
 	handleMouse, termReadHandler), lib/tui/menu.js (menuLines),
 	lib/tui/keys-help.js, tests/test-menu-open.js, tests/test-menu.js,

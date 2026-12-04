@@ -198,15 +198,23 @@ export function menuKey(model, cursor, key) {
 
   switch (key) {
     case '\x1b[A':
+    case '\x1bOA':
     case '\x10': // Ctrl-P
       return { cursor: step(model, cursor < 0 ? 0 : cursor, -1) };
     case '\x1b[B':
+    case '\x1bOB':
     case '\x0e': // Ctrl-N
       return { cursor: step(model, cursor, 1) };
     case '\x1b[H':
+    case '\x1bOH':
+    case '\x1b[1~':
+    case '\x1b[7~':
     case '\x1b[5~':
       return { cursor: step(model, -1, 1) };
     case '\x1b[F':
+    case '\x1bOF':
+    case '\x1b[4~':
+    case '\x1b[8~':
     case '\x1b[6~':
       return { cursor: step(model, 0, -1) };
     case '\r':
