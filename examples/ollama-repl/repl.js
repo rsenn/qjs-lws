@@ -3662,6 +3662,7 @@ async function main() {
         /* a provider that just turned out to be limited per IP address: its keys go through the proxy at once; otherwise every 5 minutes */
         const ipNow = [...ipLimitedPlatforms(availability)].filter(p => !ipSeen.has(p));
 
+  const AVAILABILITY_REFRESH_MS = 60000;
         /* a provider that is exhausted (all its models limited per address): its keys go through the proxy now if they do not yet, not at the next 5 minute round */
         const exhausted = exhaustedByAddress(availability);
         for(const p of [...exhaustSeen]) if(!exhausted.has(p)) exhaustSeen.delete(p);
@@ -3694,6 +3695,10 @@ async function main() {
   }
 
   /**
+        } else if(gateway?.hasLimits && !repl?.busy && !exploration?.pending.size && (!availability || now - availability.at >= AVAILABILITY_REFRESH_MS)) {
+          /* nothing was due: the timed refresh, so skips are released and the routing-health numbers move (ARCHITECTURE "The timed refresh") */
+          availability = await loadAvailability(gateway).catch(() => availability);
+          tui?.drawStatus();
    * the startup list: the routes the harness is likely to use, best rating first, with what is known about each (the
    * cached verdict of the exploration, its latency, tools, context, the monthly token budget). The best ones that were
    * never probed are probed in the background and the list is filled in as the answers come.

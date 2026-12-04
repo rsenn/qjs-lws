@@ -115,9 +115,7 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
    `repl.js` is only testable inside `main()`: move the pure parts into `lib/` as they are touched; prerequisite for H1, H2, J1.
 ### 3. Small failover and display fixes (each with a test)
 
-18. **D14** (H, M) fold the provider fallback and `/handoff-model` into the one next-model order, or document why they stay apart.
-19. **D3** (H, S) a low-rate availability refresh while a request runs or the session is idle; not before N1 rest says what a load costs (a load every
-    minute is a 0.3 to 1 s freeze every minute).
+None open (D14 and D3 done 2026-12-04).
 
 ### 4. Live verification (one real session each, before building more on top)
 

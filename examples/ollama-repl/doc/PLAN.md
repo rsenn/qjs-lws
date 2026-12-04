@@ -114,9 +114,6 @@ One real session each; the unit tests only cover the helpers. Do these in a live
 
 Harness side (H) unless marked G.
 
-- **D3. Availability on a timer (S).** Skips are released and routing-health numbers move only when `/model list`,
-  `/model skip` or another refresh runs. Add a low-rate refresh (every 60 s while a request is running or the
-  session is idle, never in a hot path; coalesce with BUGS `availability-load-uncoalesced-and-429-swallowed`, N1).
 - **D4. (G) Key spread** (3.6): kilo's three keys carry 87/12/1 %. First check the caveat: two of the three tokens
   belong to one user and Kilo reports no usage per key, so the keys may share one limit; test with a valid Kilo
   token via `usageAnalytics.getBreakdown` (dimension user) before asking for balancing.
@@ -127,8 +124,6 @@ Harness side (H) unless marked G.
   request with tools; filter before counting routes.
 - **D8. (G) Invalid upstream key** (4.1): disable or replace the provider key that fails authentication; the gateway
   could disable a key that fails authentication so it stops counting as an attempted route.
-- **D14. One next-model order (M).** The provider fallback and `/handoff-model` are not part of the single order
-  (standby, then best rated); fold them in, or document why they stay apart.
 
 ## E. Proxy and exit address
 
@@ -343,7 +338,7 @@ Plan and rationale: `../chat-bridge/doc/HARNESS.md` and `../chat-bridge/TODO.md`
   which section ran how long: restart a session, use `/model skip` and the `/gateway` views, read `/events lag` or
   `~/.cache/ollama-repl/lag.jsonl`). Done: concurrent loads share one load, a table that answers 429 keeps its
   previous answer and is reported (`av.missing`, `reportMissing`, `tests/test-availability-missing.js`). A load still
-  costs 7 requests: a per-table TTL (the key table changes rarely) would cut it; blocks D3 until decided.
+  costs 7 requests: the slow tables are already cached for a minute and the rest carry cooldowns, so no further TTL (D3 done, ARCHITECTURE "The timed refresh").
 
 ## Suggested order
 
