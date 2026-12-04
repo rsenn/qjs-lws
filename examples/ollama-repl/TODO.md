@@ -79,13 +79,12 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
   settings); the pure parts have `tests/test-session-browser.js`. Open: filtering by typing, delete, rename from the list;
   loading a session that another process runs is refused (a takeover would need that process's consent); a pty test of the
   screen is not automated (only tmux by hand).
-- The untracked `strace.log*` files (110 MB) are not to be committed (see A3).
 
 ## The order
 
 ### 1. Decisions and housekeeping (minutes each, mostly the user)
 
-1. **A3** (U, S) delete `strace.log`, `strace.log.txt`, `strace.log.txt2` and `perf.data` (about 100 MB; `perf.data` is git-ignored, the strace files are untracked); keep or move `harness.mp4` (14 MB) and decide on `qwen2.5-coder.json`.
+1. **A3** (U, S) DONE 2026-12-04: `strace.log*` and `perf.data` deleted. Left: keep or move `harness.mp4` (2.5 MB) and decide on `qwen2.5-coder.json`.
 2. **A5** (U, S) look at a real automatic skip once (the hop line, colours, a piped run) and say whether the wording is right.
 3. **A2** (U, S) who takes the gateway proposals D4 to D8: the user changes freellmapi, a patch is prepared against
    `~/Sources/freellmapi`, or the harness keeps working around them. Needed before D4 to D8.
