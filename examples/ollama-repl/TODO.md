@@ -38,14 +38,14 @@ a judgement from the task descriptions, not a measurement. Work down this list; 
 
 Tier 1, do first (they unblock or verify the rest):
 1. A4 restart the two stale sessions (B1's clock starts here)
-2. C1 provoke a 429 and a mid-stream cut on a pinned model
+2. C1 provoke a 429 and a mid-stream cut on a pinned model. 2026-12-04: the 429 half ran (a flood of 40 requests at `gemini-3.5-flash` made it dry, a pinned session then asked it): found and fixed that a limit 429 skipped to the local 4B model instead of another gateway model (B2's first rule, `chatRound`); Retry-After, the hop line, the `/events` rows and the skip release checked. The mid-stream cut (D9) also ran, against a fake server that drops the connection after 445 bytes: the note `dropped after 603 ms, 445 bytes received, asking once more (continuing the reply)` shows, the second request carries the continuation prompt, and the stored reply is the two parts joined. Not yet: the give-up panel after 3 backoffs, a probe failure with status and code (E7), `/last` trail on a skip
 3. B1 fill the "after" column of the health baseline (needs A4 and a day of traffic)
 4. A2 decide who takes the gateway proposals D4 to D8 (the user)
-5. L1 + L2 the `for_each` nudge and verify-after-edit
+5. L1 + L2 DONE 2026-12-04 (`lib/agent/edit-check.js`, `tests/test-edit-check.js`): what is left is one live run on the slugify and `lib/path.h` tasks, and tuning `MAX_INSERT_LINES` (40, a guess) from real item logs
 
 Tier 2, better failover and routing:
 6. B2 faster switch on "All models exhausted" for a pinned model
-7. B3 failover headroom: prefer a provider with quota left
+7. B3 failover headroom: DONE 2026-12-04 for the platforms that have a month budget (`lib/gateway/headroom.js`, `tests/test-headroom.js`); kilo has none, so the kilo share needs a load-share term first (decide after B1)
 8. D5 (G) `blocked` false negatives
 9. D7 (G) route check for tool support before counting routes
 10. B4 the req/day meter feeds the rating and the exit decision
@@ -159,9 +159,7 @@ Tier 8, lowest leverage:
   `--sessions`, prune, log tag. Still open: the `--resume` temp file stays (it carries `allowPaid` and the `--no-*`
   switches); not tried in a real terminal with a model; `/sessions prune` never ran against real old sessions
   (147 `auto-*` directories exist: `/sessions prune 7` is the first use, by the user).
-- **lib/ regrouped (2026-11-26)**, layout in `doc/ARCHITECTURE.md` "Layout of lib/". Not done: `cmake . && cmake --install .` to put
-  the new `bin/lib/<group>/` tree in place (the install rule in `../../CMakeLists.txt` was changed to a recursive copy and checked
-  on a scratch dir only; old flat `bin/lib/*.js` stay there until removed by hand), then `/restart` the running sessions.
+- **lib/ regrouped (2026-11-26)**, layout in `doc/ARCHITECTURE.md` "Layout of lib/". Installed 2026-12-04 (`bin/lib/<group>/`, `edit-check.js` and the rest current). Install gotcha: run `cmake . && cmake --install .` in **`qjs-lws/build/x86_64-linux-gnu`** (its `lws.so` links libwebsockets statically); the superbuild tree `../build/x86_64-linux-gnu/qjs-lws` has a `lws.so` that needs an uninstalled `libwebsockets.so.22` (the shared libwebsockets hides `role_ops_ws`) and breaks every `import 'lws'` once installed (happened and was repaired 2026-12-04). Old flat `bin/lib/*.js` are gone (only the groups are there); running sessions still need a `/restart`.
 - **Session browser** (done 2026-11-26, design in `doc/ARCHITECTURE.md` "Session browser"): list, details, Enter/l loads, i inspects.
   Checked in tmux (scrolling, highlight, refuse own session, inspect and back, load of another session with its model and
   settings); the pure parts have `tests/test-session-browser.js`. Open: filtering by typing, delete, rename from the list;
@@ -198,7 +196,7 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 20. **C6** (U/H, M) one sitting in a real terminal and tmux: net pane, `SOCKS`/`DIRECT` chips, split-pane keys, live panels, tool call
     panels, pickers and the chooser filter, `/brief save`, sync frames, the reply colour, the hop line (also settles A5), the long
     reasoning panel, Ctrl-O.
-21. **C1** (H, M) provoke a 429 on a pinned model: Retry-After skips, task-type header, trail soft-skip, `/last` trail, turn repair,
+21. **C1** (H, M) provoke a 429 on a pinned model: Retry-After skips, task-type header, trail soft-skip, `/last` trail, turn repair, Done 2026-12-04: the 429 on a pinned model and the cut mid-stream (see the priority list); open: the give-up panel, E7.
     routing-health segment, early skip release, hop line, give-up panel after 3 backoffs; also a cut mid-stream (D9: kill the connection
     during a long reply, the continuation must follow the shown text) and a probe failure with status/code (E7).
 22. **C2** (H, M) startup likely-routes list, `/model health` columns, `/gateway usage` key spread, persisted quota stand-in,
@@ -220,7 +218,7 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 
 30. **B2** (H, M) 3.5 faster switch on "All models exhausted" for a pinned model: first list the runs with `attempt` >= 2 from the new
     rows, write the rule into `ARCHITECTURE.md` section 10, change `chatRound`, put the choice in a testable `lib/` function.
-31. **B3** (H, M) 3.4 failover headroom: prefer a provider with quota left over the biggest one (a headroom term in `score()` or `pickNext`).
+31. **B3** (H, M) 3.4 failover headroom: prefer a provider with quota left over the biggest one (a headroom term in `score()` or `pickNext`). Built 2026-12-04, see the priority list.
 32. **B4** (H, S to M) 3.11 the req/day meter feeds the rating and the automatic exit decision; shares the headroom definition with B3.
 33. **B5** (H/G, S) 3.10 which tokens `budget.totalUsed` counts (584M of 2.3G vs 876M); then fix the quota bar text.
 34. **B6** (H, S) 4.1 leftover: repeat the 400/1500 tier 1 rerun for the base `nemotron-3.5-lightning` when it is usable.
@@ -299,8 +297,6 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 Decided 2026-12-04: the local Ollama models (only the small ones: `gemma4:e4b`, `qwen3.5:9b`, `qwen3:4b-instruct`; the 13 to 18 GB models in `ollama list` are not used) are used only to write the summaries of compaction and handoff, never as the coding model; `qwen2.5-coder` is not installed and not a target. Coding quality is judged on the gateway models. L5 is dropped.
 
 86. **L6** (H, S) re-test piped input at `ask_user` and `[y/N]` (the 90 s timeout at EOF).
-87. **L1** (H, M) the `for_each` nudge or harness-side item extraction.
-88. **L2** (H, M) verify after edit: a comment-only check with auto-undo, a `max_lines` check, the anchor check.
 89. **L3** (H, S) `think` per round, Gemini `thinkingLevel`, longer retries on a busy 503, several `for_each` items per request.
 90. **L4** (H, M) a rename across files (grep, `for_each(files)`, build step).
 91. **L7** (H, S) the comment task on other providers; check the free tiers at the provider.

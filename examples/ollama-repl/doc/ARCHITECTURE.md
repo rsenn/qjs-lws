@@ -517,7 +517,10 @@ All inside `chatRound` (`repl.js` ≈1028), in this order, each step either
 3. **Short rate limit**: the model's `availability` entry says it is back within
    120 s → wait on the same model (`waitUntil`), keeping the prefix cache.
 4. **`autoSkipHook`** (`/model skip` automatically, ≤ `AUTO_SKIPS`=8 per round):
-   the gateway ran out of models, an upstream failure, a gone model, or a timeout;
+   the gateway ran out of models, an upstream failure, a gone model, a timeout, or any limit (`classify(e).kind
+   === 'limit'`: 429, 402; decided 2026-12-04 after C1: a pinned model whose keys are paused answered 429 "N keys
+   are paused by provider free limits", which matched none of the older texts, so with no warm standby the round
+   fell to the local 4B model while 240 gateway models were ready);
    picks the **next model by rating** (`pickNext` with `rate: rateOf`, standby first).
 5. **Standby**: a warm standby model takes the turn if the error is transient
    (`isTransient`).
@@ -666,6 +669,30 @@ other five tables (usage, limits, penalties, keys) carry the cooldowns the load 
 every time. A timed load is therefore 5 requests; the cost that is left is N1's. Not done: a refresh during a
 request.
 
+### Edit checks (`lib/agent/edit-check.js`, decided 2026-12-04, L1 and L2)
+
+Rules that reject a write before it happens, in `runToolLoop`, so no file is touched and nothing has to be
+undone: the model gets an `error: ...` result and tries again. A rejection is cheaper and safer than an
+auto-`/undo` after the write (the journal restores whole files, and a wrong write may already have been read back).
+
+1. **`for_each` for a repeated job (L1).** The request (the last user message that has `.request`) repeats a
+   change (`repeatsChange`: every/each/all and a change verb, the same test that adds the `for_each` note to
+   the prompt) and the model starts with `insert_above`, `edit_file` or `write_file` without having called `for_each`
+   in this loop: the first such write is refused with "use for_each". Once per loop: a model that insists
+   goes through on its second try, so a request that only sounds repeated is never blocked. Only where
+   `for_each` is offered (not inside an item, not in a sub-agent that omits it).
+2. **Item name in the anchor (L2).** Inside a `for_each` item (`opts.item`) whose text is an identifier, an
+   `insert_above` anchor must contain it as a word; an anchor on a neighbouring declaration is refused with the
+   line the model should have used. Items that are not identifiers (paths, phrases) are not checked.
+3. **Comment-only task (L2).** `omitToolsFor` already withholds `edit_file`/`write_file` for a comment-only task, so
+   nothing can be removed; `insert_above` text must then consist of comment lines (`/* ... */`, ` * `, `//`, `#`,
+   blank) only, else it is refused. The auto-undo of the earlier plan is replaced by this pre-write check.
+4. **`max_lines` (L2).** An `insert_above` text over `MAX_INSERT_LINES` (40, a guess: a doc block of a function is
+   10 to 20 lines) is refused with the line count, because items that paste a whole copied block are the failure this
+   catches. Open: tune the number from real item logs.
+
+All four are pure (`editRejection({...})` returns `null` or `{ text, nudge }`), tested in `tests/test-edit-check.js`.
+
 ### Rating (`lib/gateway/rating.js`)
 
 `score(rec, inputs)` → 0..100: intelligence (gateway score or name tier, up to
@@ -679,6 +706,22 @@ now (limited −40, cooling −10, quota nearly used −8). Limit-type failures
 `ratings.version`, `setRater(ratingOf)` so every list sorts "best first" via
 `rateOf`. **Perf rule**: `modelInfo(id)` uses an indexed `WeakMap` (`infoIndex`);
 never scan the budget rows per call (that cost 27 s once).
+
+**Headroom (decided 2026-12-04, B3).** `quotaLeft` is per model: it sums the month's budget of every platform that
+serves the model, so a model on a nearly spent provider and the same model on a fresh one look alike, and a big
+provider keeps being chosen after failures (kilo took 17 of the 38 picks after a failure on 2026-11-25). Headroom is per
+platform (`lib/gateway/headroom.js`): `1 - used/budget` summed over the platform's rows that have a budget
+(`gateway.state.budget.models`), null when none has. A model's headroom is the best of the platforms that serve it
+(the gateway can route to that one), null when no platform's is known; a platform without a cap says nothing, it is
+neither good nor bad. `score()` adds a term: under 10 % left -10, under 30 % -4, over 70 % +2, else 0. The term is
+small on purpose: it breaks ties between models of equal quality and moves a model only a few places, so a much
+better model on a spent provider still wins. Keys cooling and the day window (requests left) are B4, which shares
+this definition. Checked against the live gateway on 2026-12-04: only 12 of 47 platforms have a month budget in
+`/api/fallback/token-usage`, and **kilo has none** (10 rows, `budget` 0, no `rpdLimit`, no `tpdLimit`), so this term
+leaves kilo's rating alone and does not by itself lower kilo's share after failures; it helps late in the month for
+the platforms that do have a cap (groq, google, cloudflare, ...). Open: a load-share term (a platform that carried
+most of the recent requests is the one most likely to be limited next; `usage.jsonl` has the platform of each
+request), needs a decision and the B1 data.
 
 ### Exploration (`lib/gateway/exploration.js`)
 
@@ -944,9 +987,12 @@ the chat turns. Not decided: a `tools` filter for `show`/`save`/`copy` (they alr
   chain of directories: `[{ at, root, how }]` with `how` = `start` (the first entry), `cd` (a `/cd`), `--root` (a later
   start with `--root` that named another directory than the last one) or `fallback` (the last directory was gone); a directory equal to the previous entry is not
   added, and the chain keeps the first entry and the last 99. `/cd` appends to it at once and writes a `CD: OLD -> NEW`
-  line to `session.log`. A start without `--root` goes on in `root`; when that directory is gone it falls back to the
-  newest earlier entry that exists, then `startRoot`, then the current directory, and says so. All paths are absolute and
-  real (symlinks resolved). The browser shows `started in` and `moves` when the session has been elsewhere.
+  line to `session.log`. A plain start works in the directory it was launched from (`--root` names another one and wins); it
+  is added to the chain as `start` when it differs from the last entry. (Decided 2026-12-04, replacing "a start goes on in
+  `root`": the key is the project directory, so a `/cd` elsewhere in an earlier run must not move the next start away
+  from the project it is named after; a start in `~/Sources/quickjs/qjs-lws` landed in `~/Sources/dejavu`.) Only
+  `--resume` (the restart of a running session, which carries its `root`) goes on where the session was. `pickRoot` in
+  `session-cache.js` is no longer used at start. All paths are absolute and real (symlinks resolved). The browser shows `started in` and `moves` when the session has been elsewhere.
 - **Environment (decided 2026-11-26).** A session records the environment variables it uses, values included (API keys
   are the point: a session can be taken up from a shell that does not export them). Which: the ones the run reads for its
   provider (`relevantEnv`): `NAME_API_KEY` and `NAME_API_URL` of the provider alias (`OPENAI_*` for plain openai),
