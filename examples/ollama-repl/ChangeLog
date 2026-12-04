@@ -1,5 +1,14 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	TODO.md: Added the priority order of every pending task, most leverage first
+	(more useful work, better failover, better provider and model exploration),
+	in eight tiers.
+
+	TODO.md, doc/PLAN.md: Recorded that only the small local Ollama models
+	(gemma4:e4b, qwen3.5:9b, qwen3:4b-instruct) are used, and only to write the
+	summaries of compaction and handoff, not as coding targets; dropped L5
+	(qwen2.5-coder as target) and pointed I6 at a gateway model.
+
 	lib/tui/tui.js (Tui#drawHistory, Tui#drawPane, Tui#write, Tui#layout,
 	Tui#setPane, Tui#paintOverlay), tests/test-tui-repaint.js, doc/ARCHITECTURE.md,
 	doc/PLAN.md, TODO.md: The transcript and the pane write only the rows that
