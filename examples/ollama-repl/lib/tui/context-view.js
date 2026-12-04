@@ -6,6 +6,7 @@
  * messageText(m, i);                       // one message in full, nothing cut
  * messageSelection('1-3,5', n);            // [1, 2, 3, 5] | null
  * summarizeMessages(messages);             // one line per message
+ * summarizeToolCalls(messages);             // one line per tool call and per tool result
  * parseContextArgs('/context save 1-3 out.txt');
  * // { verb: 'save', sel: '1-3', rest: ['out.txt'] }   verb null: not a /context subcommand
  * ```
@@ -45,6 +46,27 @@ export function summarizeMessages(msgs) {
       return `[${i}] ${m.role} (${content.length} chars): ${preview}${content.length > 80 ? '...' : ''}`;
     })
     .join('\n');
+}
+
+/** a tool message: assistant messages that carry tool calls and the tool results */
+export const isToolMessage = m => m.role === 'tool' || (m.toolCalls?.length ?? 0) > 0;
+
+/**
+ * Only the tool traffic (`/context tools`, `/log tools`): one line per call of an assistant message and per tool
+ * result, each with the number the message has in `msgs`; the chat turns are left out
+ */
+export function summarizeToolCalls(msgs) {
+  const cut = (text, n = 80) => text.replaceAll('\n', ' ').slice(0, n) + (text.length > n ? '...' : '');
+  const out = [];
+
+  msgs.forEach((m, i) => {
+    if(m.role === 'tool') {
+      const content = typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '');
+      out.push(`[${i}] tool${m.name ? ` ${m.name}` : ''} (${content.length} chars): ${cut(content)}`);
+    } else for(const tc of m.toolCalls ?? []) out.push(`[${i}] ${m.role} called ${tc.name} ${cut(JSON.stringify(tc.args ?? {}))}`);
+  });
+
+  return out.join('\n');
 }
 
 /**
