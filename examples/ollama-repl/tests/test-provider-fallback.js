@@ -27,6 +27,10 @@ check('408 network', kind(408) === 'network');
 check('timeout network', kind(undefined, 'no response after 30s') === 'network');
 check('connection network', kind(undefined, 'Ollama connection failed: refused') === 'network');
 /* the cool-down of a limit follows what the error says */
+/* the 429 a pinned model gets when its keys are paused (seen 2026-12-04, C1): a limit that ends in about 6 minutes, handled by skipping to the next model */
+const paused = Object.assign(new Error('18 keys are paused by provider free limits, and the first comes back in about 6 minutes.'), { status: 429, code: 'rate_limit_exceeded', retryAfter: 357 });
+check('paused keys are a limit with the Retry-After as cool-down', classify(paused).kind === 'limit' && classify(paused).cooldownMs === 362000);
+
 const lim = (msg, extra = {}) => classify(Object.assign(new Error(msg), { status: 429 }, extra)).cooldownMs;
 check('no time: 5 min', lim('Rate limit') === 5 * 60000);
 check('Retry-After 90 s', lim('Rate limit', { retryAfter: 90 }) === 95000);
