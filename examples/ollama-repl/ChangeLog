@@ -1,5 +1,9 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	lib/palette.js (LIST), lib/tui/net-pane.js, TODO.md: The BORDER entry is
+	described as the context menu border, which is all it colours now. Removed
+	STATE_COLOR, which nothing read.
+
 	lib/palette.js (PANEL_TYPES, panelStyle, getPanelMode, setPanelMode,
 	getColor, setColor, loadTheme, resetColor, themeOverrides, readTheme),
 	lib/look.js (panel), lib/tui/net-pane.js (TYPES, block, legendChip),

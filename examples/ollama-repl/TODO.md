@@ -55,7 +55,7 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
      with a mode (border on the terminal background, or fill without a border) and a colour per mode; `palette.js` model,
      `look.js` `panel({ type })`, the call sites of `repl.js`, `net-pane.js`, `ip-pane.js`, the editor rows with a `[mode]`
      chip and the `m` key, the sample. Not tried: in a real terminal, with the live panels (reasoning, tool call) and the net pane
-     open while flipping modes. Postponed: a text colour per type, the `BORDER` entry (nothing but the sample's request panel uses it any more).
+     open while flipping modes. Postponed: a text colour per type, the `BORDER` entry is only the context menu's border now (`menu.js`); the sample shows it on its request panel.
   1. Try it in a real terminal (the tests only send fake mouse reports): look for a flicker of the prompt when the map is
      built, it fires two theme-change events and `chat-repl.js` re-sets the prompt on each; if so, a quiet load.
   2. Typing a hex value in the picker.

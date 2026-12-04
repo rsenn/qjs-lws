@@ -103,7 +103,7 @@ const LIST = [
   ['STOPS.0', 'gradient', 'start of the gradient, the accent (ACCENT): panels, notes, prompt'],
   ['STOPS.1', 'gradient', 'middle of the gradient'],
   ['STOPS.2', 'gradient', 'end of the gradient, warnings (WARN)'],
-  ['BORDER', 'frame', 'panel border'],
+  ['BORDER', 'frame', 'context menu border'],
   ['HEADER', 'frame', 'headings'],
   ['HINT', 'frame', 'hints'],
   ['SELECT_BG', 'frame', 'background of the selected row'],
