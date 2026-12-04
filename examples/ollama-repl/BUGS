@@ -11,7 +11,3 @@
     note: tried 2026-11-26 with a local server (no TLS): 100 SSE chunks of 2 KB at 100 ms, the client blocking its loop 400 ms per chunk (59 s) and a plain 250-chunk 25 s stream; neither dropped, so a blocked loop alone does not explain it, a cut by the server, the TLS path or a proxy is more likely
 
     note: a cut mid-body is now retried once on the same route (repl.js:chatRound), which hides the symptom, not the cause; the "asking once more" line in the transcript marks each occurrence
-
-- tests-read-user-theme (lib/palette.js:251): the tests colour-check against the default palette but themePath() reads the real ~/.config/ollama-repl/theme.json at import, so once a theme is saved tests/test-quota-panel.js fails ("plenty left: teal border"); with XDG_CONFIG_HOME pointing at an empty directory the whole of smoke.sh passes
-
-    note: smoke.sh and the tests should set XDG_CONFIG_HOME to a temp directory (tests/test-theme.js writes to its own path already), or palette.js should load theme.json only from the REPL start, not at import

@@ -2,6 +2,10 @@
 import { stripAnsi } from 'terminal';
 import { quotaPanel } from '../lib/look.js';
 import { quotaData } from '../lib/session/usage-stats.js';
+import { loadTheme } from '../lib/palette.js';
+
+/* the tests colour-check against the default palette: ignore the user's theme.json */
+loadTheme({});
 
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-quota-panel: ${what}`);

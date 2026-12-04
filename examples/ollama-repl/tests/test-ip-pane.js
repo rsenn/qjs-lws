@@ -2,6 +2,10 @@
 import { ipGroups, ipChangeParts, ipChangePanel } from '../lib/tui/ip-pane.js';
 import { keylessExhausted } from '../lib/gateway/ip-fix.js';
 import { stripAnsi } from 'terminal';
+import { loadTheme } from '../lib/palette.js';
+
+/* the tests colour-check against the default palette: ignore the user's theme.json */
+loadTheme({});
 
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-ip-pane: ${what}`);

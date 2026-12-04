@@ -8,6 +8,9 @@ const check = (what, ok) => {
 };
 const dir = `${process.env.TMPDIR ?? '/tmp'}/test-theme-${Date.now()}.json`;
 
+/* the tests colour-check against the default palette: ignore the user's theme.json */
+loadTheme({});
+
 /* hex helpers */
 check('normalize', normalizeHex('#AbCdEf') === '#abcdef' && normalizeHex('abcdef') === null && normalizeHex('#abc') === null && normalizeHex(5) === null);
 check('rgb round trip', rgbToHex(hexToRgb('#12ab9f')) === '#12ab9f' && rgbToHex([300, -4, 7.4]) === '#ff0007');
