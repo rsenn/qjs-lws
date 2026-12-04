@@ -1,5 +1,11 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/gateway/freellm.js, lib/gateway/availability.js, lib/tui/ip-pane.js,
+	lib/failover/hop-line.js (HOP_COLORS), TODO.md: The colour literals
+	(#4ade80, #787878, #f87171, #fbbf24, #2dd4bf, #94a3b8, #a3e635) are the
+	palette entries OK, MUTED, ERROR, WARN, ACCENT, SLATE and STOPS.1 now, so
+	the theme editor recolours them. HOP_COLORS reads them through getters.
+
 	* lib/palette.js, lib/tui/rawcolor.js, tests/test-theme-sample.js,
 	BUGS, TODO.md: Dropped the SKYBLUE palette entry: nothing used it, so
 	editing it in the theme editor coloured nothing. An old theme.json with

@@ -9,10 +9,18 @@
  * none left); rating: its rating. model(id) and paint(kind, text) colour model names and
  * the other parts; both default to plain text (piped output).
  */
+import { ACCENT, ERROR, STOPS, WARN } from '../palette.js';
+
 const MAX_PROVIDERS = 4;
 
-/** the colours of the parts of a hop line */
-export const HOP_COLORS = { provider: '#2dd4bf', time: '#fbbf24', arrow: '#a3e635', warn: '#fbbf24', bad: '#f87171' };
+/** the colours of the parts of a hop line (getters: they follow the theme) */
+export const HOP_COLORS = {
+  get provider() { return ACCENT; },
+  get time() { return WARN; },
+  get arrow() { return STOPS[1]; },
+  get warn() { return WARN; },
+  get bad() { return ERROR; },
+};
 
 /** the `{ model, paint }` options of hopLine for a terminal: plain (`{}`) when piped */
 export function hopStyle({ piped = false, dim = s => s, fgHex, modelName }) {
