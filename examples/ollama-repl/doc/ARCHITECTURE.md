@@ -556,6 +556,18 @@ kind of failure) and the transcript names the switch once (`providerNoted`). Whe
 primary route is tried again, which is wanted: the local model is a stop-gap, not a new home. A user who wants
 to stay switches the model with `/model`.
 
+**Why the provider fallback and `/handoff-model` stay outside the one order (decided 2026-12-04, D14).** The one
+next-model order (`pickNext`: standby, then best rated, steps 4 and 5) ranks models *of one gateway* by routing
+score and rating. The provider fallback (step 7) is a different thing: it leaves the endpoint, and its candidate
+list is the local Ollama model only (`localCandidate`, chosen from `--local-model`, `qwen3:4b-instruct`, then the first
+installed model), which has no rating, no routing score and no availability entry to rank by. Folding it in would give
+`pickNext` a candidate it cannot score. It is the last resort, tried only when no gateway model can answer, so it
+needs no place in the order. `/handoff-model` is not a failover target at all: it names the local model that
+*writes the summaries* (`/handoff`, `/compact`, `/brief`, the failover handoff), and it never answers the user's
+turn. The two options may name the same model by default but are set independently (`--local-model` against
+`--handoff-model`). Rule: a model that can answer the user's turn joins `pickNext` (it needs a rating); a stop-gap
+on another endpoint stays in `ProviderFallback`; a model that only summarizes stays in `handoffModel`.
+
 **Transient or not (decided 2026-11-26, E7).** `causeOfStatus(status, code)` (`lib/failover/cause-of-status.js`)
 reads the HTTP status and the gateway's `error.code` first (`upstream_error`, `rate_limited`, 429/5xx, 401,
 400/404/413/422 = the request itself is wrong); only a failure without either (a dead connection, a timeout)
@@ -643,6 +655,16 @@ returns the same promise); `{ fresh: true }` is for a caller that just changed g
 state (proxy, cooldowns): it waits for the running load, then runs its own; (2) `groupId`
 is memoised per display name; (3) the IP-error regex runs once per provider row, not per
 cooldown of each key. `lib/lag.js` (section 2) shows what is left.
+
+**The timed refresh (decided 2026-12-04, D3).** Skips are released and the routing-health numbers move only when a
+load runs, so `watchPace` (its 10 s tick) loads the availability when the last one is 60 s old or older, the
+session is idle (`!repl.busy`) and no exploration is pending; then `drawStatus`. Never while a request or stream
+runs (the 0.3 to 1 s block would stall the chunks; a failing round loads by itself anyway), never twice in a row
+(`loadAvailability` shares a running load, and the age test counts any load, from whoever). No new TTL: `/api/models`
+and `/api/fallback/routing` are already asked once a minute (`SLOW_TABLES`), which is exactly this period; the
+other five tables (usage, limits, penalties, keys) carry the cooldowns the load exists to refresh, so they are asked
+every time. A timed load is therefore 5 requests; the cost that is left is N1's. Not done: a refresh during a
+request.
 
 ### Rating (`lib/gateway/rating.js`)
 

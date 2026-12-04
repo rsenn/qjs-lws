@@ -1,5 +1,16 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	repl.js (watchPace, AVAILABILITY_REFRESH_MS), doc/ARCHITECTURE.md, doc/PLAN.md,
+	TODO.md: The 10 s pace tick loads the availability when the last load is 60 s
+	old, the session is idle and no exploration is pending, so skips are released
+	and the routing-health numbers move without a command. Recorded the rule and
+	that no extra table TTL is needed.
+
+	doc/ARCHITECTURE.md (section 10), doc/PLAN.md, TODO.md: D14 closed by
+	documenting why the provider fallback (local Ollama stop-gap, no rating)
+	and /handoff-model (summarizer, never answers a turn) stay outside the one
+	next-model order.
+
 	TODO.md, doc/ARCHITECTURE.md: Recorded the open work of the panel styles
 	(tests for the net card border mode and the typed panel output, the mode in
 	/theme list, with its spec), the strength gradient and route chip colours
