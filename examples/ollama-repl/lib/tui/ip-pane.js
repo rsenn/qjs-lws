@@ -12,7 +12,7 @@
  * new one is our own (the proxy is not in the way). Nothing is said about models then: nothing can have changed for them.
  */
 import { style } from 'terminal/style';
-import { ARROWS, ERROR, TEXT, WARN } from '../palette.js';
+import { ARROWS, ERROR, SLATE, TEXT, WARN } from '../palette.js';
 import { IP_KINDS, ipLimitedPlatforms } from '../gateway/ip-fix.js';
 import { kindsText, untilText } from '../gateway/availability.js';
 import { panel } from '../look.js';
@@ -56,11 +56,11 @@ export function ipChangeParts({ before, after, direct = null, groups = [], now =
   const own = changed && !!direct && after === direct;
   const bad = !changed || own;
   const color = bad ? ERROR : WARN;
-  const label = (t, c) => style(t.padEnd(5), { fg: c ?? '#94a3b8' });
+  const label = (t, c) => style(t.padEnd(5), { fg: c ?? SLATE });
 
   const title = style(`⚠ exit address ${!changed ? 'UNCHANGED' : own ? 'is our own' : 'changed'}`, { fg: color, bold: true });
   const lines = [`${label('old')} ${style(before ?? '?', { fg: ERROR, strike: changed })}`, `${label('new', ARROWS)} ${style(after ?? '?', { fg: changed ? ARROWS : ERROR, bold: true })}`];
-  if(direct) lines.push(`${label('ours')} ${style(direct, { fg: '#94a3b8' })}`);
+  if(direct) lines.push(`${label('ours')} ${style(direct, { fg: SLATE })}`);
 
   if(!changed) lines.push('', style('Tor keeps the circuit, or the probe hosts answer from a cache: nothing changes for the models', { fg: ERROR }));
   else if(own) lines.push('', style('the proxy is not in the way: requests leave from this address', { fg: ERROR }));

@@ -24,6 +24,7 @@
  */
 import { formatTable, fitTable, fmtNum } from '../session/usage-stats.js';
 import { quotaCell, paint } from '../look.js';
+import { ERROR, WARN } from '../palette.js';
 import { probeBrief } from './exploration.js';
 import { rateOf, ratingCell } from './rating.js';
 import { loadFile } from 'std';
@@ -649,8 +650,8 @@ function limitedTable(width, rows, av, ex) {
     id,
     ratingCell(rateOf(id)),
     e.platforms.join(',') || '-',
-    paint(kindsText(e), '#f87171'),
-    paint(e.permanent ? 'not by waiting' : backShort(e.until, av.at, e.approx), '#fbbf24'),
+    paint(kindsText(e), ERROR),
+    paint(e.permanent ? 'not by waiting' : backShort(e.until, av.at, e.approx), WARN),
     ...(ex?.any ? [probeBrief(ex, id)] : []),
     e.blocks[0]?.detail ?? 'the gateway does not say why',
   ])], [at('detail'), at('model'), at('providers'), at('back')], [at('detail'), at('probe'), at('providers')].filter(i => i > 0));

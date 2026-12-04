@@ -27,6 +27,7 @@
 import { getenv } from 'std';
 import { fmtNum, formatTable, fitTable } from '../session/usage-stats.js';
 import { piped } from '../ansi.js';
+import { ACCENT, ERROR, MUTED, OK, WARN } from '../palette.js';
 import { quotaCell, pctCell, paint, statusWord, shareBar } from '../look.js';
 import { probeBrief } from './exploration.js';
 import { rateOf, rateProvider, ratingCell } from './rating.js';
@@ -285,7 +286,7 @@ export class Gateway {
 
     await this.refresh(true);
     const { rate = [], budget } = this.state;
-    const stale = this.state.snapshotAt ? `${paint(`(last known quota, from ${new Date(this.state.snapshotAt).toISOString().slice(0, 16).replace('T', ' ')}: the gateway did not answer)`, '#fbbf24')}\n` : '';
+    const stale = this.state.snapshotAt ? `${paint(`(last known quota, from ${new Date(this.state.snapshotAt).toISOString().slice(0, 16).replace('T', ' ')}: the gateway did not answer)`, WARN)}\n` : '';
     const byId = new Map((budget?.models ?? []).map(m => [`${m.platform}/${m.modelId}`, m]));
     const f = filter.toLowerCase();
 
@@ -387,11 +388,11 @@ export class Gateway {
     const left = u.resetsAt ? Math.max(0, Date.parse(u.resetsAt) - Date.now()) : 0;
 
     return [
-      `${paint('gateway month', '#2dd4bf', true)} ${u.month}: ${paint(u.requests, '#fbbf24')} requests, ${paint(fmtNum(u.tokens), '#fbbf24')} tokens (resets ${u.resetsAt}${left ? `, in ${Math.floor(left / 864e5)}d ${Math.floor((left % 864e5) / 36e5)}h` : ''})`,
+      `${paint('gateway month', ACCENT, true)} ${u.month}: ${paint(u.requests, WARN)} requests, ${paint(fmtNum(u.tokens), WARN)} tokens (resets ${u.resetsAt}${left ? `, in ${Math.floor(left / 864e5)}d ${Math.floor((left % 864e5) / 36e5)}h` : ''})`,
       '',
       fitTable(width, bar => [['platform', 'req', 'tokens', 'share', 'keys', 'spread over the keys'], ...plats.map(p => [p.platform, p.requests, fmtNum(p.tokens), total ? pctCell(p.tokens / total, bar) : '-', ...keyCells(p.platform, keys, configured)])], 0, [5, 4]),
       ...(keys.some(k => k.requestCap || k.tokenCap || k.label)
-        ? ['', paint('by key:', '#2dd4bf', true), fitTable(width, bar => [['key', 'platform', 'label', 'req', 'tokens'], ...keys.map(k => [k.keyId, k.platform, k.label || '', k.requestCap ? quotaCell(k.requests, k.requestCap, bar) : k.requests, k.tokenCap ? quotaCell(k.tokens, k.tokenCap, bar) : fmtNum(k.tokens)])], 2)]
+        ? ['', paint('by key:', ACCENT, true), fitTable(width, bar => [['key', 'platform', 'label', 'req', 'tokens'], ...keys.map(k => [k.keyId, k.platform, k.label || '', k.requestCap ? quotaCell(k.requests, k.requestCap, bar) : k.requests, k.tokenCap ? quotaCell(k.tokens, k.tokenCap, bar) : fmtNum(k.tokens)])], 2)]
         : []),
     ].join('\n');
   }
@@ -442,7 +443,7 @@ export class Gateway {
       return ms < 90e3 ? `${Math.round(ms / 1e3)}s` : ms < 5400e3 ? `${Math.round(ms / 60e3)}m` : ms < 129600e3 ? `${Math.round(ms / 3600e3)}h` : `${Math.round(ms / 86400e3)}d`;
     };
 
-    const head = `${paint(summary?.configured ?? rows.length, '#4ade80', true)} of ${summary?.total ?? '?'} providers configured, ${keys.length} keys (${keys.filter(k => k.enabled).length} enabled), sorted by ${sort}${f ? `, ${rows.length} matching "${filter}"` : ''}\n${paint('meters: tokens/month = the cap of the key where it has one, else its share of the heaviest key; platform quota = what the gateway budgets the platform per month, used by all its keys; last ok: green within 2 h, amber within 2 days, red older', '#787878')}`;
+    const head = `${paint(summary?.configured ?? rows.length, OK, true)} of ${summary?.total ?? '?'} providers configured, ${keys.length} keys (${keys.filter(k => k.enabled).length} enabled), sorted by ${sort}${f ? `, ${rows.length} matching "${filter}"` : ''}\n${paint('meters: tokens/month = the cap of the key where it has one, else its share of the heaviest key; platform quota = what the gateway budgets the platform per month, used by all its keys; last ok: green within 2 h, amber within 2 days, red older', MUTED)}`;
     if(!rows.length) return `${head}\n\n(no key matches "${filter}")`;
 
     /* the monthly token quota of a platform as the gateway budgets it (the sum over its models), shared by the platform's keys */
@@ -456,13 +457,13 @@ export class Gateway {
     /* usage as a meter: of the monthly cap where the key has one, else of the heaviest key (so heavy users stand out) */
     const maxReq = Math.max(1, ...rows.map(k => k.monthlyUsage?.requests ?? 0));
     const maxTok = Math.max(1, ...rows.map(k => k.monthlyUsage?.tokens ?? 0));
-    const usage = (n, cap, max, bar) => (!n ? paint('0', '#787878') : cap ? quotaCell(n, cap, bar) : `${bar && !piped ? `${shareBar(n / max, bar)} ` : ''}${fmtNum(n)}`);
+    const usage = (n, cap, max, bar) => (!n ? paint('0', MUTED) : cap ? quotaCell(n, cap, bar) : `${bar && !piped ? `${shareBar(n / max, bar)} ` : ''}${fmtNum(n)}`);
 
     /* when the key last worked: green within 2 hours, amber within 2 days, red older, grey never */
     const lastOk = t => {
-      if(!t) return paint('never', '#787878');
+      if(!t) return paint('never', MUTED);
       const ms = Date.now() - Date.parse(t);
-      return paint(`${ago(t)} ago`, ms < 7200e3 ? '#4ade80' : ms < 172800e3 ? '#fbbf24' : '#f87171');
+      return paint(`${ago(t)} ago`, ms < 7200e3 ? OK : ms < 172800e3 ? WARN : ERROR);
     };
 
     const table = fitTable(
@@ -473,12 +474,12 @@ export class Gateway {
           k.id,
           nameOf(k),
           k.label || '',
-          k.keyless ? paint('no key needed', '#787878') : k.maskedKey,
+          k.keyless ? paint('no key needed', MUTED) : k.maskedKey,
           statusWord(k.status ?? 'unknown'),
-          k.enabled ? paint('✔', '#4ade80') : paint('off', '#787878'),
+          k.enabled ? paint('✔', OK) : paint('off', MUTED),
           usage(k.monthlyUsage?.requests ?? 0, k.monthlyRequestCap, maxReq, bar),
           usage(k.monthlyUsage?.tokens ?? 0, k.monthlyTokenCap, maxTok, bar),
-          pool.get(k.platform)?.budget ? quotaCell(pool.get(k.platform).used, pool.get(k.platform).budget, bar) : paint('-', '#787878'),
+          pool.get(k.platform)?.budget ? quotaCell(pool.get(k.platform).used, pool.get(k.platform).budget, bar) : paint('-', MUTED),
           lastOk(k.lastHealthyAt),
           [k.cooldowns?.length ? `${k.cooldowns.length} cooling` : '', k.lastHealthError ?? ''].filter(Boolean).join(' '),
         ]),
@@ -487,7 +488,7 @@ export class Gateway {
     );
 
     const missing = all ? providers.filter(p => !p.configured).map(p => p.name) : [];
-    return [head, '', table, ...(missing.length ? ['', `${paint('no key:', '#787878', true)} ${missing.join(', ')}`] : [])].join('\n');
+    return [head, '', table, ...(missing.length ? ['', `${paint('no key:', MUTED, true)} ${missing.join(', ')}`] : [])].join('\n');
   }
 
   /**
@@ -505,7 +506,7 @@ export class Gateway {
     return [
       Object.entries(counts)
         .map(([k, v]) => `${statusWord(k)} ${v}`)
-        .join(', ') + (usage ? ` ${paint(`· month ${usage.month}: ${fmtNum(usage.tokens)} tokens, ${usage.requests} requests, ${sort === 'use' ? 'heaviest used first' : 'best rated first'}`, '#787878')}` : ''),
+        .join(', ') + (usage ? ` ${paint(`· month ${usage.month}: ${fmtNum(usage.tokens)} tokens, ${usage.requests} requests, ${sort === 'use' ? 'heaviest used first' : 'best rated first'}`, MUTED)}` : ''),
       '',
       fitTable(
         width,
@@ -540,7 +541,7 @@ export class Gateway {
 
     return fitTable(width, bar => [
       ['pool', 'used', 'left', 'limit', 'used %', 'resets', 'low'],
-      ...pools.map(p => [p.pool, p.used ?? '-', p.remaining ?? '-', p.limit, p.remaining_pct != null ? pctCell(1 - p.remaining_pct / 100, bar) : p.limit > 0 && p.used != null ? pctCell(p.used / p.limit, bar) : '-', p.reset_at ?? '-', p.low_balance ? paint('LOW', '#f87171', true) : '']),
+      ...pools.map(p => [p.pool, p.used ?? '-', p.remaining ?? '-', p.limit, p.remaining_pct != null ? pctCell(1 - p.remaining_pct / 100, bar) : p.limit > 0 && p.used != null ? pctCell(p.used / p.limit, bar) : '-', p.reset_at ?? '-', p.low_balance ? paint('LOW', ERROR, true) : '']),
     ]);
   }
 
@@ -554,6 +555,6 @@ export class Gateway {
     const rate = new Map(all.map(m => [m.id, rateOf(m.id) ?? -1])); /* once per model, not twice per comparison */
     const rows = all.filter(m => (m.execution_status ?? 'ready') === 'ready' && (!f || m.id.toLowerCase().includes(f) || (m.name ?? '').toLowerCase().includes(f))).sort((a, b) => rate.get(b.id) - rate.get(a.id));
 
-    return `${paint(rows.length, '#4ade80', true)} of ${all.length} models ready${f ? ` matching "${filter}"` : ''}, best rated first\n\n` + fitTable(width, () => [['id', 'rate', 'ctx', ...(ex?.any ? ['probe'] : []), 'name'], ...rows.map(m => [m.id, ratingCell(rateOf(m.id)), fmtNum(m.context_window ?? m.context_length), ...(ex?.any ? [probeBrief(ex, m.id)] : []), m.name ?? ''])], ex?.any ? 4 : 3);
+    return `${paint(rows.length, OK, true)} of ${all.length} models ready${f ? ` matching "${filter}"` : ''}, best rated first\n\n` + fitTable(width, () => [['id', 'rate', 'ctx', ...(ex?.any ? ['probe'] : []), 'name'], ...rows.map(m => [m.id, ratingCell(rateOf(m.id)), fmtNum(m.context_window ?? m.context_length), ...(ex?.any ? [probeBrief(ex, m.id)] : []), m.name ?? ''])], ex?.any ? 4 : 3);
   }
 }

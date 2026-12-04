@@ -55,8 +55,9 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
      built, it fires two theme-change events and `chat-repl.js` re-sets the prompt on each; if so, a quiet load.
   2. Typing a hex value in the picker.
   3. Named themes and light backgrounds (design in the doc first).
-  4. Move the colour literals into `palette.js` so they follow the theme: `#c084fc` and `#4ade80` in `markdown.js`, the
-     ten in `repl.js`; add them to the sample so the test sees them.
+  4. Move the colour literals into `palette.js` so they follow the theme: done 2026-12-04 for `freellm.js`, `availability.js`,
+     `ip-pane.js` and `hop-line.js`; left: the ten in `repl.js`, the `net-pane.js` colours (the `STATE_COLOR` there is unused),
+     the `look.js`/`markdown.js` ones if any remain; add them to the sample so the test sees them.
   5. Follow a drag on a slider: the editor asks the TUI for mouse mode `drag` while it is open.
   6. Confirm in a long session that no module still caches a colour.
 - **qjs-modules dependency**: `sgrLines`/`sgrCells` in `terminal/sgr.js` are committed and pushed there (a659e993, with the
