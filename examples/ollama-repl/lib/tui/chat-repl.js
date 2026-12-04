@@ -208,7 +208,16 @@ export class ChatREPL extends REPL {
     this.piped ||= !isatty(stdin.fileno());
     this.setPromptName(name);
     /* the prompt carries the gradient: a theme change makes it again (the next redraw shows it) */
-    onThemeChange(() => this.setPromptName(this.promptName));
+    let promptPending = false;
+    onThemeChange(() => {
+      if(promptPending) return;
+      promptPending = true;
+      /* a load or an edit moves several entries: one prompt for all of them */
+      Promise.resolve().then(() => {
+        promptPending = false;
+        this.setPromptName(this.promptName);
+      });
+    });
     this.inspectOptions.maxStringLength = Infinity;
     this.historyLoad(); // also registers historySave() as a cleanup handler
 

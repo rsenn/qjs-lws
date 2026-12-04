@@ -1063,6 +1063,10 @@ function livePanel(title, text, { kind = 0, tail = false, ...opts } = {}) {
 
   return {
     n,
+    id,
+    close() {
+      tui?.closePanel(id);
+    },
     update(t, x, o) {
       panels[n - 1] = { title: stripAnsi(t), text: x };
       tui.updatePanel(id, render(t, x, o));
@@ -3373,6 +3377,10 @@ async function main() {
    * request and answer, and the verdict; the panel goes on with the lane's next model and says when the lane is done
    */
   let exploreLanes = [];
+  function resetExploreLanes() {
+    for(const L of exploreLanes) L?.pane?.close();
+    exploreLanes = [];
+  }
   const oneLine = (s, n = 90) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
   function exploreEvent(n, id, ev) {
@@ -3654,6 +3662,7 @@ async function main() {
    * the pace time of a limited model runs out: say so when it does (not only when something looks at the gateway
    * again), then look at the gateway, which reports the models that are usable again or still limited
    */
+  const AVAILABILITY_REFRESH_MS = 60000;
   const paceSeen = new Set();
   let paceTicks = 0;
   function watchPace() {
@@ -3662,7 +3671,6 @@ async function main() {
         /* a provider that just turned out to be limited per IP address: its keys go through the proxy at once; otherwise every 5 minutes */
         const ipNow = [...ipLimitedPlatforms(availability)].filter(p => !ipSeen.has(p));
 
-  const AVAILABILITY_REFRESH_MS = 60000;
         /* a provider that is exhausted (all its models limited per address): its keys go through the proxy now if they do not yet, not at the next 5 minute round */
         const exhausted = exhaustedByAddress(availability);
         for(const p of [...exhaustSeen]) if(!exhausted.has(p)) exhaustSeen.delete(p);
@@ -3687,6 +3695,10 @@ async function main() {
           const still = due.filter(([id]) => availability?.byModel.get(id)?.blocked);
           if(still.length) emit('gateway', `${still.length} of them still limited: ${still.slice(0, 3).map(([id]) => `${id} (${kindsText(availability.byModel.get(id))}, back ${untilText(availability.byModel.get(id).until)})`).join(', ')}`, 'warn');
           tui?.drawStatus();
+        } else if(gateway?.hasLimits && !repl?.busy && !exploration?.pending.size && (!availability || now - availability.at >= AVAILABILITY_REFRESH_MS)) {
+          /* nothing was due: the timed refresh, so skips are released and the routing-health numbers move (ARCHITECTURE "The timed refresh") */
+          availability = await loadAvailability(gateway).catch(() => availability);
+          tui?.drawStatus();
         }
       } finally {
         watchPace();
@@ -3695,10 +3707,6 @@ async function main() {
   }
 
   /**
-        } else if(gateway?.hasLimits && !repl?.busy && !exploration?.pending.size && (!availability || now - availability.at >= AVAILABILITY_REFRESH_MS)) {
-          /* nothing was due: the timed refresh, so skips are released and the routing-health numbers move (ARCHITECTURE "The timed refresh") */
-          availability = await loadAvailability(gateway).catch(() => availability);
-          tui?.drawStatus();
    * the startup list: the routes the harness is likely to use, best rating first, with what is known about each (the
    * cached verdict of the exploration, its latency, tools, context, the monthly token budget). The best ones that were
    * never probed are probed in the background and the list is filled in as the answers come.

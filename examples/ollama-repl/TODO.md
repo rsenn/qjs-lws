@@ -66,7 +66,7 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
      c. `/theme list` shows the mode of a panel row (`[border]` / `[fill]` after the hex) and marks a changed mode with `*`
         (spec in the doc); the line moves into `themeListLine()` of `theme-editor.js` so a test covers it; README `/theme` line.
   1. Try it in a real terminal (the tests only send fake mouse reports): look for a flicker of the prompt when the map is
-     built, it fires two theme-change events and `chat-repl.js` re-sets the prompt on each; if so, a quiet load.
+     built, it fires two theme-change events and `chat-repl.js` re-sets the prompt on each; if so, a quiet load. Done 2026-12-04: the prompt listener sets the prompt once per turn of the loop however many events came in; still to look at in a real terminal.
   2. Typing a hex value in the picker.
   3. Named themes and light backgrounds (design in the doc first).
   4. Move the colour literals into `palette.js` so they follow the theme: done 2026-12-04 for `freellm.js`, `availability.js`,
@@ -189,7 +189,7 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 ### 10. Terminal UI
 
 63. **H7** (H, S each) `/context` subcommands for `/log`, a quips switch, the "thinking:" label, in-transcript panel scroll, other Alt-PgUp/PgDn sequences, the scrollback push at start, wrapped status line, Ctrl-C while a stream flows, lws connections in `/split status`.
-64. **H2** (H, M) repaint changed rows only, pin the exploration panels, close every tool panel on a throw (after H3 rest).
+64. **H2 rest** (H, M) pin the exploration panels, close every tool panel on a throw (after H3 rest). Done 2026-12-04: the transcript and the pane repaint changed rows only (`doc/ARCHITECTURE.md` "Repaint rule", `tests/test-tui-repaint.js`); not yet watched in a real terminal with streaming and live panels open: a row that streams is still repainted whole by `write()`.
 65. **H1** (H, M) net pane: scrolling, a fixed 90 s bar replaced by the client's timeouts, reply tails, a better request-to-socket pairing, an `explore` filter, naming the key, short subjects for handoff prompts.
 66. **H6** (H, M) verbose colouring: per-language highlighting, `/last` and plain `--verbose` lines, diff view of edit calls, panel history limit, Ctrl-O in plain mode.
 67. **H8** (Q, M) move `piped`, `termWidth`, `wrapHanging`, `Pager`, `colorJson`, `MarkdownStream` to qjs-modules `terminal`; check the installed qjsm has the faster width functions.

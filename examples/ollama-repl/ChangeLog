@@ -1,5 +1,17 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	lib/tui/tui.js (Tui#drawHistory, Tui#drawPane, Tui#write, Tui#layout,
+	Tui#setPane, Tui#paintOverlay), tests/test-tui-repaint.js, doc/ARCHITECTURE.md,
+	doc/PLAN.md, TODO.md: The transcript and the pane write only the rows that
+	changed since the last paint, and a row is written and then cleared to its
+	end instead of being blanked first, so a repaint never shows an empty row.
+	The caches are dropped when the terminal changes the cells itself (a write,
+	a layout, a pane, a box). New test.
+
+	lib/tui/chat-repl.js (ChatREPL): The theme listener sets the prompt once per
+	turn of the loop however many theme changes came in, so loading a theme does
+	not redraw the prompt per entry.
+
 	repl.js (watchPace, AVAILABILITY_REFRESH_MS), doc/ARCHITECTURE.md, doc/PLAN.md,
 	TODO.md: The 10 s pace tick loads the availability when the last load is 60 s
 	old, the session is idle and no exploration is pending, so skips are released
