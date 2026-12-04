@@ -1,5 +1,17 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	lib/project/file-refs.js (extractFileRefs), tests/test-file-refs.js,
+	README.md, doc/ARCHITECTURE.md, doc/PLAN.md: A glob that appears only
+	inside a double-quoted span with whitespace is prose and attaches
+	nothing; quoted globs without spaces, globs outside the span and literal
+	files in the prose still attach.
+
+	repl.js (handleCommand, completions, HELP), lib/tui/context-view.js
+	(summarizeToolCalls, isToolMessage), tests/test-context-view.js,
+	README.md, doc/ARCHITECTURE.md, TODO.md, doc/PLAN.md: New /context tools
+	and /log tools: only the tool calls and their results, one line each,
+	with the message numbers of the full list (raw messages with -x).
+
 	TODO.md: A3 is done: the strace logs and perf.data are deleted.
 
 	tests/test-ip-pane.js, tests/test-markdown.js, tests/test-quota-panel.js,

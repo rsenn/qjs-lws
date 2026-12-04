@@ -120,9 +120,15 @@ export function extractFileRefs(text, root = '.', limits = attachLimits()) {
      four arbitrary files from it attached. */
   const scanned = text.replace(/\S*[<{][^>}\s]*[>}]\S*/g, ' ');
 
+  /* a glob only inside a double-quoted span with whitespace ("all *.js files are wrong") is prose, not a pattern */
+  const prose = [...scanned.matchAll(/"(?=[^"\n]*\s)[^"\n]*"/g)].map(m => m[0]);
+  const outside = new Set((prose.reduce((t, p) => t.replace(p, ' '), scanned).match(TOKEN_RE) ?? []).map(stripPunctuation));
+
   for(const raw of scanned.match(TOKEN_RE) ?? []) {
     const token = stripPunctuation(raw);
-    if(looksLikePath(token)) candidates.add(token);
+    if(!looksLikePath(token)) continue;
+    if(prose.length && isGlobPattern(token) && !outside.has(token)) continue;
+    candidates.add(token);
   }
 
   /* label (shown to the model, and used as the write-back path if the

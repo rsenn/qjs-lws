@@ -233,7 +233,7 @@ shared part to the base. Tests stay flat in `tests/`. Moves are done with
 | `lib/tui/pager.js` | `Pager`: full-screen scrolling view, optionally a selectable list with column filters. |
 | `lib/palette.js` | Every colour of the TUI as a `#rrggbb` string (`STOPS`, `ACCENT`, `REPLY`, `TOOL_COLORS`, the raw-content colours, ...); `look.js` and `rawcolor.js` take their colours from here. |
 | `lib/look.js` | `note`, `card`, `banner`, `quotaCell`, `pctCell`, `toolLine`, `toolResult`, `highlight`, ...; `panel`, `meter`, `gradientRule`, `sideBySide`, `shortPath` are thin wrappers over `terminal/widgets` that pass the palette. |
-| `lib/tui/context-view.js` | `/context` and `/log` helpers: `messageText`, `messageSelection`, `summarizeMessages`, `parseContextArgs`. |
+| `lib/tui/context-view.js` | `/context` and `/log` helpers: `messageText`, `messageSelection`, `summarizeMessages`, `summarizeToolCalls`, `parseContextArgs`. |
 | `lib/gateway/key-events.js` | `reportKeys`: a key that went unhealthy or healthy again, from any look at the key list (availability load, `/gateway keys`), said once. |
 | `lib/failover/hop-line.js` | `hopLine`: the one transcript line of an automatic model switch (§10). |
 | `lib/tui/ip-pane.js` | `ipGroups`, `ipChangeParts`, `ipChangePanel`: the old/new exit address pane with the models that could work again (§14). |
@@ -882,6 +882,16 @@ through `chatRound*`, `runToolLoop`, failover (`providerHook.announce`).
 | `$XDG_RUNTIME_DIR/ollama-repl/` | `ControlSocket` | sockets and info |
 | `/tmp/ollama-repl-restart-<pid>.json`, `$TMPDIR/ollama-repl-resume-*.json(.bak)` | restart (§19) | restart request, resumed state |
 
+### Tool-call view of /context and /log (decided 2026-12-04)
+
+`/context tools` and `/log tools` list only the tool traffic of the history: the assistant messages that carry tool calls and
+the `tool` result messages, one line each, without the chat turns. Each line keeps the number the message has in the full
+list (`/context`: its index in the whole context; `/log`: its index among the conversation turns), so `/context show N` still
+selects it. A call line shows the tool name and its arguments as JSON cut at 80 characters; a result line shows the tool
+name, the char count and the first 80 characters, like `summarizeMessages`. With `-x` the raw message objects of the same
+selection are printed. Why: the full tool traffic is otherwise only in `<model>.log`, and a long session buries it between
+the chat turns. Not decided: a `tools` filter for `show`/`save`/`copy` (they already take a selection by number).
+
 ### Sessions (decided 2026-11-26)
 
 - **Key.** `--name NAME` is the key. Without it the key is `BASENAME-HASH`: the project directory's name and a
@@ -970,6 +980,11 @@ A glob such as `tests/test-*.js` once matched about 60 files and the first 12 in
   files": none of its matches is attached or listed one by one. The message names it once: "`tests/test-*.js` matches 63
   files, none attached (too broad): name the files you mean, or use grep / list_directory". (A pasted plan or a make
   log that mentions `*.js` or `lib/*` no longer floods the request.)
+- **A glob inside quoted prose is not a glob (2026-12-04).** A glob that appears only inside a double-quoted span that
+  contains whitespace ("all *.js files are wrong") is part of a sentence, not a file pattern: it attaches nothing and is
+  not named. A glob in a quoted span without whitespace ("src/*.js"), or anywhere outside such a span, still counts; a
+  literal file name in the prose still attaches. Only double quotes count: an apostrophe ("don't ... lib/*.js ... it's")
+  would pair up wrongly and hide a real pattern. Backticks mean code and are not prose either.
 - **Priority.** The budget is spent on literal file paths first (in prompt order), then on the matches of a narrow
   glob, then on the picks of a directory (`src/`). Before, whatever came first in the text won.
 - What does not fit is named with size and lines (`Not attached`), at most `MAX_REFS` 10 rows and "... and N more".

@@ -31,7 +31,7 @@ driven in your own browser (`--provider bridge`).
   Attaching is limited, and the limits follow the model's context window (about 8% of it: 8 KB and 2 files at 16k,
   30 KB and 7 files at 128k, 64 KB and 12 files at the top): a glob that matches more files than that allows
   attaches nothing (it is named once, with its count), a bare wildcard (`*`, `**`, `./*`, `src/*`) is not a glob at all, literal paths are attached before a glob's matches and a
-  directory's picks, and the rest is named with size and lines. See `doc/ARCHITECTURE.md`, "Attaching files named in a prompt".
+  directory's picks, a glob inside double-quoted prose ("all *.js files are wrong") attaches nothing, and the rest is named with size and lines. See `doc/ARCHITECTURE.md`, "Attaching files named in a prompt".
   Referencing one specific file also has its direct local imports/
   `#include`s extracted (`lib/project/imports.js`, a regex-based parser +
   `os.readdir()`-backed resolver) and named - not attached - in a note
@@ -1171,6 +1171,8 @@ the raw events.
   `inspect()`-formatted and colored on a TTY) when run with `-x`
 - `/log` - same, but just the conversation so far (no system
   prompt/project scan)
+- `/context tools`, `/log tools` - only the tool calls and their results
+  (one line each, with the message numbers of the full list)
 
 ## Compaction
 

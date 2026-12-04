@@ -95,7 +95,7 @@ import { loadKeyData, parseKeyScope, modelsOfKeys } from './lib/gateway/key-mode
 import { externalIp } from './lib/gateway/ip-check.js';
 import { emit, setSink, setNamer, eventLine, eventsText } from './lib/events.js';
 import { startLagWatch, timed } from './lib/lag.js';
-import { messageText, messageSelection, summarizeMessages, parseContextArgs } from './lib/tui/context-view.js';
+import { messageText, messageSelection, summarizeMessages, summarizeToolCalls, isToolMessage, parseContextArgs } from './lib/tui/context-view.js';
 import { appendEvent, appendUsage, readUsage, trimLogs, flushPersist, loadQuota } from './lib/session/persist.js';
 import { hopLine, hopStyle } from './lib/failover/hop-line.js';
 import { exploreOrder as exploreOrderOf, earliestReset, makeModelName, routeFailure as routeFailureText, servedIds } from './lib/tui/transcript-text.js';
@@ -2342,7 +2342,8 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /status         - show model/connection/session info
 /files          - dump this session's file exchange (sent, received, diffs)
 /context [show|save|copy SELECTION [FILE]] - inspect the full context about to be sent to the model (system prompt + project scan + conversation) - raw, inspect()-colored, with -x; a one-line-per-message summary without it. /context 1 (or show 1-3, all) opens the messages in full, save writes them to FILE, copy to the clipboard
-/log            - inspect just the conversation so far (no system prompt/project scan) - same raw-with--x/summary-without split as /context
+/log [tools]    - inspect just the conversation so far (no system prompt/project scan) - same raw-with--x/summary-without split as /context
+/context tools  - only the tool calls and their results (also /log tools)
 /export         - export the conversation: copy it to the clipboard or save it to a file (<YYYY-MM-DD-HHMMSS>-<session>.txt in the working directory)
 Anything else is sent to the model as a prompt.`;
 
@@ -2945,8 +2946,9 @@ function completeArgs(cmd, args, word) {
     case '/quit':
     case '/files':
     case '/context':
-      return n === 0 ? ['show', 'save', 'copy', 'all'] : [];
+      return n === 0 ? ['show', 'save', 'copy', 'all', 'tools'] : [];
     case '/log':
+      return n === 0 ? ['tools'] : [];
     case '/export':
       return [];
     default:
@@ -5699,6 +5701,19 @@ async function main() {
 
     if(prompt === '/files') {
       console.log(fileExchange.dump());
+      return;
+    }
+
+    if(prompt === '/context tools') {
+      if(opts.debug) console.log(messages.filter(isToolMessage));
+      else console.log(summarizeToolCalls(messages) || '(no tool calls yet)');
+      return;
+    }
+
+    if(prompt === '/log tools') {
+      const turns = messages.slice(baseMessageCount);
+      if(opts.debug) console.log(turns.filter(isToolMessage));
+      else console.log(summarizeToolCalls(turns) || '(no tool calls yet)');
       return;
     }
 

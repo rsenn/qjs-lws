@@ -186,8 +186,7 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 
 ### 11. Files, context, compaction
 
-69. **I1** (H, S each) attachment limits as an option and command, a 100 KB allowance for named files, no glob attach inside quoted prose, absolute paths under an extra root.
-70. **I2** (H, S) a filtered view of only the tool-call history in `/log` and `/context`.
+69. **I1** (H, S each) attachment limits as an option and command, a 100 KB allowance for named files, absolute paths under an extra root; a `/noattach` or a leading `!` prefix (the quoted-prose glob is done 2026-12-04).
 71. **I3** (H, M) compaction accuracy: real token counts as the trigger, a gateway model as summarizer, pinned skills, gentler cuts of a single long turn.
 72. **I4** (H, M) takeover: abort an expensive in-flight request, hold sub-agents too.
 73. **I5** (H, M) a handoff-aware prompt budget for duck (16000 characters); `tools: false` in `/v1/models` so the repl switches to `--no-tools` by itself.

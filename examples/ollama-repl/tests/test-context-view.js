@@ -1,5 +1,5 @@
 /* context-view: the pure parts of /context and /log */
-import { messageText, messageSelection, summarizeMessages, parseContextArgs } from '../lib/tui/context-view.js';
+import { messageText, messageSelection, summarizeMessages, summarizeToolCalls, isToolMessage, parseContextArgs } from '../lib/tui/context-view.js';
 
 const same = (a, b, what) => {
   if(JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`test-context-view: ${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
@@ -30,3 +30,15 @@ same(parseContextArgs('/context save 1,4 out.txt'), { verb: 'save', sel: '1,4', 
 same(parseContextArgs('/context save out.txt'), { verb: 'save', sel: 'all', rest: ['out.txt'] }, 'save file only');
 same(parseContextArgs('/context copy #1'), { verb: 'copy', sel: '#1', rest: [] }, 'copy');
 same(parseContextArgs('/context bogus'), { verb: null, sel: null, rest: [] }, 'unknown verb');
+
+/* tool calls and results only, with the numbers of the full list */
+const history = [
+  { role: 'user', content: 'list it' },
+  { role: 'assistant', content: '', toolCalls: [{ name: 'ls', args: { dir: '.' } }, { name: 'cat', args: { f: 'a' } }] },
+  { role: 'tool', name: 'ls', content: 'a\nb' },
+  { role: 'tool', name: 'cat', content: 'x'.repeat(100) },
+  { role: 'assistant', content: 'done' },
+];
+same(history.filter(isToolMessage).length, 3, 'tool messages');
+same(summarizeToolCalls(history), `[1] assistant called ls {"dir":"."}\n[1] assistant called cat {"f":"a"}\n[2] tool ls (3 chars): a b\n[3] tool cat (100 chars): ${'x'.repeat(80)}...`, 'tool view');
+same(summarizeToolCalls([{ role: 'user', content: 'hi' }]), '', 'no tool traffic');

@@ -62,6 +62,13 @@ check('broad glob is named once', formatFileRefs(wide.large, wide.broad).include
 const narrow = extractFileRefs('few*.js', root, big);
 check('narrow glob attaches its matches', narrow.files.length === 3 && narrow.broad.length === 0);
 
+/* a glob inside quoted prose is not a pattern; a quoted glob without whitespace, and a literal file in the prose, still count */
+check('quoted prose glob attaches nothing', extractFileRefs('say "all few*.js files are wrong"', root, big).files.length === 0);
+check('quoted glob without spaces attaches', extractFileRefs('look at "few*.js" now', root, big).files.length === 3);
+check('glob outside the quoted prose still attaches', extractFileRefs('few*.js: "all few*.js files are wrong"', root, big).files.length === 3);
+check('literal file inside quoted prose attaches', extractFileRefs('say "lit7.c is wrong"', root, big).files.length === 1);
+check('an apostrophe hides nothing', extractFileRefs("don't skip few*.js, it's fine", root, big).files.length === 3);
+
 const mix = extractFileRefs('few*.js and lit7.c', root, big);
 check('literal file first', mix.files[0].path === 'lit7.c');
 
