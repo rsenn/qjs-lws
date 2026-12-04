@@ -83,7 +83,8 @@ import { Gateway, FREELLM_URL } from './lib/gateway/freellm.js';
 import { pickNext, probeModel, isTransient } from './lib/failover/standby.js';
 import { shouldAskAgain, withContinuation } from './lib/failover/continuation.js';
 import { diagnose } from './lib/agent/diagnose.js';
-import { CHANGE_REQUEST, createCoverage, createProgress, shouldNudge, shouldRetryItem, stopLine, wantsChange } from './lib/agent/loop-control.js';
+import { editRejection, isCommentOnly, repeatsChange } from './lib/agent/edit-check.js';
+import { createCoverage, createProgress, shouldNudge, shouldRetryItem, stopLine, wantsChange } from './lib/agent/loop-control.js';
 import { deepBudget } from './lib/gateway/probe-context.js';
 import { proxyLatency } from './lib/session/usage-baseline.js';
 import { costText, Exploration, isTransientProbe, probeBrief, probeCells } from './lib/gateway/exploration.js';
@@ -501,8 +502,7 @@ function asksForChange(messages) {
    drops or duplicates the declarations in it (path_parentlen/path_dirlen
    vanished from a header); insert_above cannot destroy anything. */
 function omitToolsFor(task) {
-  const commentOnly = /\b(comment|document|documentation)\b/i.test(task) && !/\b(replace|rename|change|fix|remove|delete|refactor|rewrite|update|convert)\b/i.test(task);
-  return commentOnly ? ['edit_file', 'write_file', 'run_command'] : [];
+  return isCommentOnly(task) ? ['edit_file', 'write_file', 'run_command'] : [];
 }
 
 /** Absolute, normalised directory for `/cd arg`: ~ is the home directory, a relative arg is taken from the current root (not the process cwd), . and .. are folded. */
@@ -1980,6 +1980,11 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
   const progress = createProgress({ limit: opts.maxStale ?? DEFAULT_MAX_STALE });
   let stopNoted = false;
   const coverage = createCoverage();
+  /* the pre-write rules of lib/agent/edit-check.js: the request of this turn, whether for_each was used, whether it was asked for */
+  const request = messages.findLast(m => m.request)?.request;
+  const canForEach = tools.some(t => t.name === 'for_each');
+  let usedForEach = false;
+  let forEachNudged = false;
 
   for(let round = 0; ; round++) {
     checkStop();
@@ -2115,13 +2120,18 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       }
 
       /* the mode may have changed since the tools were offered (Shift-Tab mid-turn) */
-      if(!toolAllowed(opts.mode, tc.name)) output = `error: ${tc.name} is not available in ${opts.mode} mode - only read the code and answer with a plan`;
+      const refused = editRejection({ tool: tc.name, args: tc.args, request, canForEach, usedForEach, nudged: forEachNudged, item: opts.item, commentOnly: opts.commentOnly });
+      if(refused?.nudge) forEachNudged = true;
+
+      if(refused && toolAllowed(opts.mode, tc.name)) output = refused.text;
+      else if(!toolAllowed(opts.mode, tc.name)) output = `error: ${tc.name} is not available in ${opts.mode} mode - only read the code and answer with a plan`;
       else if(selfEdit && !(await approveSelf?.(describeWrite(tc.name, tc.args ?? {}), tc.name, tc.args ?? {}))) output = '(declined by the user - nothing was changed)';
       else if(!selfEdit && needsApproval(opts.mode, tc.name) && tc.name !== 'run_command' && !(await approveWrite?.(describeWrite(tc.name, tc.args ?? {}), tc.name, tc.args ?? {}))) output = '(declined by the user - nothing was changed)';
       else {
         setPhase('tool', { tool: tc.name });
         const stop = tui?.active && !opts.quiet ? tuiSpinner(`running ${tc.name}`) : () => {};
         try {
+          if(tc.name === 'for_each') usedForEach = true;
           output = await executeTool(tc.name, tc.args, opts.root, confirmRun, askUser, forEach);
           // cache the result for duplicate detection
           toolCache.set(sig, { output, round });
@@ -4493,14 +4503,15 @@ async function main() {
 
       try {
         let writes = writeCount;
-        let reply = await runToolLoop(client, subMessages, sub, log, confirmRun, askUser, abortRef);
+        const itemOpts = { ...sub, item, commentOnly: isCommentOnly(task) };
+        let reply = await runToolLoop(client, subMessages, itemOpts, log, confirmRun, askUser, abortRef);
 
         /* nothing was written after a tool error: a fresh conversation gets a second try, without an error the
            answer would only be repeated (lib/agent/loop-control.js shouldRetryItem) */
         if(shouldRetryItem({ stopped: stopRequested, wrote: writeCount !== writes, messages: subMessages })) {
           console.log(dim('  (no change made after a tool error - retrying once)'));
           subMessages.length = 2;
-          reply = await runToolLoop(client, subMessages, sub, log, confirmRun, askUser, abortRef);
+          reply = await runToolLoop(client, subMessages, itemOpts, log, confirmRun, askUser, abortRef);
         }
 
         if(!stopRequested && writeCount === writes && asksForChange(subMessages)) console.log(dim('  (no change made)'));
@@ -5892,9 +5903,9 @@ async function main() {
        start doing them one by one in a single context - say how to do it */
     if(opts.mode === 'plan') finalText += PLAN_NOTE;
     /* only for a change that repeats: a request to look, gather or explain "all of them" is not a batch edit */
-    const repeatsChange = opts.mode !== 'plan' && /\b(every|each|all)\b/i.test(effectivePrompt) && CHANGE_REQUEST.test(effectivePrompt);
-    if(repeatsChange) console.log(note('added to the prompt: use for_each for a repeated job'));
-    if(repeatsChange) finalText += '\n\n(This job repeats over many things: list ALL of the items the request names (e.g. every function declared in the header - not only the files attached above) and call for_each once - do not do them yourself one by one, and do not just describe a plan.)';
+    const repeatsJob = opts.mode !== 'plan' && repeatsChange(effectivePrompt);
+    if(repeatsJob) console.log(note('added to the prompt: use for_each for a repeated job'));
+    if(repeatsJob) finalText += '\n\n(This job repeats over many things: list ALL of the items the request names (e.g. every function declared in the header - not only the files attached above) and call for_each once - do not do them yourself one by one, and do not just describe a plan.)';
 
     const turnMsg = { role: 'user', content: finalText, request: effectivePrompt };
     messages.push(turnMsg);
