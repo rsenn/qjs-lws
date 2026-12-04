@@ -98,11 +98,22 @@ Every item had a test and closed its `BUGS` entry; tests are in `tests/`.
 
 | measure | before | after (fill in after a day on the new code) |
 |---|---|---|
-| failed turns | 131 of 4255 = 3.2 % | |
-| failed hops | 140 (94 all exhausted, 25 upstream, 12 harness exceptions) | |
-| time to next success | median 17 s, p90 396 s, longest run 9 turns | |
-| kilo share of requests | 2865 of 4264 = 67 % | |
-| gateway retries 1+ | 61 requests | |
+| failed turns | 131 of 4255 = 3.2 % | 2 of 44 = 4.5 % (partial, see below) |
+| failed hops | 140 (94 all exhausted, 25 upstream, 12 harness exceptions) | 102 (82 other, 14 upstream, 0 harness exceptions); 55 of the 82 are one tool-less probe run (422 "needs tool calling") |
+| time to next success | median 17 s, p90 396 s, longest run 9 turns | median 24.5 s, p90 24.5 s, longest run 1 (2 runs) |
+| kilo share of requests | 2865 of 4264 = 67 % | 11 of 99 answered = 11 % |
+| gateway retries 1+ | 61 requests | 34 of 206 requests |
+
+**Partial "after" (filled 2026-12-04 20:15, B1 first pass).** Only 4.5 h and 44 turns on the new code
+(since 13:29 UTC, `usage.jsonl` rows of origin `localhost:3001` plus 4 rows of fake servers from the C1 run), not a day,
+so the table is a first look, not the verdict. Read with care: the harness-exception row is 0 (was 12); kilo
+went from 67 % to 11 % of the answered requests (B3 and the C1 skips moved the load); failed turns are about the same
+but two of 44 is no sample. The rest: exploration.json holds 292 verdicts of the gateway, 192 failed, 160 of them
+transient (83 %; the same 160 as before, so the file has not been re-probed yet: no real change to read);
+ratings.json: 60 of 126 models sit at `adj` 3 and 4 at the cap 25, no tie at the cap; verified models served since
+13:29 UTC: 6 of 100 by name (the usage rows carry the served model, the exploration keys the requested one, so
+the match is weak). Re-run on a full day, and with a `--since` option (not built: `usage-baseline.js` has only
+`--days`).
 
 ## Not built, with the reason
 
@@ -128,4 +139,5 @@ Every item had a test and closed its `BUGS` entry; tests are in `tests/`.
    `qjsm usage-baseline.js` shows `kilo` and `kilo +socks` as separate rows: decide from those after a day.
    DECIDED 2026-11-26: kilo goes direct; its keys use the proxy only while the provider's IP limit hits
    (`ARCHITECTURE.md`, proxy policy).
-2. Who takes the gateway proposals 3.6 to 3.9?
+2. Who takes the gateway proposals 3.6 to 3.9? DECIDED 2026-12-04: nobody patches freellmapi; the harness
+   mitigates what it can (`GATEWAY-PROPOSALS.md`, policy).

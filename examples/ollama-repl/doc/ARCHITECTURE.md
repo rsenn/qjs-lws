@@ -648,6 +648,16 @@ cooldown as `ip`. Learned cooldowns and local shadow blocks are persisted
 "limited / usable again (pace time over / accessible after IP change)"
 events; `noteIpChange()` marks an exit-address change for 15 min.
 
+**Provider blocks (decided 2026-12-04, D5, harness side of gateway proposal 3.7).** The gateway lists a model
+`ready` while its provider is `rate_limited` in `/providers`. Rule: a model the gateway calls usable becomes
+blocked (kind `provider`, "the provider is rate limited") when every platform it is served by is `rate_limited`
+in `/providers`; platforms `/providers` does not list count as usable, so one healthy route keeps the model
+open. `until` is the earliest `resume_at` of those providers (none: no end shown). The gateway's own verdict
+wins when it already blocks the model. `/providers` is asked with the other tables; if it does not answer, no
+provider block is applied. Pure function `applyProviderBlocks(byModel, providers, now)` in
+`lib/gateway/provider-blocks.js`, test `tests/test-provider-blocks.js`. Success: probes failing with
+rate-limited on a model that was listed usable drop (measure with `usage-baseline.js`/exploration verdicts).
+
 **Load rules (2026-11-25, measured with a fake gateway of the live size: 699 models, 1500
 rows, 83 keys, `/v1/models` 359 KB).** One `loadAvailability()` blocks the loop for 0.5-1 s
 (compute 250 ms, the rest decoding and `JSON.parse` of 7 responses). Callers that finish
@@ -867,6 +877,18 @@ input rows (grow with text); status rows (3). Everything printed with
   (←/→ focus a header, type to filter, Backspace, Ctrl-U, Esc Esc) with the
   table rebuilt by `select.build({rows, focus, filters})`; only visible rows are
   decorated (the cut is the slow part).
+  **Selecting many rows (decided 2026-12-04, asked for `/model health` filtered to `usable`).** Every way of
+  selecting **marks the rows directly** (the box turns `◉`); there is no second "selection" highlight, and space
+  stays the toggle of the one row under the cursor. Keys: Shift+↑/↓ one row, Shift+PgUp/PgDn a page and Shift+Home/End to
+  the ends extend the range from where it started (the rows between the start and the cursor, marks made before kept);
+  Ctrl+A marks every visible row (like `a`; the rows a filter hides are not touched). All of them also work while a
+  column filter has the focus: they leave the header and act on the filtered rows at once; typing, Backspace, Ctrl-U
+  and space-as-text stay in the filter. Mouse (a pager with `select` asks the terminal for drag reports while it is open,
+  sends the mode again every `MOUSE_REASSERT_MS` as the theme editor does, and gives the TUI's click mode back on close):
+  a left press moves the cursor to the row, Shift+press extends the range from the cursor to the row, Ctrl+press toggles
+  that row, a left drag marks the range from the pressed row to the row under the pointer; the wheel scrolls as before.
+  Not done: dragging past the top or bottom edge does not scroll, no "select all" entry in the context menu (it does
+  not open in a pager), clicking a header does not focus its filter.
 - Keys registered in the constructor: Shift-Tab/Alt-Tab (mode), Ctrl-O (verbose),
   Ctrl-X chords, PgUp/PgDn, split keys. **`ChatREPL` has exactly one
   `handleKey`** (§22); chord and dialog logic live in it.
@@ -1121,7 +1143,7 @@ and with `/sessions list` the same sessions are printed as the text table; `/ses
   while editing.
 - **Keys.** The editor has two focuses. *List* (the start): Up/Down (j/k), PgUp/PgDn, Home/End choose the entry;
   Enter, Tab or Right go to the picker. *Picker*: Up/Down/Tab choose the channel, Left/Right change it by 1
-  (Shift: 16), Home/End set 0 and 255 (all as `rgbKey` does); Esc or Enter go back to
+  (Alt 4, Shift 16, Ctrl 64), Home/End set 0 and 255 (all as `rgbKey` does); Esc or Enter go back to
   the list. In both: `r` resets the entry to its default, `R` resets all (live, not yet saved), `s` saves
   `theme.json`, `u` goes back to the last saved state, `q`, Esc Esc or Ctrl-C closes. Closing with unsaved
   changes says so once (key line) and a second `q` closes and keeps them for this run only.
@@ -1220,8 +1242,23 @@ emulator (scroll regions, scrollback), so the sample is **built by us** and its 
   `handleMouse` hands the raw report to the editor's `mouse()` when the pager has one; `decodeKeys` of the raw input
   gives the mouse key (1-based `x`, `y`). The wheel moves the list 3 rows; over the picker's three slider rows it
   changes that slider instead. A click on a slider sets the channel to the column (`rgbKey` with `row` the screen row
-  of the first slider, `col` 3 because `rgbPicker`'s lines start after two spaces of indent, and `width`). A drag is
-  not followed: the TUI enables reports in `click` mode, which sends no motion.
+  of the first slider, `col` 3 because `rgbPicker`'s lines start after two spaces of indent, and `width`). A left drag that began on a
+  slider row follows the pointer (drag mode, see "Speed and steps"), also when the pointer leaves the three rows.
+- **Speed and steps (decided 2026-12-04).** Measured on a 148 column terminal: a frame cost 140 ms, 134 ms of it
+  the preview (`previewLines`: `sgrLines` of the sample 61 ms, a `JSON.stringify` per cell 22 ms, the runs 13 ms); the
+  list and the pickers cost 8 ms. With the key repeat of the terminal (about 30 keys/s) every key queued a 140 ms
+  frame, so the editor lagged behind the fingers. Rule: **a key redraws at once with the preview of the last full
+  frame, and the preview is rebuilt only when no key came for `PREVIEW_IDLE_MS` (80)**: the state (colour, channel,
+  cursor) takes every key, only the expensive redraw is dropped. The first frame and a resize build the preview at
+  once. `cellsToSgr` builds its run key without `JSON.stringify`. Steps with Left/Right in the picker (and the
+  wheel): plain ±1, Alt ±4, Shift ±16, Ctrl ±64 (HSV: the same counts of the channel's unit, clamped to its range). Mouse: the
+  editor asks for drag reports (`mouseEnable(out, 'drag')`, mode 1002) while it is open, also when the TUI had click
+  mode on, and puts the TUI's mode back on close; a left drag on a slider sets the value to the column under the
+  pointer (`rgbKey` and `hsvKey` already take the `drag` action), a release ends it. **The mode is sent again every
+  `MOUSE_REASSERT_MS` (1000) while the editor is open** (found 2026-12-04 in gnome-terminal: after the editor opened,
+  clicks and drags selected text most of the time, because the terminal had dropped the reporting mode; a trace of the
+  editor on its own (`editor-trace.js reassert`) worked every time, without the re-send it mostly did not; nothing in the
+  program turns the mode off, the cause in the terminal is not known). Cost: 16 bytes a second.
 - **Tests.** `sampleLines()` fits the width; `cellMap` finds every entry that the sample uses; two entries with the
   same hex map apart; a gradient cell maps to a `STOPS` entry; a click at a known cell selects the expected entry
   (all without a terminal). Entries the sample cannot show are listed by the test, so a new palette entry that is not

@@ -778,6 +778,7 @@ export class ChatREPL extends REPL {
       out: stdout,
       header: this.pagerHeader,
       select,
+      mouse: this.tui.mouse,
       sync: this.tui.sync,
       onClose: () => {
         this.#pager = null;

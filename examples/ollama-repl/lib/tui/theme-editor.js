@@ -16,6 +16,7 @@
  */
 import { decodeKeys, mouseDisable, mouseEnable, pad, stringWidth, truncate, ttyWrite, windowSize } from 'terminal';
 import * as terminal from 'terminal';
+import { clearTimeout, setTimeout } from 'os';
 import { hsvKey, hsvPicker, rgbKey, rgbPicker } from 'terminal/widgets';
 import { bgSgr } from '../ansi.js';
 import { ENTRIES, defaultColor, getColor, getPanelMode, hexToRgb, loadTheme, resetColor, setPanelMode, rgbToHex, saveTheme, setColor, themeOverrides, SELECT_BG } from '../palette.js';
@@ -102,7 +103,19 @@ export const rowOf = (rows, index) => rows.findIndex(r => r.index === index);
 export function pickerKey(state, raw, mode = 'rgb') {
   const key = decodeKeys(raw, true).keys[0]?.key;
   if(!key) return state;
-  return mode === 'hsv' ? hsvKey(state, key) : rgbKey(state, key);
+
+  const apply = (s, k) => (mode === 'hsv' ? hsvKey(s, k) : rgbKey(s, k));
+  const sides = key.name === 'left' || key.name === 'right';
+
+  /* Left/Right steps: plain 1, Alt 4, Shift 16, Ctrl 64 (the widgets know plain and Shift only) */
+  if(sides && (key.ctrl || key.meta || key.shift)) {
+    const base = { name: key.name, shift: !!(key.shift || key.ctrl) };
+    const n = key.ctrl || key.meta ? 4 : 1;
+    for(let i = 0; i < n; i++) state = apply(state, base);
+    return state;
+  }
+
+  return apply(state, key);
 }
 
 /** what the list shows for one entry: the pointer, a swatch, the name, the hex and a * when it was changed (no colour) */
@@ -121,6 +134,12 @@ export const swatch = hex => `${bgSgr(hex)}  ${CSI}0m`;
 
 const pointerColor = `${CSI}1;93m`;
 
+/** how long no key must have come before the preview is rebuilt (a frame with it costs 140 ms, one without 8 ms) */
+export const PREVIEW_IDLE_MS = 80;
+
+/** how often the mouse mode is sent again while the editor is open: some terminals drop it after a moment */
+export const MOUSE_REASSERT_MS = 1000;
+
 export class ThemeEditor {
   #out;
   #open = false;
@@ -138,6 +157,10 @@ export class ThemeEditor {
   cell = { row: 0, k: 0 };
   #map = null;
   #ownMouse = false;
+  #cache = null;
+  #timer = null;
+  #mouseTimer = null;
+  #dragging = false;
 
   /**
    * @param {object} o
@@ -173,12 +196,22 @@ export class ThemeEditor {
   open() {
     this.#open = true;
     ttyWrite(this.#out, `${CSI}?1049h${CSI}?1007h${CSI}?25l`);
-    if(!this.mouseOn) {
-      mouseEnable(this.#out);
-      this.#ownMouse = true;
-    }
+    /* drag mode (1002) reports presses, releases, the wheel and motion with a button held, so a slider can be dragged */
+    mouseEnable(this.#out, 'drag');
+    this.#ownMouse = !this.mouseOn;
+    this.#keepMouse();
     this.resize();
     return this;
+  }
+
+  /* the mouse mode again, every MOUSE_REASSERT_MS, until the editor closes */
+  #keepMouse() {
+    this.#mouseTimer = setTimeout(() => {
+      this.#mouseTimer = null;
+      if(!this.#open) return;
+      mouseEnable(this.#out, 'drag');
+      this.#keepMouse();
+    }, MOUSE_REASSERT_MS);
   }
 
   resize() {
@@ -202,7 +235,7 @@ export class ThemeEditor {
   }
 
   /** the screen as rows of text, without cursor movement */
-  frame() {
+  frame(fast = false) {
     const { cols, rows } = this;
     const height = editorHeights(rows);
     const side = previewWidth(cols);
@@ -231,7 +264,7 @@ export class ThemeEditor {
     }
 
     if(side) {
-      const preview = this.#preview(side, height);
+      const preview = this.#preview(side, height, fast);
       for(let k = 0; k < height; k++) out[1 + k] = `${truncate(out[1 + k], LIST_WIDTH)}${' '.repeat(Math.max(0, LIST_WIDTH - stringWidth(truncate(out[1 + k], LIST_WIDTH))))} ${preview[k] ?? ''}`;
     }
 
@@ -248,7 +281,7 @@ export class ThemeEditor {
       this.focus === 'preview'
         ? ' ←↑↓→ PgUp PgDn Home End move · ⏎ select the colour of this cell · Esc back to the list'
         : this.focus === 'picker'
-          ? ` Tab RGB/HSV · ↑↓ channel · ←→ ±1 (shift ±16) · Home/End min/max${panelOf(this.current.name) ? ' · m border/fill' : ''} · ⏎ back to the list`
+          ? ` Tab RGB/HSV · ↑↓ channel · ←→ ±1 (alt ±4, shift ±16, ctrl ±64) · drag a bar · Home/End min/max${panelOf(this.current.name) ? ' · m border/fill' : ''} · ⏎ back to the list`
           : ` ↑↓ PgUp PgDn Home End choose · ⏎ edit${previewWidth(cols) ? ' · Tab/p/click preview' : ''}${panelOf(this.current.name) ? ' · m border/fill' : ''} · r reset · R reset all · s save · u undo · q close`;
     out.push(this.note ? `${CSI}33m${this.note}${CSI}0m` : `${CSI}2m${keys}${CSI}0m`);
     return out.map(l => truncate(l, cols));
@@ -256,10 +289,12 @@ export class ThemeEditor {
 
   /* `height` rows of the sample, its top scrolled so that the selected entry's first cell shows; the map is made again
      only when the width changes (the entry of a cell does not depend on the colours) */
-  #preview(width, height) {
+  #preview(width, height, fast) {
     if(this.#map?.width !== width) this.#map = cellMap(width);
 
-    const lines = previewLines(width, this.#map, this.cursor, this.focus === 'preview' ? this.cell : null);
+    /* fast: the preview of the last full frame (the colours and marks of the last quiet moment), rebuilt by the timer */
+    if(!(fast && this.#cache?.width === width)) this.#cache = { width, lines: previewLines(width, this.#map, this.cursor, this.focus === 'preview' ? this.cell : null) };
+    const lines = this.#cache.lines;
     const at = this.focus === 'preview' ? this.cell.row : firstRowOf(this.#map, this.cursor);
 
     if(at >= 0 && (at < this.previewTop || at >= this.previewTop + height)) this.previewTop = this.focus === 'preview' ? Math.max(0, at - Math.floor(height / 2)) : at - 1;
@@ -267,10 +302,20 @@ export class ThemeEditor {
     return lines.slice(this.previewTop, this.previewTop + height).map(l => truncate(l, width));
   }
 
-  draw() {
-    const lines = this.frame();
+  /** `fast`: after a key, with the cached preview; the full frame follows when no key came for PREVIEW_IDLE_MS */
+  draw(fast = false) {
+    clearTimeout(this.#timer);
+    this.#timer = null;
+
+    const lines = this.frame(fast);
     const out = lines.map((l, i) => `${goto(i + 1)}${CSI}2K${l}`).join('');
     (this.sync ? syncWrite : ttyWrite)(this.#out, out);
+
+    if(fast && previewWidth(this.cols))
+      this.#timer = setTimeout(() => {
+        this.#timer = null;
+        if(this.#open) this.draw();
+      }, PREVIEW_IDLE_MS);
   }
 
   /* a mouse key on a slider of the active or clicked picker */
@@ -355,8 +400,13 @@ export class ThemeEditor {
       if(onPicker) {
         this.#slider(key, pickerRow, onHsv ? 'hsv' : onRgb ? 'rgb' : undefined);
       } else this.#move(this.cursor + (m.button === 'wheelup' ? -3 : 3));
-    } else if(m.button === 'left' && m.action === 'press') {
-      if(onPicker) {
+    } else if(m.action === 'release') {
+      this.#dragging = false;
+    } else if(m.button === 'left' && (m.action === 'press' || m.action === 'drag')) {
+      this.#dragging = m.action === 'drag' ? this.#dragging : onPicker;
+      if(m.action === 'drag') {
+        if(this.#dragging) this.#slider(key, pickerRow, this.pickerPane);
+      } else if(onPicker) {
         this.#slider(key, pickerRow, onHsv ? 'hsv' : onRgb ? 'rgb' : undefined);
       } else if(m.y >= 2 && m.y < 2 + height) {
         if(side && m.x >= LIST_WIDTH + 2) {
@@ -371,7 +421,7 @@ export class ThemeEditor {
       }
     }
 
-    if(this.#open) this.draw();
+    if(this.#open) this.draw(true);
     return this.#open;
   }
 
@@ -432,7 +482,7 @@ export class ThemeEditor {
     else if(keys === 'u') loadTheme(this.#saved);
     else this.note = was;
 
-    if(this.#open) this.draw();
+    if(this.#open) this.draw(true);
     return this.#open;
   }
 
@@ -447,7 +497,12 @@ export class ThemeEditor {
     if(!this.#open) return;
 
     this.#open = false;
-    if(this.#ownMouse) mouseDisable(this.#out);
+    clearTimeout(this.#timer);
+    this.#timer = null;
+    clearTimeout(this.#mouseTimer);
+    this.#mouseTimer = null;
+    mouseDisable(this.#out);
+    if(this.mouseOn) mouseEnable(this.#out);
     this.#ownMouse = false;
     ttyWrite(this.#out, `${CSI}?1007l${CSI}?25h${CSI}?1049l`);
     this.onClose?.();

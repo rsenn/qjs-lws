@@ -71,4 +71,51 @@ q.key('\x1b\x1b');                           /* clears the filters, does not clo
 check('esc esc in the rows clears the filters first', q.isOpen && q.filters.size === 0 && q.visible.length === 4);
 q.key('\r');
 check('marked rows are the result', got2?.[1].join() === 'alpha,gamma' && !q.isOpen);
+
+/* shift+down while a filter has the focus leaves the header and marks a range of the filtered rows */
+const q2 = new Pager({ title: 'f', text: build({ rows: data.map((_, i) => i) }), out: std.out, select: { ids: fids, columns: cols, cell: (r, c) => data[r][c], build, actions: { '\r': ['use', 'use'] }, onAction: () => {} } }).open();
+q2.key('\x1b[C'); q2.key('\x1b[C');
+for(const ch of 'ready') q2.key(ch);
+check('filtered to READY', q2.visible.join() === '0,2' && q2.focus === 1);
+q2.key('\x1b[1;2B');
+check('shift+down in the filter leaves it and marks the range', q2.focus === null && [...q2.marked].sort().join() === '0,2' && q2.cursor === 1);
+q2.close();
+
+/* more ways to mark: shift+PgDn, Ctrl+A (also in a filter), the mouse (press, shift+press, ctrl+press, drag) */
+const sel3 = (extra = {}) => ({ ids, columns: ['Row'], cell: r => `row ${ids[r]}`, build: ({ rows }) => ['head', ...rows.map(r => `row ${ids[r]}`)].join('\n'), actions: { '\r': ['use', 'use'] }, onAction: () => {}, ...extra });
+const q3 = new Pager({ title: 'm', text: text, out: std.out, select: sel3() }).open();
+q3.key('\x1b[6;2~');
+check('shift+PgDn extends the range by a page', q3.marked.size === 6);
+q3.key('c');
+q3.key('g');
+q3.key('\x1b[1;2F');
+check('shift+End marks to the end', [...q3.marked].sort().join() === '0,1,2,3,4,5');
+q3.key('c');
+q3.key('\x01');
+check('ctrl+A marks every visible row', q3.marked.size === 6);
+q3.key('c');
+q3.mouse('\x1b[<0;10;4M');                  /* press on row b (screen row 4) */
+check('a press moves the cursor to the row', q3.cursor === 1 && q3.marked.size === 0);
+q3.mouse('\x1b[<32;10;6M');                 /* drag to row d */
+check('a drag marks the range from the pressed row', [...q3.marked].sort().join() === '1,2,3' && q3.cursor === 3);
+q3.mouse('\x1b[<0;10;6m');                  /* release */
+q3.mouse('\x1b[<4;10;8M');                  /* shift+press on row f */
+check('shift+press extends the range', [...q3.marked].sort().join() === '1,2,3,4,5');
+q3.mouse('\x1b[<16;10;3M');                 /* ctrl+press on row a */
+check('ctrl+press toggles the row', q3.marked.has(0) && q3.cursor === 0 && q3.marked.size === 6);
+q3.mouse('\x1b[<16;10;3M');
+check('ctrl+press again unmarks it', !q3.marked.has(0) && q3.marked.size === 5);
+q3.mouse('\x1b[<0;10;20M');                 /* below the rows */
+check('a press outside the rows does nothing', q3.cursor === 0 && q3.marked.size === 5);
+check('the wheel still scrolls the list (3 rows down)', (q3.mouse('\x1b[<65;10;5M'), q3.cursor === 3));
+q3.close();
+
+const q4 = new Pager({ title: 'm', text: text, out: std.out, select: sel3() }).open();
+q4.key('\x1b[C');
+for(const ch of 'row ') q4.key(ch);
+q4.key('d');
+check('filtered to row d', q4.visible.join() === '3' && q4.focus === 0);
+q4.key('\x01');
+check('ctrl+A in a filter leaves it and marks the visible rows only', q4.focus === null && [...q4.marked].join() === '3');
+q4.close();
 std.out.puts('test-pager-select: ok\n');

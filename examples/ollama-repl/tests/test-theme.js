@@ -147,3 +147,28 @@ loadTheme({});
   loadTheme({});
 }
 console.log('ok');
+
+/* Left/Right steps: plain 1, Alt 4, Shift 16, Ctrl 64, for both pickers */
+{
+  const rgb = { rgb: [100, 100, 100], channel: 0 };
+  check('plain step', pickerKey(rgb, '\x1b[C').rgb[0] === 101);
+  check('alt step', pickerKey(rgb, '\x1b[1;3C').rgb[0] === 104 && pickerKey(rgb, '\x1b[1;3D').rgb[0] === 96);
+  check('shift step', pickerKey(rgb, '\x1b[1;2C').rgb[0] === 116);
+  check('ctrl step', pickerKey(rgb, '\x1b[1;5C').rgb[0] === 164 && pickerKey(rgb, '\x1b[1;5D').rgb[0] === 36);
+  check('ctrl step clamps', pickerKey({ rgb: [250, 0, 0], channel: 0 }, '\x1b[1;5C').rgb[0] === 255);
+  const hsv = { hsv: [100, 50, 50], channel: 1 };
+  check('hsv steps', pickerKey(hsv, '\x1b[1;3C', 'hsv').hsv[1] === 54 && pickerKey(hsv, '\x1b[1;5C', 'hsv').hsv[1] === 100);
+}
+
+/* a key draws with the cached preview, the full frame follows when no key came (timer); a drag on a slider follows the pointer */
+{
+  const e = new ThemeEditor({ out: { fileno: () => -1 }, mouse: true });
+  e.cols = 148;
+  e.rows = 40;
+  const t0 = Date.now();
+  e.frame();
+  const full = Date.now() - t0;
+  const t1 = Date.now();
+  e.frame(true);
+  check(`fast frame is cheaper than the full one (${Date.now() - t1} ms against ${full} ms)`, Date.now() - t1 < full / 3 || full < 15);
+}

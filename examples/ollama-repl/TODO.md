@@ -36,17 +36,22 @@ The metric: it helps ollama-repl get more useful work done, fail over better, or
 a judgement from the task descriptions, not a measurement. Work down this list; the IDs are those of the sections below and of
 `doc/PLAN.md`, which have the detail. Tiers 1 and 2 are what the next sessions take; re-rank when B1 has data.
 
+Open decisions (the user), found 2026-12-04:
+- The last-resort provider fallback still answers a user turn with the local Ollama model (`qwen3:4b-instruct`), although the local models are only meant for summaries (compaction, handoff). Switch it off by default (`--no-failover` is the existing switch) or keep it as a stop-gap? The 429 fix makes it rarer, not gone.
+- A load-share term for the rating (a platform that carried most of the recent requests is the one likeliest to be limited next): kilo has no budget or limit in the gateway's tables, so B3's headroom cannot lower its share. Decide after B1.
+- A2 DECIDED 2026-12-04 (see Tier 1, 4).
+
 Tier 1, do first (they unblock or verify the rest):
-1. A4 restart the two stale sessions (B1's clock starts here)
-2. C1 provoke a 429 and a mid-stream cut on a pinned model. 2026-12-04: the 429 half ran (a flood of 40 requests at `gemini-3.5-flash` made it dry, a pinned session then asked it): found and fixed that a limit 429 skipped to the local 4B model instead of another gateway model (B2's first rule, `chatRound`); Retry-After, the hop line, the `/events` rows and the skip release checked. The mid-stream cut (D9) also ran, against a fake server that drops the connection after 445 bytes: the note `dropped after 603 ms, 445 bytes received, asking once more (continuing the reply)` shows, the second request carries the continuation prompt, and the stored reply is the two parts joined. Not yet: the give-up panel after 3 backoffs, a probe failure with status and code (E7), `/last` trail on a skip
-3. B1 fill the "after" column of the health baseline (needs A4 and a day of traffic)
-4. A2 decide who takes the gateway proposals D4 to D8 (the user)
+1. A4 DONE 2026-12-04: installed from `qjs-lws/build/x86_64-linux-gnu`, no stale session runs any more, B1's clock started with the first new session at about 14:29 (the running session `qjs-lws`, pid 2528038, has the code of before the fixes of the afternoon: a `/restart` there picks up all of it)
+2. C1 provoke a 429 and a mid-stream cut on a pinned model: DONE 2026-12-04 for the 429 (a flood of 40 requests made `gemini-3.5-flash` dry; the pinned model's 429 used to fall to the local 4B model, now it skips to the next gateway model) and the cut (D9: `asking once more (continuing the reply)`, stored reply joined). Open: the give-up panel after 3 backoffs (a fake server that answers 502 to everything shows it without touching the keys), a probe failure with status and code (E7), the `/last` trail on a skip
+3. B1 fill the "after" column of the health baseline: FIRST PASS 2026-12-04 20:15 (4.5 h, 44 turns, `doc/HEALTH-EXPERIMENTS.md`: harness exceptions 0 of 12, kilo share 11 %); open: re-run on a full day (after 2026-12-05 14:30) and add `--since` to `usage-baseline.js`
+4. A2 DONE 2026-12-04: nobody patches freellmapi, the harness mitigates what it can (`doc/GATEWAY-PROPOSALS.md`, policy); D4 to D8 are judged one by one for a harness-side mitigation
 5. L1 + L2 DONE 2026-12-04 (`lib/agent/edit-check.js`, `tests/test-edit-check.js`): what is left is one live run on the slugify and `lib/path.h` tasks, and tuning `MAX_INSERT_LINES` (40, a guess) from real item logs
 
 Tier 2, better failover and routing:
-6. B2 faster switch on "All models exhausted" for a pinned model
+6. B2 faster switch on "All models exhausted" for a pinned model: first rule DONE 2026-12-04 (a limit 429 skips like an exhaustion, `chatRound`); open: the rest from the `attempt` rows once B1 has data
 7. B3 failover headroom: DONE 2026-12-04 for the platforms that have a month budget (`lib/gateway/headroom.js`, `tests/test-headroom.js`); kilo has none, so the kilo share needs a load-share term first (decide after B1)
-8. D5 (G) `blocked` false negatives
+8. D5 `blocked` false negatives: BUILT 2026-12-04 as a harness-side provider block (`lib/gateway/provider-blocks.js`, `tests/test-provider-blocks.js`, ARCHITECTURE "Provider blocks"); open: a live check after a `/restart` (needs a rate_limited provider in `/v1/providers`) and the success measure (fewer probes failing on a listed-usable model)
 9. D7 (G) route check for tool support before counting routes
 10. B4 the req/day meter feeds the rating and the exit decision
 11. C2, C3 likely routes, `/model health`, key spread; key restriction
@@ -106,6 +111,21 @@ Tier 8, lowest leverage:
 
 ## Uncommitted and open right now
 
+- **Theme editor lag, steps and drag** (asked 2026-12-04, DONE 2026-12-04 incl. the mouse-mode re-send every second, the rest of this entry is the record, design in `doc/ARCHITECTURE.md` "Speed and steps"; the
+  multi-select task below is paused on one open question, the key repeat in the picker came first): (1) cheap redraw per
+  key, the preview rebuilt after 80 ms of quiet; (2) `cellsToSgr` without `JSON.stringify`; (3) Alt/Shift/Ctrl step sizes;
+  (4) drag mode while the editor is open. Open: a real terminal check (the mouse was reported not to work; click mode only
+  reports presses, so drag could not work), `sgrLines` of qjs-modules costs 61 ms for 2700 cells (a cache of the parsed cells
+  per entry would make the preview instant, postponed).
+- **Multi-select in the pager lists (`/model health`)** (asked 2026-12-04, IN PROGRESS, decided: every way marks the rows directly,
+  spec in `doc/ARCHITECTURE.md` openPager bullet "Selecting many rows"). Built in `lib/tui/pager.js`: Shift+PgUp/PgDn/Home/End,
+  Ctrl+A, mouse click/Shift+click/Ctrl+click/drag, all also in a focused filter. Open: scroll while dragging past an edge, a
+  "select all" entry in the context menu (it does not open in a pager), a click on a header to focus its filter.
+  Postponed meanwhile: B1 re-run on a full day (after 2026-12-05 14:30) with a `--since` option for `usage-baseline.js`; the D5 live
+  check after a `/restart`; the usage recording gaps (platform on failed rows, build id, test-traffic flag, exploration
+  history); D7 harness-side tool-support filter; theme editor: a click on a slider should move the focus to the picker (asked, not
+  decided).
+
 - **Keyboard help and context menu** (decided 2026-12-03, design in `doc/ARCHITECTURE.md` "Keyboard help and the context menu").
   Done 2026-12-04: step 1, the table `lib/tui/keys-help.js`, `/keys` (`/shortcuts`), the README block
   checked by `tests/test-keys-help.js`, the `smoke.sh` run; step 2 task 1 (menu items in the table). In progress: nothing. Next, in order (step 2, tasks 1-3 done):
@@ -140,7 +160,7 @@ Tier 8, lowest leverage:
      c. `/theme list` shows the mode of a panel row (`[border]` / `[fill]` after the hex) and marks a changed mode with `*`
         (spec in the doc); the line moves into `themeListLine()` of `theme-editor.js` so a test covers it; README `/theme` line.
   1. Try it in a real terminal (the tests only send fake mouse reports): look for a flicker of the prompt when the map is
-     built, it fires two theme-change events and `chat-repl.js` re-sets the prompt on each; if so, a quiet load. Done 2026-12-04: the prompt listener sets the prompt once per turn of the loop however many events came in; still to look at in a real terminal.
+     built, it fires two theme-change events and `chat-repl.js` re-sets the prompt on each; if so, a quiet load. Done 2026-12-04: the prompt listener sets the prompt once per turn of the loop however many events came in; still to look at in a real terminal. (The garbled rows seen in a real terminal on 2026-12-04 were TABs in the split pane's diff, fixed in `clip()`, not the repaint.)
   2. Typing a hex value in the picker.
   3. Named themes and light backgrounds (design in the doc first).
   4. Move the colour literals into `palette.js` so they follow the theme: done 2026-12-04 for `freellm.js`, `availability.js`,
@@ -174,10 +194,7 @@ Tier 8, lowest leverage:
 2. **A5** (U, S) look at a real automatic skip once (the hop line, colours, a piped run) and say whether the wording is right.
 3. **A2** (U, S) who takes the gateway proposals D4 to D8: the user changes freellmapi, a patch is prepared against
    `~/Sources/freellmapi`, or the harness keeps working around them. Needed before D4 to D8.
-4. **A4** (U, S) the installed copy is current (2026-11-26 04:15: `/usr/local/bin/ollama-repl`, `bin/lib/**/*.js`). Two sessions still run old code:
-   `shish-2` (pid 3528177) is stopped (`T`, with a `shish` test job in the same terminal: `fg` it; a `/restart` was sent and runs
-   when it continues), and `qjs-modules` (pid 1205281, `qjs-ort...`) is held in a tracing stop by `sudo ptrace.sh -f ollama-repl`
-   (its socket is under `/run/user/1000/ollama-repl/snap-*`): end the trace, then `/restart` in it. Restarting starts the clock for B1.
+4. **A4** (U, S) DONE 2026-12-04: the installed copy is current (`/usr/local/bin/ollama-repl`, `bin/lib/<group>/`), the traced session is gone. The running session `qjs-lws` (pid 2528038) still has older code: `/restart` it.
 
 ### 2. Bugs and enablers (small, they unblock later work)
 
@@ -216,7 +233,7 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 29. **B1** (H, S, needs A4 and a day of traffic) fill the "after" column of the 4.2 table: failed turns, failed hops (harness exceptions
     should be 0), time to next success, kilo share, retries, rating ties, transient verdict share, used share of verified models.
 
-30. **B2** (H, M) 3.5 faster switch on "All models exhausted" for a pinned model: first list the runs with `attempt` >= 2 from the new
+30. **B2** (H, M) 3.5 faster switch on "All models exhausted" for a pinned model (first rule done 2026-12-04, see the priority list): first list the runs with `attempt` >= 2 from the new
     rows, write the rule into `ARCHITECTURE.md` section 10, change `chatRound`, put the choice in a testable `lib/` function.
 31. **B3** (H, M) 3.4 failover headroom: prefer a provider with quota left over the biggest one (a headroom term in `score()` or `pickNext`). Built 2026-12-04, see the priority list.
 32. **B4** (H, S to M) 3.11 the req/day meter feeds the rating and the automatic exit decision; shares the headroom definition with B3.
@@ -227,7 +244,7 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 
 35. **D4** (G) kilo key spread; first check whether the three keys share one limit (two tokens belong to one user; Kilo reports no usage
     per key; needs a valid token for `usageAnalytics.getBreakdown`).
-36. **D5** (G) `blocked` false negatives: a model listed usable while its provider is `rate_limited`.
+36. **D5** `blocked` false negatives: built 2026-12-04 in the harness (see the priority list); the gateway change is not made (A2).
 37. **D6** (G) daily resets exposed as resets with the exact end, not `cooldown`.
 38. **D7** (G) route check for tool support before counting routes.
 39. **D8** (G) the invalid upstream key found by the 4.1 rerun: replace or disable it.
