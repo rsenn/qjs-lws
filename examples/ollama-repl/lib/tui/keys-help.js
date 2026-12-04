@@ -60,6 +60,7 @@ export const KEY_SECTIONS = [
     [
       ['PgUp, PgDn', 'scroll the transcript back and forth'],
       ['Mouse wheel', 'scroll the transcript (Shift-drag selects text; /mouse off gives the terminal its selection back)'],
+      ['Right click, Alt-M, Ctrl-X then m', 'open the context menu over the transcript: the actions of this table (arrows and Enter, the underlined letter or a click choose, Esc closes; what needs a running request is greyed out while idle)'],
       ['Ctrl-L', 'clear the transcript', [{ label: 'Clear the transcript', run: { key: '\x0c' }, shortcut: 'C-l' }]],
     ],
   ],

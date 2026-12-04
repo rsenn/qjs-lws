@@ -28,6 +28,7 @@ import { signal, setTimeout } from 'os';
 import { SIGWINCH } from 'util';
 import { charWidth, layoutInput, stringWidth, ttyWrite, windowSize, mouseEnable, mouseDisable } from 'terminal';
 import { Region } from 'terminal/screen';
+import { drawBox } from './menu.js';
 import * as terminal from 'terminal';
 
 /* one frame in synchronized output (mode 2026) where the terminal has it; an older terminal module has no syncOutput */
@@ -84,6 +85,9 @@ export class Tui {
   paneMax = 0;
   /** whether the terminal reports the mouse (the wheel scrolls the transcript) */
   mouse = true;
+
+  /** a box drawn over the transcript (the context menu): { lines, x, y } with 1-based cells, null for none */
+  #overlay = null;
 
   /* the input and status rows remember what they show: a redraw writes only rows that changed */
   #inputRegion = new Region(1, 1);
@@ -195,6 +199,35 @@ export class Tui {
     for(let r = 1; r <= height; r++) s += `${goto(r, this.width + 1)}${CSI}0m${CSI}2m│${CSI}0m ${clip(lines[r - 1] ?? '', w)}${CSI}K`;
 
     this.#write(s + RESTORE);
+    this.#paintOverlay();
+  }
+
+  /**
+   * puts a box (lines of text with SGR, all of the same width) over the transcript with its top-left corner at
+   * the 1-based cell (x, y), or takes it away again with null: the transcript underneath is drawn again from the
+   * history. The box stays on top while output goes on.
+   */
+  setOverlay(box) {
+    const had = this.#overlay;
+    this.#overlay = box ? { lines: box.lines, x: box.x, y: box.y } : null;
+    if(this.#closed || this.#held) return;
+
+    if(had && (!box || had.x !== box.x || had.y !== box.y || had.lines.length !== box.lines.length)) {
+      this.#drawHistory();
+      this.drawRule();
+    }
+
+    this.#paintOverlay();
+  }
+
+  get overlay() {
+    return this.#overlay;
+  }
+
+  #paintOverlay() {
+    const o = this.#overlay;
+    if(!o || this.#closed || this.#held) return;
+    this.#write(drawBox(o.lines, o.x, o.y));
   }
 
   /** first row of the bottom area (the rule), the transcript ends above it */
@@ -401,6 +434,7 @@ write(text, kind) {
 
     /* scrolling moved the pane up with the transcript, an erase in the text may have cut into it */
     if(this.pane && (scrolled || /\x1b\[[0-2]?K/.test(text))) this.drawPane();
+    this.#paintOverlay();
     return true;
   }
 
@@ -553,6 +587,7 @@ write(text, kind) {
     for(let r = 0; r < height; r++) s += `${goto(r + 1)}${CSI}0m${CSI}2K${view[r] !== undefined ? clip(view[r], this.width) : ''}`;
     this.#write(s + RESTORE);
     this.drawPane();
+    this.#paintOverlay();
 
     /* at the end the output goes on after the last line */
     if(this.scrollOff === 0) {
@@ -728,6 +763,7 @@ write(text, kind) {
 
     const oldHeight = this.rows - this.top + 1;
     this.scrollOff = 0;
+    this.#overlay = null; // the owner of the box draws it again for the new size
 
     [this.cols, this.rows] = windowSize(this.#out);
     this.inputRows = Math.min(this.inputRows, Math.max(1, Math.floor(this.rows / 2)));

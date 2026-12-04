@@ -33,15 +33,15 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
 
 - **Keyboard help and context menu** (decided 2026-12-03, design in `doc/ARCHITECTURE.md` "Keyboard help and the context menu").
   Done 2026-12-04: step 1, the table `lib/tui/keys-help.js`, `/keys` (`/shortcuts`), the README block
-  checked by `tests/test-keys-help.js`, the `smoke.sh` run; step 2 task 1 (menu items in the table). In progress: nothing. Next, in order (step 2):
+  checked by `tests/test-keys-help.js`, the `smoke.sh` run; step 2 task 1 (menu items in the table). In progress: nothing. Next, in order (step 2, tasks 1-3 done):
   1. DONE 2026-12-04: the rows carry `items` (`menuItems()` in `keys-help.js`), recorded in the doc.
-  2. The menu box: title, items with their shortcut in parentheses, separators, greyed-out items (cancel with nothing
-     running), choose by arrows and Enter, a hotkey letter or a click, Esc closes. A pure `menuLines(items, state)` so it
-     is tested without a terminal, then the overlay drawing in `tui.js`. First ask the qjs-modules session whether it
-     belongs in `terminal/widgets` (then it is written there, like `sgrLines`).
-  3. Openers: a right click (`handleMouse`, button 2), `Ctrl-X` then `m`, `Alt-M`; the items per context (a request is
-     running or not). Add the opener keys to the table, so `/keys` and the README name them.
-  4. Tests (headless, like the theme tests), README, ChangeLog; the row `Mouse` of the screen section gets the right click.
+  2. DONE 2026-12-04: the menu box, `lib/tui/menu.js` (pure) and `Tui.setOverlay` (drawing); the `qjs-modules` session
+     advised keeping it here until there is a second user. Not wired to anything yet.
+  3. DONE 2026-12-04: the openers (right click, `Ctrl-X m`, `Alt-M`), in `chat-repl.js`; the table has the row, the
+     README block is regenerated; a menu taller than the room scrolls (window, ▲ ▼).
+  4. Next: try it in a real terminal (the tests drive it headless): the box over a streaming reply, a right click over
+     the split pane, a resize with the menu open, the position of the box; then the README text about the menu, if
+     the real use shows something to change.
   5. Postponed: a drift test between the table and the base REPL's own keys (copied by hand from qjs-modules `repl.js`,
      its `commands` map) and the pager, session browser and theme editor key handlers; today only the keys that
      `chat-repl.js` binds are checked.
@@ -57,9 +57,8 @@ change under `lib/` run `cmake .` before `cmake --install`. Experiment rule: scr
   5. Follow a drag on a slider: the editor asks the TUI for mouse mode `drag` while it is open.
   6. Confirm in a long session that no module still caches a colour.
   7. `skyblue-unused` (BUGS): use the entry or drop it; then drop it from `NOT_SHOWN` in `tests/test-theme-sample.js`.
-- **qjs-modules dependency** (other repo, the user commits): `sgrLines`/`sgrCells` in `terminal/sgr.js` are uncommitted there;
-  the installed qjsm has them. Until they are committed and built, a fresh checkout cannot import `terminal/sgr`
-  (`lib/tui/theme-cellmap.js`, so `smoke.sh` fails).
+- **qjs-modules dependency**: `sgrLines`/`sgrCells` in `terminal/sgr.js` are committed and pushed there (a659e993, with the
+  `qjsm.cmake` registration); a qjsm built from it is needed (`lib/tui/theme-cellmap.js`, so `smoke.sh`).
 - **Loop control** (in progress 2026-11-29, design in `doc/ARCHITECTURE.md` "Loop control"): (1) the nudge only for imperative
   requests, (2) the progress stop `--max-stale`, (3) the `for_each` retry only after a tool error, (4) a stop reason line for every stop, (5) covered reads
   count as repeats. Done in `lib/agent/loop-control.js`, wired in `runToolLoop` and the `for_each` item loop. Open: fuzzy rules for `grep` and `list_directory` if such loops show up;

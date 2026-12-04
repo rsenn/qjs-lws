@@ -1088,7 +1088,7 @@ emulator (scroll regions, scrollback), so the sample is **built by us** and its 
   of a long response) are reachable by the list only. Picking from the real transcript (tagging `style()` output at
   write time) is not planned.
 
-#### Keyboard help and the context menu (decided 2026-12-03, step 1 and the menu items built, the menu box not yet)
+#### Keyboard help and the context menu (decided 2026-12-03, built: the table, `/keys`, the menu items, the menu box and the openers)
 
 The keys are spread over four places (the base REPL's emacs keys in qjs-modules' `repl.js`, `chat-repl.js`, the
 pager / session browser / theme editor, the dialogs) and the README. They are collected in **one table**,
@@ -1116,7 +1116,30 @@ pager / session browser / theme editor, the dialogs) and the README. They are co
   shortcut does. `shortcut` is the text in parentheses (none: the label is the command). `when` is `'running'` or
   `'idle'`: the item is greyed out in the other state (cancel and send-now need a running request). Input-line
   editing rows have no items. The commands that open a screen (`/theme`, `/sessions`, `/keys`) have no key, so they
-  sit in their own table section "Commands with a screen of their own". `tests/test-keys-help.js` checks the shape. The drawing code is generic and goes to qjs-modules'
+  sit in their own table section "Commands with a screen of their own". `tests/test-keys-help.js` checks the shape.
+- **The menu box (built).** `lib/tui/menu.js` holds pure functions, no I/O: `menuModel(items)`
+  (a separator where the group changes; a hotkey per item, the first letter of a word of its label that no earlier
+  item took, underlined; none for a disabled item), `availableItems(items, {running})` (sets `disabled` from `when`),
+  `menuLines(model, {cursor, title, maxWidth})` (the box as SGR lines plus `rows[y]`, the item on each line),
+  `placeMenu` (moved inside the transcript area), `menuHit(box, at, x, y)` (item under a screen cell, -1 border,
+  undefined outside) and `menuKey(model, cursor, key)` (arrows, Ctrl-P/N, Home/End, PgUp/PgDn move over the items
+  that can be chosen and wrap; Enter or the hotkey letter chooses; Esc or Ctrl-C closes; hotkeys of disabled
+  items do nothing). It paints with the existing palette entries BORDER, SELECT_BG, MUTED and HINT, so `/theme`
+  recolours it. The Tui draws it with `setOverlay({lines, x, y})`: the box is painted again after every write, pane
+  and history redraw so output going on underneath does not cover it; moving or removing it draws the history
+  again; a resize drops it (its owner draws it for the new size). It stays in `ollama-repl` until there is a second
+  user (the `qjs-modules` session, asked 2026-12-04, recommends this; the API is kept free of ollama-repl
+  specifics so it can move to `terminal/widgets`). A menu taller than the transcript area (17 items plus separators against about 20 rows on a 24-row terminal) shows a
+  window of its rows that follows the cursor (`maxHeight`, `first`), with ▲ / ▼ in the border where rows are hidden.
+  Tests: `tests/test-menu.js`, `tests/test-tui-overlay.js`.
+- **Openers (built).** `ChatREPL.openMenu(at?)` (no pager and no dialog open, the TUI on): `Alt-M` and `Ctrl-X` then `m`
+  put it in the lower left corner of the transcript, a right click (button 2, press) over the transcript opens it at the
+  cell, moved inside the transcript by `placeMenu`; a second right click moves it. While it is open every key goes to
+  `menuKey` and the wheel is ignored. A left click on an enabled item chooses it, on a greyed item or the border does
+  nothing, outside the box closes it; a lone Esc closes it (`termReadHandler`). Choosing closes the menu first, then
+  runs the item: a `/command` through `runNow`, Ctrl-C through `sigintHandler` (the abort of the running request),
+  other raw keys through `handleKey` as if typed. The items are built when it opens (`running` = a request is in
+  flight); a resize drops the box and with it the menu (`menuOpen` notices). `tests/test-menu-open.js` drives it headless. The drawing code is generic and goes to qjs-modules'
   `terminal/widgets` if it turns out so.
 
 `XDG_CACHE_HOME`/`XDG_CONFIG_HOME` override the bases (tests set them to a temp dir).

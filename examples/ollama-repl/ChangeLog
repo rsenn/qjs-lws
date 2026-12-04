@@ -1,5 +1,23 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/chat-repl.js (openMenu, closeMenu, menuOpen, handleKey,
+	handleMouse, termReadHandler), lib/tui/menu.js (menuLines),
+	lib/tui/keys-help.js, tests/test-menu-open.js, tests/test-menu.js,
+	README.md, smoke.sh, doc/ARCHITECTURE.md, TODO.md: The context menu opens
+	with a right click, Alt-M or Ctrl-X then m; arrows, Enter, the hotkey
+	letter or a click choose, Esc or a click outside closes. The chosen item
+	runs its command or key. A menu taller than the transcript shows a window
+	that follows the cursor. The key table names the openers.
+
+	* lib/tui/menu.js (menuModel, availableItems, firstEnabled, menuLines,
+	placeMenu, menuHit, menuKey, drawBox), lib/tui/tui.js (setOverlay,
+	overlay), tests/test-menu.js, tests/test-tui-overlay.js, smoke.sh,
+	doc/ARCHITECTURE.md, TODO.md: New. The context menu box as pure
+	functions: separators between groups, a hotkey per item, greyed-out
+	items, placing inside the screen, hit testing and keys. The Tui paints
+	a box over the transcript and keeps it on top while output goes on.
+	Nothing opens it yet.
+
 	* BUGS: tests-read-user-theme: a saved theme.json makes
 	tests/test-quota-panel.js fail; found while running smoke.sh.
 
