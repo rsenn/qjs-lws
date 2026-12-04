@@ -1,5 +1,10 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	tests/test-ip-pane.js, tests/test-markdown.js, tests/test-quota-panel.js,
+	tests/test-theme.js, BUGS: The tests reset the palette to its defaults
+	at the start (loadTheme({})), so a theme.json saved in the config
+	directory no longer fails them.
+
 	* lib/gateway/freellm.js, lib/gateway/availability.js, lib/tui/ip-pane.js,
 	lib/failover/hop-line.js (HOP_COLORS), TODO.md: The colour literals
 	(#4ade80, #787878, #f87171, #fbbf24, #2dd4bf, #94a3b8, #a3e635) are the

@@ -1,7 +1,10 @@
 /* test-markdown.js: the plain text of a reply has the reply color, never bold or the terminal's foreground */
 import { MarkdownStream } from '../lib/tui/markdown.js';
-import { REPLY, TEAL } from '../lib/palette.js';
+import { REPLY, TEAL, loadTheme } from '../lib/palette.js';
 import { stripAnsi } from 'terminal';
+
+/* the tests colour-check against the default palette: ignore the user's theme.json */
+loadTheme({});
 
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-markdown: ${what}`);
