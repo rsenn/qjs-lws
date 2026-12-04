@@ -1095,6 +1095,13 @@ Panels have two looks, and the theme editor chooses per panel **type** which one
 - **Net cards in border mode** (built): `block()` in `net-pane.js` passes `type: 'net.<kind>'`; the card keeps its outer
   width (the lines are cut and padded to the width as before) and is one row taller than the filled card.
 - Not in this version: a text colour per panel type, typing a hex value (see the list above), a per-type gradient.
+- **`/theme list` (piped listing, decided 2026-12-04, not built yet)**: a panel row shows its mode after the hex, `PANEL.thinking
+  #e07a5f [border]`, and carries the `*` when the colour **or the mode** differs from the default: `*(default #e07a5f, border)`
+  names the default mode with the default colour of the active mode. The line is `themeListLine(entry)` in `theme-editor.js`
+  (the list row `rowText` and this line share the chip), so a test can read it.
+- **Open (2026-12-04)**: net card border mode and `legendChip` have no test (`tests/test-net-pane.js`); `look.js` `panel({ type })`
+  has no test of the drawn output, only `panelStyle()` is tested (`tests/test-panel-type.js`, a tty test); nothing has been tried in
+  a real terminal with live panels while the mode flips (`TODO.md`, theme editor 0).
 
 #### Theme editor: pick a colour from a preview (decided 2026-11-29, not built yet)
 
