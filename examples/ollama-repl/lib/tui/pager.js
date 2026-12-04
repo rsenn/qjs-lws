@@ -14,17 +14,20 @@
  *
  * With `select` the lines after the header are rows that can be marked:
  *   up/down j/k   move the cursor   shift+up/down J/K  mark a range from where it started
- *   space         toggle the row     a all, c clear      PgUp/PgDn Home End move a page / to the ends
+ *   space         toggle the row     a, Ctrl-A all, c clear   PgUp/PgDn Home End move a page / to the ends
+ *   shift+PgUp/PgDn/Home/End  extend the range by a page / to the ends
+ *   mouse         click moves the cursor, shift+click extends the range, ctrl+click toggles the row, drag marks a range
  *   Enter, e ...  an action key of `select.actions` closes the pager and calls `select.onAction(name, ids)`
  *   left/right    focus a column header: typing filters the rows on that column (all filters must match),
- *                 Backspace deletes, Ctrl-U clears it, down/Enter/Tab go back to the rows, Esc Esc unfocuses
+ *                 Backspace deletes, Ctrl-U clears it, down/Enter/Tab go back to the rows (shift+up/down, PgUp/PgDn too, and then act), Esc Esc unfocuses
  *                 (in the rows it clears the filters first, then closes). Marks are kept while rows are hidden.
  *
  * The wheel arrives as mouse reports when the TUI has them on (ChatREPL
  * passes them as up and down keys), else through alternate scroll mode
  * (1007), where the terminal sends it as up and down keys itself.
  */
-import { pad, stringWidth, truncate, ttyWrite, windowSize, wrap } from 'terminal';
+import { clearTimeout, setTimeout } from 'os';
+import { decodeKeys, mouseDisable, mouseEnable, pad, stringWidth, truncate, ttyWrite, windowSize, wrap } from 'terminal';
 import { ScrollView } from 'terminal/scrollview';
 import * as terminal from 'terminal';
 import { bgSgr } from '../ansi.js';
@@ -32,6 +35,9 @@ import { SELECT_BG, MARK_BG } from '../palette.js';
 
 /* a frame in synchronized output (mode 2026) where the terminal has it */
 const syncWrite = terminal.syncOutput ?? ttyWrite;
+
+/** how often a selectable pager sends its mouse mode again (a terminal may drop it, see the theme editor) */
+export const MOUSE_REASSERT_MS = 1000;
 
 const CSI = '\x1b[';
 const goto = row => `${CSI}${row};1H`;
@@ -54,10 +60,14 @@ const KEYS = {
   G: v => v.end(),
 };
 
+/* keys of the rows that also work while a filter has the focus: they leave the header and act at once */
+const ROW_KEYS = new Set(['\x1b[1;2A', '\x1b[1;2B', '\x1b[5;2~', '\x1b[6;2~', '\x1b[1;2H', '\x1b[1;2F', '\x1b[5~', '\x1b[6~', '\x01']);
+
 export class Pager {
   #out;
   #text;
   #view = null;
+  #mouseTimer = null;
   cols = 80;
   rows = 24;
 
@@ -73,7 +83,8 @@ export class Pager {
    *   Filtering needs columns (the header names), cell (the plain text of a cell) and build (the text of the header and the
    *   given rows, the focused header and the filters shown in it)
    */
-  constructor({ title, text, out, onClose, header, select, sync = false }) {
+  constructor({ title, text, out, onClose, header, select, sync = false, mouse = true }) {
+    this.mouseOn = mouse;
     this.sync = sync;
     this.select = select ?? null;
     this.cursor = 0;
@@ -98,8 +109,24 @@ export class Pager {
 
   open() {
     ttyWrite(this.#out, `${CSI}?1049h${CSI}?1007h${CSI}?25l`);
+
+    /* a list with rows takes clicks and drags: drag mode (1002), sent again from time to time */
+    if(this.select) {
+      mouseEnable(this.#out, 'drag');
+      this.#keepMouse();
+    }
+
     this.#layout(0);
     return this;
+  }
+
+  #keepMouse() {
+    this.#mouseTimer = setTimeout(() => {
+      this.#mouseTimer = null;
+      if(!this.#view) return;
+      mouseEnable(this.#out, 'drag');
+      this.#keepMouse();
+    }, MOUSE_REASSERT_MS);
   }
 
   /** wraps the text for the current width, keeps the top line where it was */
@@ -220,6 +247,13 @@ export class Pager {
     const s = this.select;
     const n = s.columns.length;
 
+    /* a row key (shift+up/down, PgUp/PgDn) leaves the header and does its job on the filtered rows at once */
+    if(ROW_KEYS.has(keys)) {
+      this.focus = null;
+      this.#rebuild();
+      return this.#selectKey(keys);
+    }
+
     if(keys === '\x1b[D') this.focus = Math.max(0, this.focus - 1);
     else if(keys === '\x1b[C') this.focus = Math.min(n - 1, this.focus + 1);
     else if(keys === '\x1b[B' || keys === '\r' || keys === '\n' || keys === '\t' || keys === '\x1b\x1b') this.focus = null;
@@ -254,6 +288,10 @@ export class Pager {
     if(keys === '\x1b[B' || keys === 'j') return this.#move(this.cursor + 1, false);
     if(keys === '\x1b[1;2A' || keys === 'K') return this.#move(this.cursor - 1, true);
     if(keys === '\x1b[1;2B' || keys === 'J') return this.#move(this.cursor + 1, true);
+    if(keys === '\x1b[5;2~') return this.#move(this.cursor - page, true);
+    if(keys === '\x1b[6;2~') return this.#move(this.cursor + page, true);
+    if(keys === '\x1b[1;2H') return this.#move(0, true);
+    if(keys === '\x1b[1;2F') return this.#move(this.visible.length - 1, true);
     if(keys === '\x1b[5~' || keys === 'b') return this.#move(this.cursor - page, false);
     if(keys === '\x1b[6~') return this.#move(this.cursor + page, false);
     if(keys === '\x1b[H' || keys === '\x1b[1~' || keys === 'g') return this.#move(0, false);
@@ -266,7 +304,7 @@ export class Pager {
       if(!this.marked.delete(r)) this.marked.add(r);
       return this.#relayout();
     }
-    if(keys === 'a') {
+    if(keys === 'a' || keys === '\x01') {
       for(const r of this.visible) this.marked.add(r);
       this.anchor = null;
       return this.#relayout();
@@ -286,6 +324,47 @@ export class Pager {
     }
   }
 
+  /**
+   * an SGR mouse report (ChatREPL#handleMouse passes it on): the wheel scrolls 3 rows; in a list with rows a left press
+   * moves the cursor to the row, shift+press extends the range from the cursor, ctrl+press toggles the row and a left
+   * drag marks the range from the pressed row to the row under the pointer
+   *
+   * @param {string} raw  e.g. '\x1b[<0;10;5M'
+   * @returns {boolean} whether the pager is still open
+   */
+  mouse(raw) {
+    const key = decodeKeys(raw, true).keys[0]?.key;
+    const m = key?.mouse;
+    if(!m || !this.#view) return this.isOpen;
+
+    if(m.action === 'wheel') {
+      if(m.button === 'wheelup' || m.button === 'wheeldown') for(let k = 0; k < 3; k++) this.key(m.button === 'wheelup' ? '\x1b[A' : '\x1b[B');
+      return this.isOpen;
+    }
+
+    if(!this.select || m.button !== 'left' || (m.action !== 'press' && m.action !== 'drag')) return true;
+
+    /* the screen row y (1-based) shows line offset + y - 2 of the text; the rows start after `head` lines */
+    const k = this.#view.offset + m.y - 2 - (this.select.head ?? 1);
+    if(m.y < 2 || m.y > this.rows - 1 || k < 0 || k >= this.visible.length) return true;
+
+    if(this.focus !== null) {
+      this.focus = null;
+      this.#rebuild();
+    }
+
+    if(m.action === 'drag') this.#move(k, true);
+    else if(key.shift) this.#move(k, true);
+    else if(key.ctrl) {
+      this.#move(k, false);
+      const r = this.visible[k];
+      if(!this.marked.delete(r)) this.marked.add(r);
+      this.#relayout();
+    } else this.#move(k, false);
+
+    return true;
+  }
+
   resize() {
     if(this.#view) this.#layout(this.#view.offset);
   }
@@ -300,7 +379,7 @@ export class Pager {
     const foot = sel
       ? this.focus !== null
         ? `${CSI}2m${truncate(` filter ${sel.columns[this.focus]}: ${CSI}0m${CSI}33m${this.filters.get(this.focus) ?? ''}${CSI}5m▏${CSI}0m${CSI}2m · type to filter · ←→ column · Backspace · Ctrl-U clear · ↓/Enter rows · Esc Esc unfocus`, this.cols)}${CSI}0m`
-        : `${CSI}2m${truncate(` ${this.marked.size} marked${hidden ? ` (${hidden} hidden)` : ''}${this.filters.size ? ` · ${this.visible.length} of ${sel.ids.length} rows` : ''} · space toggle · shift+↑↓ range · a all · c clear${sel.columns ? ' · ←→ filter' : ''} · ${Object.entries(sel.actions).map(([k, [, what]]) => `${k === '\r' ? 'Enter' : k} ${what}`).join(' · ')} · q back`, this.cols)}${CSI}0m`
+        : `${CSI}2m${truncate(` ${this.marked.size} marked${hidden ? ` (${hidden} hidden)` : ''}${this.filters.size ? ` · ${this.visible.length} of ${sel.ids.length} rows` : ''} · space toggle · shift+↑↓ PgUp PgDn range · a/Ctrl-A all · c clear · mouse click, shift+click, drag${sel.columns ? ' · ←→ filter' : ''} · ${Object.entries(sel.actions).map(([k, [, what]]) => `${k === '\r' ? 'Enter' : k} ${what}`).join(' · ')} · q back`, this.cols)}${CSI}0m`
       : `${CSI}2m${truncate(` ${where} · ↑↓ PgUp PgDn Home End wheel · q back`, this.cols)}${CSI}0m`;
 
     let s = goto(1) + `${CSI}2K` + this.header(this.cols, truncate(this.title, this.cols - 4));
@@ -344,6 +423,14 @@ export class Pager {
     if(!this.#view) return;
 
     this.#view = null;
+    clearTimeout(this.#mouseTimer);
+    this.#mouseTimer = null;
+
+    if(this.select) {
+      mouseDisable(this.#out);
+      if(this.mouseOn) mouseEnable(this.#out);
+    }
+
     ttyWrite(this.#out, `${CSI}?1007l${CSI}?25h${CSI}?1049l`);
     this.onClose?.();
   }

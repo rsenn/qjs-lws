@@ -1,5 +1,52 @@
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
+	lib/tui/pager.js (Pager mouse, #keepMouse, #selectKey, #filterKey, open,
+	close), lib/tui/chat-repl.js (openPager), lib/tui/keys-help.js, README.md,
+	tests/test-pager-select.js, doc/ARCHITECTURE.md, TODO.md: Selecting many
+	rows of a list marks them directly: Shift+PgUp/PgDn/Home/End extend the
+	range, Ctrl+A marks every visible row, and a click moves the cursor,
+	Shift+click extends the range, Ctrl+click toggles a row and a drag marks a
+	range. The keys also work while a column filter has the focus. A list with
+	rows asks for drag reports while open and sends the mode again every
+	second.
+
+	lib/tui/theme-editor.js (ThemeEditor open, close, #keepMouse),
+	doc/ARCHITECTURE.md: The editor sends its mouse mode again every second
+	while it is open; gnome-terminal dropped the reporting mode after the
+	editor opened, so clicks and drags selected text instead of reaching
+	the sliders.
+
+	lib/tui/pager.js (Pager #filterKey), tests/test-pager-select.js:
+	Shift+Up/Down and PgUp/PgDn while a column filter has the focus leave the
+	filter and act on the filtered rows (they were dropped, so a range could
+	not be marked in a filtered /model health).
+
+	lib/tui/theme-editor.js (ThemeEditor draw, frame, #preview, mouse, open,
+	close, pickerKey), lib/tui/theme-cellmap.js (cellsToSgr),
+	tests/test-theme.js, doc/ARCHITECTURE.md, TODO.md: A key redraws at once
+	with the preview of the last full frame and the preview is rebuilt after
+	80 ms without a key (a frame was 140 ms, the key repeat queued them);
+	cellsToSgr builds its run key without JSON.stringify. Left/Right in the
+	picker step 1, Alt 4, Shift 16, Ctrl 64. The editor turns on drag mouse
+	reports while it is open and a drag on a slider follows the pointer.
+
+	lib/gateway/provider-blocks.js (applyProviderBlocks), lib/gateway/availability.js
+	(loadAvailabilityNow, availabilityFrom, KIND), tests/test-provider-blocks.js,
+	doc/ARCHITECTURE.md, doc/GATEWAY-PROPOSALS.md: New. A model the gateway lists
+	usable is blocked (kind provider) when every platform serving it is
+	rate_limited in /providers, until the earliest resume_at; one healthy or
+	unlisted route keeps it open. Harness-side mitigation of gateway proposal
+	3.7 (D5).
+
+	doc/GATEWAY-PROPOSALS.md, doc/HEALTH-EXPERIMENTS.md, TODO.md: Recorded the
+	decision A2: freellmapi is not patched, the harness mitigates what it can.
+	Filled the first pass of the "after" column of the 4.2 table (B1, 4.5 h of
+	traffic, harness exceptions 0 of 12).
+
+	TODO.md: Brought the priority list and the numbered tasks up to date (A4
+	and L1, L2, B3 done, C1 and B2 partly), added the open decisions: the local
+	model as a last-resort answer and the load-share term.
+
 	lib/gateway/headroom.js (platformShares, modelHeadroom), lib/gateway/rating.js
 	(score), repl.js (ratingInputs), tests/test-headroom.js, doc/ARCHITECTURE.md,
 	doc/PLAN.md, TODO.md: New. The share of the month budget left per platform

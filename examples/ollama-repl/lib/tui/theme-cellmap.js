@@ -96,7 +96,7 @@ function cellsToSgr(cells) {
   let out = '';
   let run = '';
   let cur = null;
-  const key = c => JSON.stringify([c.fg, c.bg, c.bold, c.dim, c.italic, c.underline, c.inverse, c.strike]);
+  const key = c => `${c.fg}|${c.bg}|${+!!c.bold}${+!!c.dim}${+!!c.italic}${+!!c.underline}${+!!c.inverse}${+!!c.strike}`;
   const flush = () => {
     if(run) out += style(run, cur);
     run = '';

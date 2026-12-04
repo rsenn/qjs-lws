@@ -942,8 +942,9 @@ contains the word. The table is generated from `lib/tui/keys-help.js`, so it can
 | `Home`, `End`, `g`, `G` | start, end |
 | `Mouse wheel` | 3 lines |
 | `q`, `Esc Esc`, `Ctrl-C` | back |
-| `Shift-↑`, `Shift-↓`, `J`, `K` | lists with rows: mark a range from where it started |
-| `Space`, `a`, `c` | lists with rows: mark the row, mark all, clear the marks |
+| `Shift-↑↓/PgUp/PgDn/Home/End`, `J`, `K` | lists with rows: mark a range from where it started (also in a filter) |
+| `Space`, `a`, `Ctrl-A`, `c` | lists with rows: mark the row, mark all visible rows, clear the marks |
+| `Click`, `Shift/Ctrl-click`, `drag` | lists with rows: cursor to the row, extend the range, toggle the row, mark a range |
 | `Enter`, `e` | /model health: use the marked models, explore them again |
 | `←`, `→`, `f`, `/` | lists with rows: focus a column header; typing filters the rows on that column |
 

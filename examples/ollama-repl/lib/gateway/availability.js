@@ -34,6 +34,7 @@ import { cooldownsPath } from '../session/persist.js';
 import { emit } from '../events.js';
 import { timed, slicer } from '../lag.js';
 import { reportKeys } from './key-events.js';
+import { applyProviderBlocks } from './provider-blocks.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -420,9 +421,9 @@ async function loadAvailabilityNow(gateway, fresh = false) {
     );
   };
 
-  const [models, chain, rateRes, tokenRes, penRes, keyRes, routing] = await Promise.all([gateway.models(true), get('/api/models'), get('/api/fallback/rate-limit-usage'), get('/api/fallback/token-usage'), get('/api/fallback/penalty-inspector'), get('/api/keys'), get('/api/fallback/routing')]);
+  const [models, chain, rateRes, tokenRes, penRes, keyRes, routing, provRes] = await Promise.all([gateway.models(true), get('/api/models'), get('/api/fallback/rate-limit-usage'), get('/api/fallback/token-usage'), get('/api/fallback/penalty-inspector'), get('/api/keys'), get('/api/fallback/routing'), gateway.providers?.().catch(() => null)]);
 
-  const av = await availabilityFrom(now, { models, chain, rateRes, tokenRes, penRes, keyRes, routing });
+  const av = await availabilityFrom(now, { models, chain, rateRes, tokenRes, penRes, keyRes, routing, providers: provRes?.providers });
   av.missing = missing;
   reportMissing(missing, now);
   reportKeys(Array.isArray(keyRes) ? keyRes : []);
@@ -430,7 +431,7 @@ async function loadAvailabilityNow(gateway, fresh = false) {
 }
 
 /** the computing part of loadAvailabilityNow: what the answers of the gateway mean for each model; it gives the event loop a turn every 20 ms (a gateway of 700 models and 1500 rows took 220 to 270 ms in one block) */
-async function availabilityFrom(now, { models, chain, rateRes, tokenRes, penRes, keyRes, routing }) {
+async function availabilityFrom(now, { models, chain, rateRes, tokenRes, penRes, keyRes, routing, providers }) {
   const rate = new Map((rateRes?.rows ?? []).map(r => [key(r.platform, r.modelId), r]));
   const budget = new Map((tokenRes?.models ?? []).map(m => [key(m.platform, m.modelId), m]));
   const errorsOf = new Map((penRes?.rows ?? []).map(r => [key(r.platform, r.modelId), (r.recentErrors ?? []).map(e => e.error ?? '')]));
@@ -512,6 +513,7 @@ async function availabilityFrom(now, { models, chain, rateRes, tokenRes, penRes,
   }
 
   applyShadowBlocks(byModel, now);
+  applyProviderBlocks(byModel, providers, now);
   return { at: now, byModel, byRow, rate, budget, keyCounts: new Map([...keysOf].map(([p, ks]) => [p, ks.filter(k => k.enabled !== false).length])) };
 }
 
@@ -545,6 +547,7 @@ async function loadBridgeAvailability(gateway) {
   }
 
   applyShadowBlocks(byModel, now);
+  applyProviderBlocks(byModel, providers, now);
   return { at: now, byModel, byRow, rate, budget };
 }
 
@@ -567,7 +570,7 @@ export function untilText(until, now = Date.now(), approx = false) {
   return `${approx ? '<= ' : ''}in ${spanText(until - now)} (${day}${clock})`;
 }
 
-const KIND = { rpm: 'req/min', tpm: 'tok/min', rpd: 'req/day', month: 'month budget', cap: 'key cap', cooldown: 'cooldown', ip: 'IP limit?', credit: 'no credits', tier: 'not on tier', scope: 'key scope', key: 'key unusable', exhausted: 'exhausted' };
+const KIND = { rpm: 'req/min', tpm: 'tok/min', rpd: 'req/day', month: 'month budget', cap: 'key cap', cooldown: 'cooldown', provider: 'provider limited', ip: 'IP limit?', credit: 'no credits', tier: 'not on tier', scope: 'key scope', key: 'key unusable', exhausted: 'exhausted' };
 
 /** when a limited model is back: 'in 2h 10m (01:07)', 'not by waiting' for a key scope, '?' when unknown */
 export const backText = (entry, now = Date.now()) => (entry.permanent ? 'not by waiting' : untilText(entry.until, now, entry.approx));

@@ -4,6 +4,10 @@ Changes the harness cannot make itself, found while measuring model health on
 2026-11-25 (see HEALTH-EXPERIMENTS.md). Each has its evidence and a
 success check. Nobody has taken them yet; the harness works around each one.
 
+**Policy (decided 2026-12-04, A2):** the harness mitigates what it can on its own side; no patches are
+made for freellmapi. A proposal stays written down as evidence for the gateway's author, and each one
+below says what the harness does about it. The harness mitigation is the task; the gateway change is not.
+
 ## 3.6 Key spread
 
 kilo's three keys carry 87 / 12 / 1 % of the requests. A balanced pick per request
@@ -19,6 +23,10 @@ The gateway lists a model as usable while its provider is `rate_limited`: the
 diagnosis of 144 probes says so. The availability should reflect the provider
 status. Success: probes failing with rate-limited on a model the gateway listed
 usable drop.
+
+Harness mitigation (D5, 2026-12-04): see `ARCHITECTURE.md`, availability, "Provider blocks". A model
+the gateway lists usable whose every provider is `rate_limited` in `/providers` is blocked in the harness
+until the provider's `resume_at`.
 
 ## 3.8 Daily resets are not cooldowns
 
