@@ -995,6 +995,25 @@ name, the char count and the first 80 characters, like `summarizeMessages`. With
 selection are printed. Why: the full tool traffic is otherwise only in `<model>.log`, and a long session buries it between
 the chat turns. Not decided: a `tools` filter for `show`/`save`/`copy` (they already take a selection by number).
 
+### `/context usage`: where the window goes (decided 2026-12-05)
+
+Like Claude Code's `/context`: a grid of the model's window, and the tokens per category. Bare `/context` is this view
+(also `/context usage`); the message list moved to `/context all` (changed the same day: the usage picture is what one
+wants first). `/context show|save|copy` and `/context tools` are as before. Instant (read-only, sends nothing).
+
+- **Categories**, in this order: `system prompt` (`messages[0]` when it is a system message), `project scan` (the other
+  messages before `baseMessageCount`), `tool schemas` (the JSON of the tools the mode offers), `user`, `assistant` (text
+  and its tool calls as JSON), `tool results`, then `free space` and `compaction buffer` (the part of the window above
+  `compactAt` percent, where `/compact` fires on its own). A category without tokens is not listed.
+- **Numbers are estimates**: characters / 3.5, like `estimateTokens`. When the last reply reported its prompt tokens, a
+  line says so (`last reply: 11.2k prompt tokens`), so the estimate can be checked against the real count.
+- **Grid**: 10 x 10 cells, one cell per 1% of the window, a glyph and a colour per category; a category with tokens gets at
+  least one cell, the rest are shared by largest remainder; the buffer cells are the last ones, free space before them.
+  Without a known window (a provider that does not tell it) there is no grid, only the table, and the percentages are
+  of the total.
+- **Layout**: grid left, table right when the width is at least 64 columns, else the table under the grid.
+- Not done: per-message size bars, a count per tool name.
+
 ### Sessions (decided 2026-11-26)
 
 - **Key.** `--name NAME` is the key. Without it the key is `BASENAME-HASH`: the project directory's name and a

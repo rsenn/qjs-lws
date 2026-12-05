@@ -11,3 +11,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-05 04:58 - roman
 
 > [Image #18] [Image #19] [Image #20] kimi, qwen, deepseek chat web interfaces should have renamed their chats to some unique designator/id so chat-bridge/ollama-repl can unambiguously re-identify the, *them
+
+## 2026-12-05 05:28 - roman
+
+> let ollama-repl have a similar /context command [Image #21] (Claude Code /context: grid of tokens plus usage by category)

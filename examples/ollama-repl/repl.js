@@ -97,6 +97,7 @@ import { loadKeyData, parseKeyScope, modelsOfKeys } from './lib/gateway/key-mode
 import { externalIp } from './lib/gateway/ip-check.js';
 import { emit, setSink, setNamer, eventLine, eventsText } from './lib/events.js';
 import { startLagWatch, timed } from './lib/lag.js';
+import { contextUsage, renderContextUsage } from './lib/tui/context-usage.js';
 import { messageText, messageSelection, summarizeMessages, summarizeToolCalls, isToolMessage, parseContextArgs } from './lib/tui/context-view.js';
 import { appendEvent, appendUsage, readUsage, trimLogs, flushPersist, loadQuota } from './lib/session/persist.js';
 import { hopLine, hopStyle } from './lib/failover/hop-line.js';
@@ -2358,7 +2359,9 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /js <code>      - evaluate JavaScript in the REPL
 /status         - show model/connection/session info
 /files          - dump this session's file exchange (sent, received, diffs)
-/context [show|save|copy SELECTION [FILE]] - inspect the full context about to be sent to the model (system prompt + project scan + conversation) - raw, inspect()-colored, with -x; a one-line-per-message summary without it. /context 1 (or show 1-3, all) opens the messages in full, save writes them to FILE, copy to the clipboard
+/context        - where the window goes: a grid and the tokens per category (also /context usage)
+/context all    - the full context about to be sent to the model (system prompt + project scan + conversation): raw, inspect()-colored, with -x; a one-line-per-message summary without it
+/context [show|save|copy SELECTION [FILE]] - /context 1 (or show 1-3, all) opens the messages in full, save writes them to FILE, copy to the clipboard
 /log [tools]    - inspect just the conversation so far (no system prompt/project scan) - same raw-with--x/summary-without split as /context
 /context tools  - only the tool calls and their results (also /log tools)
 /export         - export the conversation: copy it to the clipboard or save it to a file (<YYYY-MM-DD-HHMMSS>-<session>.txt in the working directory)
@@ -2964,7 +2967,7 @@ function completeArgs(cmd, args, word) {
     case '/quit':
     case '/files':
     case '/context':
-      return n === 0 ? ['show', 'save', 'copy', 'all', 'tools'] : [];
+      return n === 0 ? ['show', 'save', 'copy', 'all', 'tools', 'usage'] : [];
     case '/log':
       return n === 0 ? ['tools'] : [];
     case '/export':
@@ -5722,6 +5725,20 @@ async function main() {
       return;
     }
 
+    /* /context usage: where the model's window goes, as a grid and a table per category */
+    if(prompt === '/context' || prompt === '/context usage') {
+      const used = contextUsage({
+        messages,
+        baseMessageCount,
+        tools: TOOLS.filter(x => toolAllowed(opts.mode, x.name)),
+        window: ctxWindowNow ?? 0,
+        compactAt: opts.compactAt,
+      });
+      const last = statsRef?.last();
+      console.log(renderContextUsage(used, { cols: repl.tui ? repl.tui.cols : (ttyGetWinSize(1)?.[0] ?? 100), lastPrompt: last?.usage?.prompt ?? 0, model: opts.model }));
+      return;
+    }
+
     if(prompt === '/context tools') {
       if(opts.debug) console.log(messages.filter(isToolMessage));
       else console.log(summarizeToolCalls(messages) || '(no tool calls yet)');
@@ -5736,17 +5753,17 @@ async function main() {
     }
 
     /* /context show|save|copy SELECTION [FILE]: messages of the context in full (SELECTION: 1, #1, 1-3, 1,4 or all) */
-    if(/^\/context\s+\S/.test(prompt)) {
+    if(/^\/context\s+\S/.test(prompt) && prompt !== '/context all') {
       const { verb, sel, rest: args } = parseContextArgs(prompt);
 
       if(!verb) {
-        console.log(note('/context [show|save|copy] SELECTION [FILE] - SELECTION is a message number as in /context (1, #1, 1-3, 1,4, all); show opens the full text, save writes it to FILE (default <YYYY-MM-DD-HHMMSS>-context.txt in the working directory), copy puts it on the clipboard', 'info'));
+        console.log(note('/context [show|save|copy] SELECTION [FILE] - SELECTION is a message number as in /context all (1, #1, 1-3, 1,4, all); show opens the full text, save writes it to FILE (default <YYYY-MM-DD-HHMMSS>-context.txt in the working directory), copy puts it on the clipboard', 'info'));
         return;
       }
 
       const picked = sel === null ? null : messageSelection(sel, messages.length);
 
-      if(!picked) return void console.log(note(`no such message: ${sel ?? args.join(' ')} (the context has ${messages.length}, numbered 0-${messages.length - 1}; /context lists them)`, 'warn'));
+      if(!picked) return void console.log(note(`no such message: ${sel ?? args.join(' ')} (the context has ${messages.length}, numbered 0-${messages.length - 1}; /context all lists them)`, 'warn'));
 
       const text = picked.map(i => messageText(messages[i], i)).join('\n\n');
       const title = `context ${picked.length === messages.length ? 'all' : picked.map(i => `[${i}]`).join(' ')} · ${text.length} chars`;
@@ -5770,7 +5787,7 @@ async function main() {
       return void console.log(`\x1b[32m✓ Context saved to:\x1b[0m ${path} ${dim(`(${text.length} chars)`)}`);
     }
 
-    if(prompt === '/context') {
+    if(prompt === '/context all') {
       if(opts.debug) console.log(messages);
       else console.log(`context: ${messages.length} messages, ${totalChars(messages)} chars\n${summarizeMessages(messages)}`);
       return;
@@ -5984,7 +6001,7 @@ async function main() {
      captures stdout and would swallow the streamed reply). Piped input keeps its order. */
   if(!piped) {
     const GATEWAY_VIEW = /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models))?(\s|$)/;
-    const INSTANT = [GATEWAY_VIEW, /^\/budget(\s|$)/, /^\/usage\s+history(\s|$)/, /^\/events(\s|$)/, /^\/verbose(\s|$)/, /^\/split(\s|$)/, /^\/(mouse|stream|diff|log|view|export)(\s|$)/, /^\/(remote-control|listen)(\s|$)/, /^\/run\s/, /^\/(model|provider)$/, /^\/(fallback|handoff-model)(\s|$)/, /^\/route(\s+list)?$/, /^\/brief\s+show$/, /^\/proxy(\s+(on|off|keyless))?$/, /^\/(help|keys|shortcuts|status|usage|about|tools|mode|last|requests)(\s|$)/, /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models)\b.*)?$/, /^\/standby(\s+(on|off))?$/, /^\/delegate(\s+(on|off|add|remove|pin)\b.*)?$/, /^\/config(\s+(set|unset)\b.*)?$/, /^\/skill(\s+loaded)?$/, /^\/rename(\s|$)/, /^\/queue(\s|$)/, /^\/(context|files)(\s|$)/, /^\/system$/, /^\/cd(\s|$)/, /^\/model\s+list\b/, /^\/model\s+health\b/, /^\/model\s+(skip|unskip)(\s|$)/, /^\/(theme|sessions|env)(\s|$)/];
+    const INSTANT = [GATEWAY_VIEW, /^\/budget(\s|$)/, /^\/usage\s+history(\s|$)/, /^\/events(\s|$)/, /^\/verbose(\s|$)/, /^\/split(\s|$)/, /^\/(mouse|stream|diff|log|view|export|context)(\s|$)/, /^\/(remote-control|listen)(\s|$)/, /^\/run\s/, /^\/(model|provider)$/, /^\/(fallback|handoff-model)(\s|$)/, /^\/route(\s+list)?$/, /^\/brief\s+show$/, /^\/proxy(\s+(on|off|keyless))?$/, /^\/(help|keys|shortcuts|status|usage|about|tools|mode|last|requests)(\s|$)/, /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models)\b.*)?$/, /^\/standby(\s+(on|off))?$/, /^\/delegate(\s+(on|off|add|remove|pin)\b.*)?$/, /^\/config(\s+(set|unset)\b.*)?$/, /^\/skill(\s+loaded)?$/, /^\/rename(\s|$)/, /^\/queue(\s|$)/, /^\/(context|files)(\s|$)/, /^\/system$/, /^\/cd(\s|$)/, /^\/model\s+list\b/, /^\/model\s+health\b/, /^\/model\s+(skip|unskip)(\s|$)/, /^\/(theme|sessions|env)(\s|$)/];
     repl.immediate = line => INSTANT.some(re => re.test(line.trim()));
     /* a /gateway view typed while the model works goes to the background report, the rest runs as it is */
     repl.onImmediate = line => (GATEWAY_VIEW.test(line.trim()) ? reportLine(line) : runLine(line));

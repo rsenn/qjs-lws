@@ -75,7 +75,7 @@ export function summarizeToolCalls(msgs) {
  */
 export function parseContextArgs(prompt) {
   const [first, ...rest] = prompt.slice('/context'.length).trim().split(/\s+/);
-  const verb = /^(show|save|copy)$/i.test(first) ? first.toLowerCase() : /^(#?\d|all$)/i.test(first) ? 'show' : null;
+  const verb = /^(show|save|copy)$/i.test(first) ? first.toLowerCase() : /^#?\d/i.test(first) ? 'show' : null;
   const args = verb === 'show' && first.toLowerCase() !== 'show' ? [first, ...rest] : rest;
 
   if(!verb) return { verb: null, sel: null, rest: [] };
