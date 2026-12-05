@@ -23,7 +23,8 @@ same(summarizeMessages([{ role: 'user', content: 'a\nb' }, { role: 'assistant', 
 
 same(parseContextArgs('/context show 1-3'), { verb: 'show', sel: '1-3', rest: [] }, 'show');
 same(parseContextArgs('/context 2'), { verb: 'show', sel: '2', rest: [] }, 'bare selection is show');
-same(parseContextArgs('/context all'), { verb: 'show', sel: 'all', rest: [] }, 'bare all');
+same(parseContextArgs('/context all'), { verb: null, sel: null, rest: [] }, 'bare all is the list, not a verb');
+same(parseContextArgs('/context show all'), { verb: 'show', sel: 'all', rest: [] }, 'show all');
 same(parseContextArgs('/context show'), { verb: 'show', sel: null, rest: [] }, 'show without selection');
 same(parseContextArgs('/context save'), { verb: 'save', sel: 'all', rest: [] }, 'save defaults to all');
 same(parseContextArgs('/context save 1,4 out.txt'), { verb: 'save', sel: '1,4', rest: ['out.txt'] }, 'save with file');

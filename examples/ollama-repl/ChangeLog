@@ -1,5 +1,19 @@
 2026-12-05  Roman Senn  <roman.l.senn@gmail.com>
 
+	lib/tui/context-usage.js, tests/test-context-usage.js: New.
+	contextUsage() sizes the context per category (system prompt, scan,
+	tool schemas, user, assistant, tool results, free, compaction buffer),
+	renderContextUsage() draws the 10 x 10 grid and the table.
+
+	repl.js (runLine, INSTANT, completeArgs, HELP_TEXT): /context shows
+	the usage picture (also /context usage); the message list moved to
+	/context all. /context is an instant command (read-only).
+
+	lib/tui/context-view.js (parseContextArgs), tests/test-context-view.js:
+	bare all is no longer a show shortcut (show all still is).
+
+	README.md, doc/ARCHITECTURE.md: /context usage.
+
 	CLAUDE.md, PROMPTS.md: New. The rules that apply to ollama-repl on top of
 	the root CLAUDE.md: comments, track detours, ChangeLog, primer, tests,
 	install, keyboard table, prompt log.

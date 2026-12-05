@@ -1170,7 +1170,8 @@ the raw events.
 
   `/reset` keeps whatever system prompt is set.
 - `/files` - dump this session's file exchange (sent, received, diffs)
-- `/context` - inspect the full context about to be sent to the model
+- `/context` - where the window goes: a grid and the tokens per category (system prompt, project scan, tool schemas, user, assistant, tool results, free space); also `/context usage`
+- `/context all` - inspect the full context about to be sent to the model
   (system prompt + project scan + conversation) - a one-line-per-message
   summary by default, or the raw message objects (`console.log`, so
   `inspect()`-formatted and colored on a TTY) when run with `-x`
