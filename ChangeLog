@@ -1,3 +1,8 @@
+2026-12-05  Roman Senn  <roman.l.senn@gmail.com>
+
+	* CMakeLists.txt: Install examples/chat-bridge/history.js next to the
+	chat-bridge script (the bridge imports it), and chat-name.js likewise.
+
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lib/lws/mimetypes.js: Dropped the .sublime-project and

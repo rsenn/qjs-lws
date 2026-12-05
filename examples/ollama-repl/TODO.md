@@ -308,6 +308,9 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 82. **K2** (H, S) start the browser or print it clearly, no stray bridge child after a hard kill, a `--new-tabs` option.
 83. **K3** (H, S) a strength table for the bridge sites; the standby switch-over for a bridge (after C9).
 84. **K1** (H, L) the backend interface: `lib/gateway.js` with freellmapi and bridge backends, and chat-bridge serving the metadata.
+85. **K4** (H, S) the bridge now names the chats it creates (`cb-xxxxxx <session>`, `examples/chat-bridge/README.md` "Naming the chats", `GET /v1/chats`):
+    show the designator of the session's chat in `/status`, and look the chat up by session after a restart of the bridge (the bridge
+    does not keep a chat's history across a restart yet, so a reopened chat is not continued; decide where that history lives first).
 
 ### 14. Coding quality of the models (need a model to test against)
 

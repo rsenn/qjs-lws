@@ -1,4 +1,33 @@
+2026-12-05  Roman Senn  <roman.l.senn@gmail.com>
+
+	CLAUDE.md, PROMPTS.md: New. The rules that apply to ollama-repl on top of
+	the root CLAUDE.md: comments, track detours, ChangeLog, primer, tests,
+	install, keyboard table, prompt log.
+
+	TODO.md: K4, the bridge's chat designators in /status and the lookup
+	after a restart.
+
+	lib/palette.js (PANEL_MODES, sideOf, panelStyle), lib/tui/theme-editor.js
+	(colorName, side, #flipMode, #flipSide, rowText), lib/tui/theme-cellmap.js
+	(cellMap), lib/tui/net-pane.js (legendChip), tests/test-theme.js,
+	tests/test-theme-sample.js, README.md, doc/ARCHITECTURE.md: A panel type
+	has a third mode, both: a box with its border colour on its background
+	colour. m cycles border, fill, both; in both, b switches the picker
+	between the border and the background colour. The cell map keeps the
+	modes as they are and is made again after a mode change.
+
 2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	lib/tui/net-pane.js (stackBlocks, netPaneLines), tests/test-net-pane.js,
+	doc/ARCHITECTURE.md: Two net cards of one kind one under the other get a
+	black line between them in fill mode (they had the same background and
+	ran together into one block).
+
+	repl.js (INSTANT), doc/ARCHITECTURE.md: /theme, /sessions, /env and
+	/model skip|unskip run at once while a request is running instead of
+	being queued behind it; recorded the rule for which commands are instant
+	(nothing sent to the model, no change to the conversation, no exit).
+	BUGS: startup-blocks-on-unanswered-connection.
 
 	lib/tui/pager.js (Pager mouse, #keepMouse, #selectKey, #filterKey, open,
 	close), lib/tui/chat-repl.js (openPager), lib/tui/keys-help.js, README.md,

@@ -171,10 +171,12 @@ export function kindOf(port, label) {
   return ['80', '443', '8080'].includes(String(port)) ? 'http' : 'tcp';
 }
 
-/** the name of a kind in the colour of its card: on its background in fill mode, in its colour in border mode */
+/** the name of a kind in the colour of its card: on its background in fill mode, in its colour in border mode, in the border colour on the background in both */
 export const legendChip = k => {
   const hex = getColor(`PANEL.net.${k}`);
-  return getPanelMode(`net.${k}`) === 'fill' ? style(` ${TYPES[k]} `, { bg: hex }) : style(` ${TYPES[k]} `, { fg: hex });
+  const mode = getPanelMode(`net.${k}`);
+  if(mode === 'both') return style(` ${TYPES[k]} `, { fg: hex, bg: getColor(`PANEL.net.${k}.fill`) });
+  return mode === 'fill' ? style(` ${TYPES[k]} `, { bg: hex }) : style(` ${TYPES[k]} `, { fg: hex });
 };
 const strip = s => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
 
@@ -190,6 +192,24 @@ export function block(kind, lines, width) {
   });
 
   return panel(title, rest.join('\n'), width + 1, { type: `net.${kind}` }).split('\n');
+}
+
+/**
+ * the cards one under the other; two neighbours of one kind in fill mode have the same background and would run together,
+ * so a black line on the colour of the kind goes between them
+ *
+ * @param {{kind: string, lines: string[]}[]} cards
+ * @returns {string[]}
+ */
+export function stackBlocks(cards) {
+  const out = [];
+
+  cards.forEach((c, i) => {
+    if(i && cards[i - 1].kind === c.kind && getPanelMode(`net.${c.kind}`) === 'fill') out.push(style('─'.repeat([...strip(c.lines[0] ?? '')].length), { fg: '#000000', bg: getColor(`PANEL.net.${c.kind}`) }));
+    out.push(...c.lines);
+  });
+
+  return out;
 }
 
 /** how a connection leaves: through the SOCKS proxy, direct, or either (a gateway that proxies some platforms): the chip */
@@ -216,7 +236,7 @@ export function netPaneLines(width, sockets, records, now = Date.now(), route = 
 
   const add = (kind, lines) => {
     seen.add(kind);
-    blocks.push(block(kind, lines, W));
+    blocks.push({ kind, lines: block(kind, lines, W) });
   };
 
   /* sockets with a running request first, then the others */
@@ -255,5 +275,5 @@ export function netPaneLines(width, sockets, records, now = Date.now(), route = 
 
   if(!blocks.length) out.push('', dim('(no connection open, no request yet)'));
   else out.push([...seen].map(k => legendChip(k)).join(' '), ...(routes.size ? [[...routes].map(routeBadge).join(' ')] : []));
-  return [...out, ...blocks.flat()];
+  return [...out, ...stackBlocks(blocks)];
 }

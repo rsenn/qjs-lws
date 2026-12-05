@@ -119,8 +119,9 @@ driven in your own browser (`--provider bridge`).
   highlighted colour underlined: click a cell (or `Tab`/`p`, arrows, Enter) to pick the colour that draws it; the
   wheel scrolls the list, a click on a slider row sets the channel. Every change shows at once in the whole TUI. `/theme list` prints the colours, `/theme reset`
   puts the defaults back and saves. The group `panels` has one row per panel type (thinking, tool, request, error, warn,
-  info and the eight net pane cards): `m` flips it between a box with a border on the terminal background and a borderless
-  panel on a background, each mode keeping its own colour. Design in `doc/ARCHITECTURE.md`, "Theme editor" and "Theme editor: panel styles".
+  info and the eight net pane cards): `m` cycles it between a box with a border on the terminal background, a borderless
+  panel on a background, and both (a box on a background); each side keeps its own colour, and in the last mode `b` switches
+  the picker between the border colour and the background colour. Design in `doc/ARCHITECTURE.md`, "Theme editor" and "Theme editor: panel styles".
 - **`/sessions` (session browser), `--sessions`.** In the TUI `/sessions` opens a full-screen browser: the saved
   sessions as a list that scrolls (the highlighted row has a background; `*` is this session, `●` one that runs in
   another process), and below it the details of the highlighted one (project, model, messages, size, last update,

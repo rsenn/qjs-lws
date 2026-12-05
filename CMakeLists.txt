@@ -1036,9 +1036,10 @@ install(DIRECTORY "${OLLAMA_REPL_LIB_BUILD_DIR}/"
 install(PROGRAMS "${BIN_JS}"
         DESTINATION "${CMAKE_INSTALL_BINDIR}"
         RENAME search)
-# chat-bridge imports './tool-calls.js' (no imports of its own), which
-# resolves next to the installed entry script, so it goes in bin/ as well.
-install(FILES examples/chat-bridge/tool-calls.js
+# chat-bridge imports './tool-calls.js', './history.js' and './chat-name.js'
+# (no imports of their own), which resolve next to the installed entry script, so they go
+# in bin/ as well.
+install(FILES examples/chat-bridge/tool-calls.js examples/chat-bridge/history.js examples/chat-bridge/chat-name.js
         DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(PROGRAMS "${BIN_CHAT_BRIDGE_JS}"
         DESTINATION "${CMAKE_INSTALL_BINDIR}"
