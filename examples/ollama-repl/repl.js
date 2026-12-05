@@ -126,7 +126,7 @@ import { MarkdownStream } from './lib/tui/markdown.js';
 import { isHarnessError } from './lib/agent/harness-error.js';
 import { done as doneQuip, quip } from './lib/tui/quips.js';
 import { colorArgs, colorContent, colorJson, colorMeta, colorReasoning, lastLines, fg, HEADER, HINT, THEME } from './lib/tui/rawcolor.js';
-import { quotaPanel, file, highlight, note, card, controlNote, remoteText, replyMark, remoteMark, waveNote, banner, gradientRule, helpPanel, numberedDiff, toolLine, toolResult, meter, pctCell, modeBadge, panel, reportPanel, shortPath } from './lib/look.js';
+import { quotaPanel, file, highlight, note, card, controlNote, remoteText, replyMark, remoteMark, waveNote, banner, gradientRule, helpPanel, numberedDiff, toolLine, toolCallLine, toolResult, meter, pctCell, modeBadge, panel, reportPanel, shortPath } from './lib/look.js';
 import { stripAnsi } from 'terminal';
 import { enableCapabilities, queryCapabilities } from 'terminal/capabilities';
 import { keyValue, statusBar } from 'terminal/widgets';
@@ -2091,7 +2091,10 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       };
 
       if(!opts.quiet) {
-        if(tui?.active) toolPanel = livePanel(`⚙ ${tc.name} · running`, colorArgs(tc.args), { type: 'tool', kind: 1 });
+        if(tui?.active) {
+          toolPanel = livePanel(`⚙ ${tc.name} · running`, colorArgs(tc.args), { type: 'tool', kind: 1 });
+          inKind(2, () => console.log(toolCallLine(tc.name, tc.args, tui.width)));
+        }
         else console.log(toolLine(tc.name, tc.args ?? {}));
       }
 

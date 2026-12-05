@@ -15,3 +15,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-05 05:28 - roman
 
 > let ollama-repl have a similar /context command [Image #21] (Claude Code /context: grid of tokens plus usage by category)
+
+## 2026-12-05 06:10 - roman
+
+> tool calls should also be shown when "verbose" mode is off... but not in a pane... only an abbreviated and brief line: which tool call (read_file, run_command, etc.) and its arguments (the latter in a darker, shaded grey)

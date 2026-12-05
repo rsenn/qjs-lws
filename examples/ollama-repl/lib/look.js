@@ -371,6 +371,16 @@ export const toolLine = (name, args) => {
   return `${style('●', { fg: ACCENT })} ${style(name, { bold: true, fg: TOOL_COLORS[name] ?? ACCENT })} ${target}`;
 };
 
+/** `● name key=value ...` in one line of at most `width` columns, the arguments dim grey (compact view) */
+export function toolCallLine(name, args, width = 80) {
+  const val = v => (typeof v == 'string' ? v : JSON.stringify(v)).replace(/\s+/g, ' ');
+  const text = Object.entries(args ?? {}).map(([k, v]) => `${k}=${val(v)}`).join(' ');
+  const room = Math.max(0, width - 4 - name.length);
+  const shown = stringWidth(text) > room ? `${text.slice(0, Math.max(0, room - 1))}…` : text;
+
+  return `${style('●', { fg: ACCENT })} ${style(name, { bold: true, fg: TOOL_COLORS[name] ?? ACCENT })} ${style(shown, { fg: '#6b7280' })}`;
+}
+
 /** ⎿ what came back: the first line if short, else its size; errors red */
 export function toolResult(output) {
   const text = String(output ?? '');

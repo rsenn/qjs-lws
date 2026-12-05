@@ -1,5 +1,13 @@
 2026-12-05  Roman Senn  <roman.l.senn@gmail.com>
 
+	lib/look.js (toolCallLine), tests/test-tool-call-line.js: New.
+	One-line tool call, the name in its tool colour and the arguments
+	dim grey, cut to the width.
+
+	repl.js (chat loop, tool call), doc/ARCHITECTURE.md: Outside the
+	verbose view the TUI shows each tool call as that one line (kind 2,
+	swapped for the panel by Ctrl-O).
+
 	lib/tui/context-usage.js, tests/test-context-usage.js: New.
 	contextUsage() sizes the context per category (system prompt, scan,
 	tool schemas, user, assistant, tool results, free, compaction buffer),
