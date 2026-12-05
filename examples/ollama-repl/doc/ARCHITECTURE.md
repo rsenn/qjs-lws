@@ -432,6 +432,13 @@ rule here first.
 as a live panel, first-token timeout (`--first-token-timeout`), `control.activity(...)`
 events, the closing "cogitated" line with `routeLine(meta)`.
 
+**Tool call line (compact view).** Outside the verbose view every tool call is
+one line in the transcript, no panel: `● name  key=value ...`, the name in its
+tool colour, the arguments dim grey, cut to the screen width with `…`
+(`toolCallLine` in `lib/look.js`, written with `inKind(2, ...)` so Ctrl-O
+swaps it for the ⚙ panel and back). The result is not shown there; the panel
+(verbose) has it.
+
 State shared across rounds: `messages` (the one conversation array; mutated in
 place; callers snapshot `messages.length` to roll back), `writeCount`
 (`tool-requests.js`, counts file writes), `shownMessages` (WeakMap: what the
