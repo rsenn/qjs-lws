@@ -197,7 +197,9 @@ const PANEL_LIST = [
 /** the panel types: { name, desc, mode, border, fill } (the defaults) */
 export const PANEL_TYPES = PANEL_LIST.map(([name, desc, mode, border, fill]) => ({ name, desc, mode, border, fill }));
 
-const PANEL_MODES = new Set(['border', 'fill']);
+/* the two colours a panel type stores, and its modes: a box (border), a rectangle (fill) or a box on a rectangle (both) */
+const PANEL_SIDES = ['border', 'fill'];
+const PANEL_MODES = new Set([...PANEL_SIDES, 'both']);
 const panelMode = {};
 for(const t of PANEL_TYPES) panelMode[t.name] = t.mode;
 
@@ -228,7 +230,9 @@ for(const t of PANEL_TYPES) (panelStore[`PANEL.${t.name}.border`] = t.border), (
 
 /* a panel entry name is `PANEL.<type>` (the active mode), `PANEL.<type>.border` or `.fill` (stored), or `PANEL.<type>.mode` */
 const panelType = name => PANEL_TYPES.find(t => name === `PANEL.${t.name}`)?.name;
-const panelColor = (type, mode = panelMode[type]) => panelStore[`PANEL.${type}.${mode}`];
+/* the colour of a type's mode: `both` shows its border colour (the entry's colour); the background is `.fill` */
+const sideOf = type => (panelMode[type] === 'fill' ? 'fill' : 'border');
+const panelColor = (type, side = sideOf(type)) => panelStore[`PANEL.${type}.${side}`];
 
 /* the defaults are lower-case, as setColor() stores them, so a colour put back compares equal */
 const DEFAULTS = { ...Object.fromEntries(LIST.map(([name]) => [name, getColor(name).toLowerCase()])), ...panelStore };
@@ -237,7 +241,7 @@ const listeners = new Set();
 let version = 0;
 
 /** the default colour of an entry */
-export const defaultColor = name => (panelType(name) ? DEFAULTS[`${name}.${panelMode[name.slice(6)]}`] : DEFAULTS[name]);
+export const defaultColor = name => (panelType(name) ? DEFAULTS[`${name}.${sideOf(name.slice(6))}`] : DEFAULTS[name]);
 
 /** counts the changes, so a cache can tell it is stale */
 export const themeVersion = () => version;
@@ -259,7 +263,7 @@ function put(name, hex) {
   if(name.startsWith('STOPS.')) STOPS[+name.slice(6)] = hex;
   else if(name.startsWith('TOOL_COLORS.')) TOOL_COLORS[name.slice(12)] = hex;
   else if(name in panelStore) panelStore[name] = hex;
-  else if(panelType(name)) panelStore[`${name}.${panelMode[name.slice(6)]}`] = hex;
+  else if(panelType(name)) panelStore[`${name}.${sideOf(name.slice(6))}`] = hex;
   else SET[name](hex);
 }
 
@@ -288,12 +292,12 @@ export function resetColor(name) {
   const type = panelType(name);
   if(!type) return setColor(name, DEFAULTS[name]);
   panelMode[type] = MODE_DEFAULTS[`${name}.mode`];
-  for(const m of PANEL_MODES) panelStore[`${name}.${m}`] = DEFAULTS[`${name}.${m}`];
+  for(const m of PANEL_SIDES) panelStore[`${name}.${m}`] = DEFAULTS[`${name}.${m}`];
   changed();
   return true;
 }
 
-/** the mode of a panel type, 'border' or 'fill' (undefined for an unknown type) */
+/** the mode of a panel type, 'border', 'fill' or 'both' (undefined for an unknown type) */
 export const getPanelMode = type => panelMode[type];
 
 /** sets the mode of a panel type; false for an unknown type or mode (nothing changes) */
@@ -306,11 +310,12 @@ export function setPanelMode(type, mode) {
   return true;
 }
 
-/** the options of `widgets.panel` for a panel type: a box with a border on the terminal's background, or a borderless
-    panel on a background; {} for an unknown type */
+/** the options of `widgets.panel` for a panel type: a box with a border on the terminal's background, a borderless
+    panel on a background, or a box on a background (`both`); {} for an unknown type */
 export function panelStyle(type) {
   const mode = panelMode[type];
   if(!mode) return {};
+  if(mode === 'both') return { kind: 'box', border: panelColor(type, 'border'), background: panelColor(type, 'fill') };
   return mode === 'fill' ? { kind: 'plain', background: panelColor(type, 'fill') } : { kind: 'box', border: panelColor(type, 'border') };
 }
 

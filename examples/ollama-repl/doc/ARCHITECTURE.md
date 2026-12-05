@@ -937,6 +937,13 @@ A slash command touches up to six places:
 4. **`INSTANT`** regex list in the `!piped` block (≈5155): commands that may run
    while a request is running (read-only views, flags). `GATEWAY_VIEW` routes
    `/gateway ...` to `reportLine` → `gatewayView` → `backgroundReport` (non-blocking).
+   **Rule (decided 2026-12-04): a command is instant when it does not send anything to the model, does not change
+   the conversation (messages, undo stack, summary) and does not end the process;** it then must not wait for the
+   running request or for a stalled connection (what it needs from the network is asked asynchronously). Instant
+   because of that: `/theme` (the full-screen editor holds the streamed output and replays it on close),
+   `/sessions`, `/env`, `/model skip|unskip|health|list`. Still queued: `/clear /reset /undo /compact /handoff
+   /brief NAME /each /js /skill NAME /restart /exit` (they change the conversation or the process), `/model explore`
+   and `/model sweep` (they load the gateway with probes while a request runs).
 5. **`completeArgs(cmd, args, word)`** (Tab completion), plus the `case '/x':` list.
 6. **`README.md` and `TODO.md`** (project rule: update the subproject `TODO.md`
    whenever work changes the state of what it describes).
@@ -1193,6 +1200,21 @@ Panels have two looks, and the theme editor chooses per panel **type** which one
   colour in border mode. The sample grew by about 24 lines; the preview scrolls to the selected entry.
 - **Net cards in border mode** (built): `block()` in `net-pane.js` passes `type: 'net.<kind>'`; the card keeps its outer
   width (the lines are cut and padded to the width as before) and is one row taller than the filled card.
+- **A panel with a background AND a border (decided 2026-12-05, asked in the theme editor)**: a panel type has three
+  settings, not two: its **mode** (`border`: a box on the terminal's background, `fill`: a borderless rectangle on its
+  background, `both`: a box on its background, `widgets.panel({ kind: 'box', border, background })`), and its two colours
+  (`PANEL.<type>.border`, `PANEL.<type>.fill`, both stored all the time). `m` on a panel row cycles border → fill → both.
+  The entry `PANEL.<type>` names the colour that is shown: in `both` mode the border colour; the picker edits it, and `b`
+  switches the picker to the background colour and back (the key line and the name line say which one: "editing border" /
+  "editing background"); `r` resets the mode and both colours. In `both` mode a cell of the sample that is the border or
+  the background of the type selects that type's row (both colours carry the type's marker in the cell map). The cell map
+  is built again after a mode change (the layout of the sample changes with the mode). Old `theme.json` files keep working
+  (`border` and `fill` are still valid values); `both` is saved as `"PANEL.<type>.mode": "both"`. The net card legend chip
+  in `both` mode is the label in the border colour on the background colour.
+- **Separator between cards of one colour (decided 2026-12-04)**: in fill mode two cards of the same kind one under the other
+  (several `model` connections) have the same background and run together into one block. `stackBlocks()` in `net-pane.js`
+  puts a one-row separator between such neighbours: a light horizontal line (`─`) in black on the colour of the kind, as wide
+  as the cards. Cards of different kinds, and every card in border mode (they have their own border), get none.
 - Not in this version: a text colour per panel type, typing a hex value (see the list above), a per-type gradient.
 - **`/theme list` (piped listing, decided 2026-12-04, not built yet)**: a panel row shows its mode after the hex, `PANEL.thinking
   #e07a5f [border]`, and carries the `*` when the colour **or the mode** differs from the default: `*(default #e07a5f, border)`

@@ -185,7 +185,15 @@ with the end-of-prompt reminder).
 ### Chats the bridge creates
 
 A request that does not extend a tab's history starts a new chat, and every
-chat stays in the site's sidebar. Measures: a tool result is not compared
+chat stays in the site's sidebar. **A session keeps its chat**: the open chat
+holds the start of the request when its history is the start of the request's
+messages, and what follows is new input, a user turn or the tool results of a
+tool round (several results arrive together); only that new part is typed into
+the page (`heldPrefix()` in `history.js`, `planPrompt()`). Before 2026-12-05
+only a request that ended with a user turn continued, so every tool round
+of an agent opened a new chat with the whole transcript. A new chat is still
+right when the history differs (an edited or dropped reply, another site or
+model, a compaction) or an assistant turn is in the new part. Measures: a tool result is not compared
 when matching history (a client that clips old results, like ollama-repl,
 keeps its chat); a site's `maxPrompt` (duck.ai: 16000 characters) is checked
 before sending and answered as `context_length_exceeded` (also listed as
@@ -193,6 +201,26 @@ before sending and answered as `context_length_exceeded` (also listed as
 `~/.cache/chat-bridge/chats.json`, and `chat-bridge.js chats` lists them per
 site (`chats forget [site]` drops the records). The bridge does not delete
 chats on the sites yet.
+
+### Naming the chats (decided 2026-12-05, built for deepseek, qwen and kimi)
+
+A chat the bridge creates is renamed in the site's sidebar to a **designator** the bridge can find again, so a person,
+the bridge and ollama-repl all point at the same chat without guessing from its first prompt (the sites title a chat
+after its first reply, so two chats look alike):
+
+- The title is `cb-<6 hex> <session>`: the designator first (a narrow sidebar cuts the end), then the `x-session-id` of
+  the request that created the chat, at most 24 characters. `cb-a3f9d2 qjs-lws`.
+- The rename runs once the first reply of a new chat is complete (the site titles the chat after that reply and would
+  overwrite an earlier rename). It drives the page like a person: hover the sidebar entry of the chat (the link whose
+  `href` holds the chat id of the URL), click its "..." button, click the menu item Rename (`Edit chat name` on Kimi),
+  type the title into the field, Enter, then read the sidebar entry back. A rename that does not stick is tried again
+  after the next reply, three times at most; it never fails the request.
+- Every chat is recorded in `~/.cache/chat-bridge/chats.json` as `{ site, url, created, id, session, title, renamed }`;
+  `chat-bridge.js chats` prints id, title and url, and `GET /v1/chats` returns the records, so a client finds the chat
+  of a session by its id or session without parsing a sidebar. Sites without a `rename` entry in their definition are
+  only recorded. `--no-rename` turns the rename off.
+- Not done: opening a recorded chat again after a restart of the bridge (its history is not kept, so the next request
+  would not continue it), and renaming chats of the other sites.
 
 ### Refusals
 

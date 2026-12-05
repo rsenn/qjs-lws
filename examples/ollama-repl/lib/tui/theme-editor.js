@@ -121,7 +121,8 @@ export function pickerKey(state, raw, mode = 'rgb') {
 /** what the list shows for one entry: the pointer, a swatch, the name, the hex and a * when it was changed (no colour) */
 export function rowText(entry, { pointer = ' ', width = 80 } = {}) {
   const hex = getColor(entry.name);
-  const mark = hex === defaultColor(entry.name) ? ' ' : '*';
+  const both = panelOf(entry.name) && getPanelMode(panelOf(entry.name)) === 'both';
+  const mark = hex === defaultColor(entry.name) && (!both || getColor(`${entry.name}.fill`) === defaultColor(`${entry.name}.fill`)) ? ' ' : '*';
   const mode = panelOf(entry.name) ? ` [${getPanelMode(panelOf(entry.name))}]` : '';
   return `${pointer} ${'  '} ${pad(entry.name, Math.min(26, Math.max(10, width - 24)))} ${hex} ${mark}${mode}`;
 }
@@ -158,6 +159,8 @@ export class ThemeEditor {
   #map = null;
   #ownMouse = false;
   #cache = null;
+  /** in `both` mode of a panel row: which of its two colours the picker edits, 'border' or 'fill' (the background) */
+  side = 'border';
   #timer = null;
   #mouseTimer = null;
   #dragging = false;
@@ -186,6 +189,12 @@ export class ThemeEditor {
 
   get current() {
     return ENTRIES[this.cursor];
+  }
+
+  /** the colour the picker edits: the entry's own, or in `both` mode of a panel row the side chosen with `b` */
+  get colorName() {
+    const e = this.current;
+    return panelOf(e.name) && getPanelMode(panelOf(e.name)) === 'both' ? `${e.name}.${this.side}` : e.name;
   }
 
   /** whether the colours differ from what theme.json holds */
@@ -241,7 +250,7 @@ export class ThemeEditor {
     const side = previewWidth(cols);
     const listCols = side ? LIST_WIDTH : cols;
     const e = this.current;
-    const hex = getColor(e.name);
+    const hex = getColor(this.colorName);
     const out = [this.header(cols, truncate(`theme - ${ENTRIES.length} colours${this.unsaved ? ' - unsaved' : ''}`, cols - 4))];
 
     this.offset = scrollOffset(rowOf(this.listRows, this.cursor), this.offset, height, this.listRows.length);
@@ -269,7 +278,7 @@ export class ThemeEditor {
     }
 
     out.push(`${CSI}2m${'─'.repeat(Math.max(0, cols - 1))}${CSI}0m`);
-    out.push(` ${CSI}2m${e.name}${CSI}0m  ${e.desc}${hex === defaultColor(e.name) ? '' : `  ${CSI}2m(default ${defaultColor(e.name)})${CSI}0m`}`);
+    out.push(` ${CSI}2m${e.name}${CSI}0m  ${e.desc}${panelOf(e.name) && getPanelMode(panelOf(e.name)) === 'both' ? `  ${CSI}33mediting ${this.side === 'fill' ? 'background' : 'border'}${CSI}0m` : ''}${hex === defaultColor(this.colorName) ? '' : `  ${CSI}2m(default ${defaultColor(this.colorName)})${CSI}0m`}`);
 
     const text = 'The quick brown fox jumps over 42 lazy dogs';
     out.push(` ${CSI}2msample${CSI}0m  ${BACKGROUNDS.has(e.name) ? `${bgSgr(hex)} ${text} ${CSI}0m` : `${fgSgr(hex)}${text}${CSI}0m`}`);
@@ -281,8 +290,8 @@ export class ThemeEditor {
       this.focus === 'preview'
         ? ' ←↑↓→ PgUp PgDn Home End move · ⏎ select the colour of this cell · Esc back to the list'
         : this.focus === 'picker'
-          ? ` Tab RGB/HSV · ↑↓ channel · ←→ ±1 (alt ±4, shift ±16, ctrl ±64) · drag a bar · Home/End min/max${panelOf(this.current.name) ? ' · m border/fill' : ''} · ⏎ back to the list`
-          : ` ↑↓ PgUp PgDn Home End choose · ⏎ edit${previewWidth(cols) ? ' · Tab/p/click preview' : ''}${panelOf(this.current.name) ? ' · m border/fill' : ''} · r reset · R reset all · s save · u undo · q close`;
+          ? ` Tab RGB/HSV · ↑↓ channel · ←→ ±1 (alt ±4, shift ±16, ctrl ±64) · drag a bar · Home/End min/max${panelOf(this.current.name) ? ' · m border/fill/both · b border/background' : ''} · ⏎ back to the list`
+          : ` ↑↓ PgUp PgDn Home End choose · ⏎ edit${previewWidth(cols) ? ' · Tab/p/click preview' : ''}${panelOf(this.current.name) ? ' · m border/fill/both · b border/background' : ''} · r reset · R reset all · s save · u undo · q close`;
     out.push(this.note ? `${CSI}33m${this.note}${CSI}0m` : `${CSI}2m${keys}${CSI}0m`);
     return out.map(l => truncate(l, cols));
   }
@@ -321,17 +330,17 @@ export class ThemeEditor {
   /* a mouse key on a slider of the active or clicked picker */
   #slider(key, row, pane) {
     const width = pickerWidth(this.cols);
-    const rgb = hexToRgb(getColor(this.current.name));
+    const rgb = hexToRgb(getColor(this.colorName));
     if(pane) this.pickerPane = pane;
 
     if(this.pickerPane === 'hsv') {
       const next = hsvKey({ hsv: rgbToHsv(...rgb), channel: this.channel }, key, { row, col: this.#hsvCol(width), width });
       this.channel = next.channel;
-      setColor(this.current.name, rgbToHex(hsvToRgbForEditor(...next.hsv)));
+      setColor(this.colorName, rgbToHex(hsvToRgbForEditor(...next.hsv)));
     } else {
       const next = rgbKey({ rgb, channel: this.channel }, key, { row, col: 3, width });
       this.channel = next.channel;
-      setColor(this.current.name, rgbToHex(next.rgb));
+      setColor(this.colorName, rgbToHex(next.rgb));
     }
   }
 
@@ -455,16 +464,17 @@ export class ThemeEditor {
       if(keys === '\r' || keys === '\x1b' || keys === '\x1b\x1b' || keys === 'q') this.focus = 'list';
       else if(keys === '\t') this.pickerPane = this.pickerPane === 'rgb' ? 'hsv' : 'rgb';
       else if(keys === 'm') this.#flipMode();
+      else if(keys === 'b') this.#flipSide();
       else {
-        const rgb = hexToRgb(getColor(this.current.name));
+        const rgb = hexToRgb(getColor(this.colorName));
         if(this.pickerPane === 'hsv') {
           const next = pickerKey({ hsv: rgbToHsv(...rgb), channel: this.channel }, keys, 'hsv');
           this.channel = next.channel;
-          setColor(this.current.name, rgbToHex(hsvToRgbForEditor(...next.hsv)));
+          setColor(this.colorName, rgbToHex(hsvToRgbForEditor(...next.hsv)));
         } else {
           const next = pickerKey({ rgb, channel: this.channel }, keys, 'rgb');
           this.channel = next.channel;
-          setColor(this.current.name, rgbToHex(next.rgb));
+          setColor(this.colorName, rgbToHex(next.rgb));
         }
       }
     } else if(keys === '\x1b[A' || keys === 'k') this.#move(this.cursor - 1);
@@ -476,6 +486,7 @@ export class ThemeEditor {
     else if((keys === '\t' || keys === 'p') && previewWidth(this.cols)) this.#enterPreview();
     else if(keys === '\r' || keys === '\t' || keys === '\x1b[C' || keys === 'l') this.focus = 'picker';
     else if(keys === 'm') this.#flipMode();
+    else if(keys === 'b') this.#flipSide();
     else if(keys === 'r') resetColor(this.current.name);
     else if(keys === 'R') loadTheme({});
     else if(keys === 's') this.#save();
@@ -486,11 +497,22 @@ export class ThemeEditor {
     return this.#open;
   }
 
-  /** `m` on a panel row: border (a box on the terminal's background) or fill (no border, a background); the colour of the other mode comes back */
+  /** `m` on a panel row: border (a box on the terminal's background), fill (no border, a background) or both (a box on a background) in turn */
   #flipMode() {
     const type = panelOf(this.current.name);
     if(!type) return void (this.note = 'm: only on a panel row (group panels)');
-    setPanelMode(type, getPanelMode(type) === 'fill' ? 'border' : 'fill');
+    setPanelMode(type, { border: 'fill', fill: 'both', both: 'border' }[getPanelMode(type)]);
+    this.side = 'border';
+    /* the layout of the sample changes with the mode: its cell map and preview are made again */
+    this.#map = null;
+    this.#cache = null;
+  }
+
+  /** `b` on a panel row in `both` mode: the picker edits the border colour or the background colour */
+  #flipSide() {
+    const type = panelOf(this.current.name);
+    if(!type || getPanelMode(type) !== 'both') return void (this.note = 'b: only on a panel row in both mode (m)');
+    this.side = this.side === 'border' ? 'fill' : 'border';
   }
 
   close() {

@@ -13,7 +13,7 @@
  */
 import { sgrLines } from 'terminal/sgr';
 import { style } from 'terminal/style';
-import { ENTRIES, loadTheme, themeOverrides } from '../palette.js';
+import { ENTRIES, PANEL_TYPES, getPanelMode, loadTheme, themeOverrides } from '../palette.js';
 import { sampleLines } from './theme-sample.js';
 
 /** the marker of entry `i`: '#0000' and i + 1 in two hex digits (0 stays free, so no entry is black) */
@@ -49,7 +49,10 @@ export function cellMap(width) {
   const saved = themeOverrides();
   let lines;
 
-  loadTheme(Object.fromEntries(ENTRIES.map((e, i) => [e.name, marker(i)])));
+  /* a panel entry has two colours (`both` mode shows both) and a mode: both sides carry the marker and the modes stay as they are */
+  const markers = Object.fromEntries(ENTRIES.flatMap((e, i) => (e.name.startsWith('PANEL.') ? [[e.name, marker(i)], [`${e.name}.border`, marker(i)], [`${e.name}.fill`, marker(i)]] : [[e.name, marker(i)]])));
+  for(const t of PANEL_TYPES) markers[`PANEL.${t.name}.mode`] = getPanelMode(t.name);
+  loadTheme(markers);
   try {
     lines = sampleLines(width);
   } finally {

@@ -48,6 +48,8 @@ import { WebSocketStream } from '../../lib/websocketstream.js';
 import { ReadableStream } from '../../lib/lws/streams.js';
 import { URL } from '../../lib/lws/url.js';
 import { extractCalls } from './tool-calls.js';
+import { heldPrefix, line, strip } from './history.js';
+import { chatId, idIn, newId, titleFor } from './chat-name.js';
 import { TextDecoder } from 'textcode';
 import { setTimeout, signal, SIGINT, SIGTERM, mkdir, rename } from 'os';
 import { getenv, exit, loadFile, open as fopen } from 'std';
@@ -59,10 +61,10 @@ import { getenv, exit, loadFile, open as fopen } from 'std';
    adopted (see ACTIVE below). input = prompt box, reply = assistant messages (the
    last one is read) */
 const SITES = {
-  deepseek: { name: 'DeepSeek', rank: 1, host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', input: 'textarea', reply: '.ds-markdown', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  qwen: { name: 'Qwen', rank: 2, host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', reply: '.qwen-markdown', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  deepseek: { name: 'DeepSeek', rank: 1, rename: true, host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', input: 'textarea', reply: '.ds-markdown', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  qwen: { name: 'Qwen', rank: 2, rename: true, host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', reply: '.qwen-markdown', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   gemini: { name: 'Gemini', rank: 3, host: 'gemini.google.com', home: 'https://gemini.google.com/app', input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
-  kimi: { name: 'Kimi', rank: 4, host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', input: 'div[contenteditable="true"], textarea', reply: '.markdown', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  kimi: { name: 'Kimi', rank: 4, rename: true, host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', input: 'div[contenteditable="true"], textarea', reply: '.markdown', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   mistral: { name: 'Mistral', rank: 5, host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   chatgpt: { name: 'ChatGPT', rank: 6, host: 'chatgpt.com', home: 'https://chatgpt.com/', input: '#prompt-textarea, #mobile-composer-prompt, div.ProseMirror[contenteditable="true"]', reply: '[data-message-author-role="assistant"], li[data-message-role="assistant"], [data-markdown-text-style="assistant-message"]', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
   venice: { host: 'venice.ai', home: 'https://venice.ai/chat', input: 'textarea', reply: '.prose', skip: 'no reply read in a test (anonymous use is rate-limited and gated), so not worth the fragility' },
@@ -306,14 +308,97 @@ class Chat {
     await this.newChat(this.model).catch(() => {});
   }
 
-  /* true if the open chat already holds exactly the request's history */
+  /* how many messages of the request the open chat already holds (what follows is new), -1 if it does not hold the start */
+  held(messages, model = null) {
+    return this.model === model ? heldPrefix(this.history, messages) : -1;
+  }
+
+  /* a real mouse event at a point of the page (hover and menus of a site react to real ones, not to .click()) */
+  async mouse(type, x, y) {
+    await this.cdp.send('Input.dispatchMouseEvent', { type, x, y, button: type == 'mouseMoved' ? 'none' : 'left', buttons: type == 'mousePressed' ? 1 : 0, clickCount: type == 'mouseMoved' ? 0 : 1 });
+  }
+
+  async click(x, y) {
+    await this.mouse('mouseMoved', x, y);
+    await this.mouse('mousePressed', x, y);
+    await this.mouse('mouseReleased', x, y);
+  }
+
+  /**
+   * names the open chat `title` in the site's sidebar the way a person does: hover its entry (the link holding the chat
+   * id of the URL), click its "..." button, click Rename (Edit chat name), type, Enter, read the entry back.
+   * The site's `rename` is true or { entry, more, item } (CSS for the entry with {id}, CSS for the button, regex for the
+   * menu item). Never throws; the answer says which step failed.
+   *
+   * @returns {Promise<{ok: boolean, why?: string}>}
+   */
+  async rename(title) {
+    const cfg = this.site.rename === true ? {} : this.site.rename;
+    if(!cfg) return { ok: false, why: 'the site has no rename' };
+
+    const { href } = await this.pageState();
+    const id = chatId(href);
+    if(!id) return { ok: false, why: 'no chat id in the page URL' };
+
+    const entry = (cfg.entry ?? 'a[href*="{id}"]').replace('{id}', id);
+    const item = cfg.item ?? '^(rename|edit chat name|edit name|edit title|rename chat)$';
+    const more = cfg.more ?? '';
+    const read = () => this.cdp.eval(`(() => { const a = [...document.querySelectorAll(${JSON.stringify(entry)})].find(e => e.offsetParent); return a ? a.innerText : null; })()`).catch(() => null);
+    const at = js => this.cdp.eval(js).catch(() => null);
+
+    try {
+      const rect = await at(`(() => { const a = [...document.querySelectorAll(${JSON.stringify(entry)})].find(e => e.offsetParent);
+        if(!a) return null; a.scrollIntoView({ block: 'nearest' }); const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      if(!rect) return { ok: false, why: 'the sidebar entry of the chat is not on the page (sidebar closed?)' };
+      if(idIn(await read()) === idIn(title)) return { ok: true };
+
+      await this.mouse('mouseMoved', rect.x, rect.y);
+      await sleep(300);
+      /* the "..." button: the right-most visible button-like element in the entry or one of its parents */
+      const btn = await at(`(() => { const a = [...document.querySelectorAll(${JSON.stringify(entry)})].find(e => e.offsetParent);
+        const sel = ${JSON.stringify(more || 'button, [role=button], [aria-haspopup], [class*=more i], [class*=menu i], [class*=dot i], [class*=action i], [class*=option i]')};
+        const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility != 'hidden'; };
+        for(let n = a, d = 0; n && d < 4; n = n.parentElement, d++) {
+          const c = [...n.querySelectorAll(sel)].filter(e => e != a && !e.contains(a) && vis(e));
+          if(c.length) { const b = c.map(e => e.getBoundingClientRect()).sort((x, y) => y.right - x.right)[0]; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }
+        }
+        return null; })()`);
+      if(!btn) return { ok: false, why: 'no "..." button on the sidebar entry' };
+
+      await this.click(btn.x, btn.y);
+      await sleep(400);
+      const mi = await at(`(() => { const re = new RegExp(${JSON.stringify(item)}, 'i');
+        const c = [...document.querySelectorAll('[role=menuitem], [class*=menu-item], [class*=menuitem], li, div, span, button')].filter(e => e.offsetParent && re.test(e.innerText.trim()) && !e.querySelector('[role=menuitem]'));
+        if(!c.length) return null; const r = c.map(e => e.getBoundingClientRect()).sort((x, y) => x.width * x.height - y.width * y.height)[0]; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      if(!mi) {
+        await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }).catch(() => {});
+        return { ok: false, why: 'the menu has no Rename item' };
+      }
+
+      await this.click(mi.x, mi.y);
+      let editing = false;
+      for(let i = 0; i < 10 && !editing; i++) {
+        await sleep(200);
+        /* the field the click opened: the focused one, else a visible text input */
+        editing = await at(`(() => { const ok = e => e && (e.tagName == 'INPUT' || e.tagName == 'TEXTAREA' || e.isContentEditable);
+          let e = document.activeElement; if(!ok(e)) e = [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), [contenteditable=true]')].find(x => x.offsetParent && x.id != 'prompt' && !x.matches(${JSON.stringify(this.site.input)}));
+          if(!ok(e)) return false; e.focus(); if(e.select) e.select(); else { const r = document.createRange(); r.selectNodeContents(e); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } return true; })()`);
+      }
+      if(!editing) return { ok: false, why: 'Rename opened no text field' };
+
+      await this.cdp.send('Input.insertText', { text: title });
+      await sleep(150);
+      for(const type of ['keyDown', 'keyUp']) await this.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
+      await sleep(800);
+      return idIn(await read()) === idIn(title) ? { ok: true } : { ok: false, why: `the sidebar shows "${String(await read()).slice(0, 40)}" after the rename` };
+    } catch(e) {
+      return { ok: false, why: e.message };
+    }
+  }
+
+  /* true if the open chat holds the start of the request: a user turn or a tool round goes into it, no new chat */
   continues(messages, model = null) {
-    if(this.model !== model) return false;
-    const prev = messages.slice(0, -1);
-    /* a tool result is not compared: a client that clips old results to
-       save context (ollama-repl does) must not make every round a new chat,
-       the open chat saw the real result already */
-    return this.history.length > 0 && prev.length == this.history.length && prev.every((m, i) => m.role == this.history[i].role && (m.role == 'tool' || line(m) == line(this.history[i])));
+    return this.held(messages, model) >= 0;
   }
 
   /* async generator: yields the reply text as it grows, returns when idle */
@@ -407,23 +492,6 @@ class Chat {
   }
 }
 
-const strip = c => (typeof c == 'string' ? c : (c ?? []).map(p => p.text ?? '').join(''));
-
-/* text for one message, tool traffic flattened since web chats have none */
-function line(m) {
-  const c = strip(m.content);
-  if(m.role == 'tool') return `[tool result]\n${c}`;
-  if(m.tool_calls?.length) return m.tool_calls.map(t => '```tool_call\n' + JSON.stringify({ name: t.function.name, arguments: parseArgs1(t.function.arguments) }) + '\n```').join('\n');
-  return c;
-}
-
-function parseArgs1(a) {
-  try {
-    return typeof a == 'string' ? JSON.parse(a) : (a ?? {});
-  } catch(e) {
-    return {};
-  }
-}
 
 /* tool calling is emulated: the tools are described in the first prompt
    of a chat and JSON calls found in the reply become tool_calls again */
@@ -468,11 +536,12 @@ Rules: never search the web, never say you lack tools or file access, never desc
 
 const TOOL_REMINDER = '\n\n(Reminder: if you need a tool, your whole reply is one tool_call block. Never say you cannot use the tools; call them.)';
 
-/* returns { prompt, fresh }: only the last user turn if the chat already
-   holds the history, else the whole transcript flattened into one prompt */
+/* returns { prompt, fresh }: only what is new (the user turn, or the tool results of a tool round) if the chat already
+   holds the start of the conversation, else the whole transcript flattened into one prompt */
 function planPrompt(messages, chat, model = null) {
   const last = messages[messages.length - 1];
-  if(last.role == 'user' && chat.continues(messages, model)) return { prompt: line(last), fresh: false };
+  const held = chat.held(messages, model);
+  if(held >= 0) return { prompt: messages.slice(held).map(line).join('\n\n'), fresh: false };
 
   const names = { system: 'System', user: 'User', assistant: 'Assistant', tool: 'Tool' };
   const body = messages.length == 1 ? line(last) : messages.map(m => `${names[m.role] ?? m.role}: ${line(m)}`).join('\n\n') + '\n\nAssistant:';
@@ -499,13 +568,25 @@ function saveChats(list) {
   f.close();
 }
 
-/* remember the open chat of a tab (once per URL) */
-async function recordChat(site, name, chat) {
+/* remember the open chat of a tab (once per URL) and give it its designator in the site's sidebar: the title is
+   cb-xxxxxx plus the session; a rename that did not stick is tried again after the next reply, three times at most */
+async function recordChat(site, name, chat, session = null, noRename = false) {
   const { href } = await chat.pageState();
   if(!href || href == site.home || href.replace(/\/$/, '') == site.home.replace(/\/$/, '')) return;
   const list = loadChats();
-  if(list.some(c => c.url == href)) return;
-  list.push({ site: name, url: href, created: new Date().toISOString() });
+  let rec = list.find(c => c.url == href);
+  if(!rec) list.push((rec = { site: name, url: href, created: new Date().toISOString(), id: newId(), session }));
+  rec.id ??= newId();
+
+  if(site.rename && !noRename && !rec.renamed && (rec.tries ?? 0) < 3) {
+    rec.tries = (rec.tries ?? 0) + 1;
+    rec.title = titleFor(rec.id, rec.session ?? session);
+    const r = await chat.rename(rec.title);
+    rec.renamed = r.ok;
+    if(r.ok) delete rec.why;
+    else rec.why = r.why;
+  }
+
   saveChats(list);
 }
 
@@ -1187,7 +1268,7 @@ function completions(bridge) {
         return json({ error: { message: e.message } }, 504);
       } finally {
         if(cancelled) await chat.abandon();
-        else await recordChat(ACTIVE[name], name, chat).catch(() => {});
+        else await recordChat(ACTIVE[name], name, chat, ctx.session, bridge.o.noRename).catch(() => {});
         bridge.release(chat);
       }
       if(cancelled) return json({ error: { message: 'the client closed the request' } }, 499);
@@ -1314,16 +1395,16 @@ function completions(bridge) {
     );
     };
 
+    const session = req.headers.get('x-session-id') ?? req.headers.get('x-chat-bridge-conversation');
     const auto = /^auto(?::(smart|fast|reliable|cheap|balanced))?$/.exec(model);
     if(!auto) {
       const r = resolveModel(model);
       if(r.error) return json({ error: { message: r.error.message, type: 'invalid_request_error', code: r.error.code, param: 'model' } }, r.error.status);
-      return attempt(r.site, undefined, r.pick);
+      return attempt(r.site, { attempts: [], session }, r.pick);
     }
 
     /* auto: the best ready site, the next one when it refuses before any reply text (the conversation is replayed
        there as one transcript); a streamed answer that already began cannot move */
-    const session = req.headers.get('x-session-id') ?? req.headers.get('x-chat-bridge-conversation');
     const ctx = { attempts: [], session };
 
     for(const name of bridge.route(auto[1] ?? 'balanced', { tools: !!tools, session })) {
@@ -1364,6 +1445,10 @@ function parseArgs(argv) {
       o.newTabs = true;
       continue;
     }
+    if(argv[i] == '--no-rename') {
+      o.noRename = true;
+      continue;
+    }
     const m = /^--(\w+)$/.exec(argv[i].replace(/^--max-replay$/, '--maxReplay'));
     if(m && m[1] in o && m[1] != 'rest') o[m[1]] = num.has(m[1]) ? +argv[++i] : argv[++i];
     else o.rest.push(argv[i]);
@@ -1391,7 +1476,7 @@ async function main() {
     const per = {};
     for(const c of list) {
       per[c.site] = (per[c.site] ?? 0) + 1;
-      console.log(`${c.site}\t${c.created}\t${c.url}`);
+      console.log(`${c.site}\t${c.created}\t${c.id ?? '-'}\t${c.renamed ? c.title : c.why ? `(not renamed: ${c.why})` : '-'}\t${c.url}`);
     }
     console.log(Object.entries(per).map(([k, v]) => `${k}: ${v}`).join(', ') || 'no chats recorded');
     return;
@@ -1430,6 +1515,7 @@ async function main() {
         async fetch(req) {
           const path = new URL(req.url).pathname.replace(/^\/v1/, '');
           if(path == '/models') return json({ object: 'list', data: bridge.models() });
+          if(path == '/chats') return json({ object: 'list', data: loadChats() });
           if(path == '/usage') return json(bridge.usage());
           if(path == '/providers') return json(bridge.providers());
           if(path == '/quota-forecast') return json(bridge.forecast());

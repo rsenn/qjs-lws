@@ -27,6 +27,7 @@ cat > "$W/sites.json" <<JSON
   "\$replace": true,
   "fake":    { "host": "localhost:$SITE", "home": "http://localhost:$SITE/", "input": "textarea", "reply": ".reply", "name": "Fake", "context": 8000, "auto": false, "pick": { "url": "http://localhost:$SITE/?model={model}" } },
   "fakerot": { "host": "127.0.0.2:$SITE", "home": "http://127.0.0.2:$SITE/", "input": "textarea", "reply": ".reply", "auto": false, "timeout": 2, "models": ["gpt-a", "gpt-b"], "pick": { "open": "#model-open", "option": ".model-opt" } },
+  "fakename": { "host": "127.0.0.4:$SITE", "home": "http://127.0.0.4:$SITE/?names=1", "input": "textarea", "reply": ".reply", "name": "Fakename", "auto": false, "rename": true },
   "rotted": { "host": "127.0.0.1:$SITE", "home": "http://127.0.0.1:$SITE/", "input": "textarea", "reply": ".reply", "auto": false },
   "alpha":  { "host": "localhost:$SITEA", "home": "http://localhost:$SITEA/", "input": "textarea", "reply": ".reply", "rank": 1 },
   "omega":  { "host": "localhost:$SITEB", "home": "http://localhost:$SITEB/", "input": "textarea", "reply": ".reply", "rank": 2 }
@@ -43,12 +44,13 @@ for port in "$SITEA" "$SITEB"; do
   qjsm "$HERE/fake-site-server.js" "$port" "$HERE" >"$W/site-$port.log" 2>&1 </dev/null &
   PIDS+=($!)
 done
+mkdir -p "$W/home"
 wait_port "$CDP" && wait_port "$SITE" && wait_port "$SITEA" && wait_port "$SITEB" || exit 2
 # the bridge only navigates blank tabs that exist (see --new-tabs): headless
 # Chrome starts with one, two more make three chats possible
 for _ in 1 2 3 4; do curl -s -X PUT "http://127.0.0.1:$CDP/json/new?about:blank" >/dev/null; done
 
-CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json" qjsm "$HERE/../chat-bridge.js" --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 10 serve >"$W/bridge.log" 2>&1 </dev/null &
+HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json" qjsm "$HERE/../chat-bridge.js" --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 10 serve >"$W/bridge.log" 2>&1 </dev/null &
 PIDS+=($!)
 wait_port "$BRIDGE" || { cat "$W/bridge.log"; exit 2; }
 
@@ -69,7 +71,7 @@ fi
 # a restart keeps the limit the probe ran into (state.json): the site is still exhausted, with its reset time
 if [ $rc -eq 0 ]; then
   kill "${PIDS[-1]}"; wait "${PIDS[-1]}" 2>/dev/null; unset 'PIDS[-1]'
-  CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json" qjsm "$HERE/../chat-bridge.js" --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 10 serve >>"$W/bridge.log" 2>&1 </dev/null &
+  HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json" qjsm "$HERE/../chat-bridge.js" --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 10 serve >>"$W/bridge.log" 2>&1 </dev/null &
   PIDS+=($!)
   wait_port "$BRIDGE" || { cat "$W/bridge.log"; exit 2; }
   if curl -s "http://127.0.0.1:$BRIDGE/v1/models" | grep -q '"execution_status":"exhausted"'; then echo "✅ a restart keeps the cooldown"; else echo "❌ a restart forgot the cooldown"; rc=1; fi

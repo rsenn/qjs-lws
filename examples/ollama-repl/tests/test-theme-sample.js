@@ -4,7 +4,7 @@ import { exit } from 'std';
 import { stringWidth, stripAnsi } from 'terminal';
 import { sgrLines } from 'terminal/sgr';
 import { piped } from '../lib/ansi.js';
-import { ENTRIES, getColor, loadTheme, onThemeChange, setColor, themeOverrides } from '../lib/palette.js';
+import { ENTRIES, getColor, getPanelMode, loadTheme, onThemeChange, setColor, setPanelMode, themeOverrides } from '../lib/palette.js';
 import { MAX_ENTRIES, cellMap, entryAt, entryOfColor, marker, usedEntries } from '../lib/tui/theme-cellmap.js';
 import { SAMPLE_TOOLS, sampleLines } from '../lib/tui/theme-sample.js';
 
@@ -170,5 +170,18 @@ check('esc leaves it', edit.focus === 'list');
 edit.cols = 80;
 edit.key('\t');
 check('narrow: tab still goes to the picker', edit.focus === 'picker');
+
+/* a panel type in `both` mode: the cell map is built with the mode as it is, and the border and the background cells both map to its entry */
+{
+  const before = JSON.stringify(themeOverrides());
+  setPanelMode('info', 'both');
+  const both = cellMap(100);
+  check('the mode is still both after the map', getPanelMode('info') === 'both');
+  check('the type is on the map in both mode', usedEntries(both).has(idx('PANEL.info')));
+  const cells = both.rows.flat().filter(c => c.fg === idx('PANEL.info') || c.bg === idx('PANEL.info'));
+  check('border cells and background cells map to it', cells.some(c => c.fg === idx('PANEL.info')) && cells.some(c => c.bg === idx('PANEL.info')));
+  setPanelMode('info', 'border');
+  loadTheme(JSON.parse(before));
+}
 
 console.log('test-theme-sample: ok');

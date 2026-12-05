@@ -169,6 +169,23 @@ await check('site/model picks the model by URL, and each model has its own chat'
   expect(plain.choices[0].message.content == 'pong', 'back to the default: ' + plain.choices[0].message.content);
 });
 
+await check('a new chat is renamed to a designator in the sidebar and recorded', async () => {
+  const hdr = { 'x-session-id': 'sess-1' };
+  const r = await ask('fakename', '[[pong]]', {}, hdr);
+  expect(r.status == 200, 'status ' + r.status);
+  const chats = await (await fetch(`${base}/chats`)).json();
+  const mine = chats.data.filter(c => c.site == 'fakename');
+  expect(mine.length == 1, 'records: ' + JSON.stringify(chats.data));
+  expect(mine[0].renamed === true, 'not renamed: ' + (mine[0].why ?? JSON.stringify(mine[0])));
+  expect(/^cb-[0-9a-f]{6} sess-1$/.test(mine[0].title), 'title ' + mine[0].title);
+
+  /* the next turn of the same conversation goes into the same chat: no new record, the title stays */
+  const r2 = await call({ model: 'fakename', messages: [{ role: 'user', content: '[[pong]]' }, { role: 'assistant', content: 'pong' }, { role: 'user', content: '[[pong]]' }] }, hdr);
+  expect(r2.status == 200, 'status ' + r2.status);
+  const after = (await (await fetch(`${base}/chats`)).json()).data.filter(c => c.site == 'fakename');
+  expect(after.length == 1 && after[0].url == mine[0].url && after[0].title == mine[0].title, 'the chat was not continued: ' + JSON.stringify(after));
+});
+
 await check('site/model picks the model in the menu of the page', async () => {
   const a = await (await ask('fakerot/gpt-b', '[[pong]]')).json();
   expect(a.choices[0].message.content == '(gpt-b) pong', a.choices[0].message.content);

@@ -2048,7 +2048,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       return result.content;
     }
 
-    if(ui.verbose && !opts.quiet && !tui?.active) console.log(dim(result.toolCalls.map(tc => `(${tc.name} ${JSON.stringify(tc.args).slice(0, 160)})`).join('\n')));
+    if(!opts.quiet && !tui?.active) console.log(dim(result.toolCalls.map(tc => `(${tc.name} ${JSON.stringify(tc.args).slice(0, 160)})`).join('\n')));
 
     let repeats = 0;
 
@@ -2091,7 +2091,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
 
       if(!opts.quiet) {
         if(tui?.active) toolPanel = livePanel(`⚙ ${tc.name} · running`, colorArgs(tc.args), { type: 'tool', kind: 1 });
-        else if(ui.verbose) console.log(toolLine(tc.name, tc.args ?? {}));
+        else console.log(toolLine(tc.name, tc.args ?? {}));
       }
 
       /* Handle special tools that need access to repl.js context */
@@ -2174,6 +2174,8 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         console.log(dim(`[${tc.name} result, ${output.length} chars]`));
         console.log(piped ? shown : colorContent(shown, { code: tc.name === 'read_file' }));
         if(lines.length > 200) console.log(dim(`... (${lines.length - 200} more lines)`));
+      } else if(!opts.quiet) {
+        console.log(toolResult(output));
       }
       control?.activity('toolresult', { name: tc.name, text: String(output).slice(0, 2000) });
       log.toolResults(`${tc.name}(${JSON.stringify(tc.args)})\n${output}`);
@@ -5982,7 +5984,7 @@ async function main() {
      captures stdout and would swallow the streamed reply). Piped input keeps its order. */
   if(!piped) {
     const GATEWAY_VIEW = /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models))?(\s|$)/;
-    const INSTANT = [GATEWAY_VIEW, /^\/budget(\s|$)/, /^\/usage\s+history(\s|$)/, /^\/events(\s|$)/, /^\/verbose(\s|$)/, /^\/split(\s|$)/, /^\/(mouse|stream|diff|log|view|export)(\s|$)/, /^\/(remote-control|listen)(\s|$)/, /^\/run\s/, /^\/(model|provider)$/, /^\/(fallback|handoff-model)(\s|$)/, /^\/route(\s+list)?$/, /^\/brief\s+show$/, /^\/proxy(\s+(on|off|keyless))?$/, /^\/(help|keys|shortcuts|status|usage|about|tools|mode|last|requests)(\s|$)/, /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models)\b.*)?$/, /^\/standby(\s+(on|off))?$/, /^\/delegate(\s+(on|off|add|remove|pin)\b.*)?$/, /^\/config(\s+(set|unset)\b.*)?$/, /^\/skill(\s+loaded)?$/, /^\/rename(\s|$)/, /^\/queue(\s|$)/, /^\/(context|files)(\s|$)/, /^\/system$/, /^\/cd(\s|$)/, /^\/model\s+list\b/, /^\/model\s+health\b/];
+    const INSTANT = [GATEWAY_VIEW, /^\/budget(\s|$)/, /^\/usage\s+history(\s|$)/, /^\/events(\s|$)/, /^\/verbose(\s|$)/, /^\/split(\s|$)/, /^\/(mouse|stream|diff|log|view|export)(\s|$)/, /^\/(remote-control|listen)(\s|$)/, /^\/run\s/, /^\/(model|provider)$/, /^\/(fallback|handoff-model)(\s|$)/, /^\/route(\s+list)?$/, /^\/brief\s+show$/, /^\/proxy(\s+(on|off|keyless))?$/, /^\/(help|keys|shortcuts|status|usage|about|tools|mode|last|requests)(\s|$)/, /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models)\b.*)?$/, /^\/standby(\s+(on|off))?$/, /^\/delegate(\s+(on|off|add|remove|pin)\b.*)?$/, /^\/config(\s+(set|unset)\b.*)?$/, /^\/skill(\s+loaded)?$/, /^\/rename(\s|$)/, /^\/queue(\s|$)/, /^\/(context|files)(\s|$)/, /^\/system$/, /^\/cd(\s|$)/, /^\/model\s+list\b/, /^\/model\s+health\b/, /^\/model\s+(skip|unskip)(\s|$)/, /^\/(theme|sessions|env)(\s|$)/];
     repl.immediate = line => INSTANT.some(re => re.test(line.trim()));
     /* a /gateway view typed while the model works goes to the background report, the rest runs as it is */
     repl.onImmediate = line => (GATEWAY_VIEW.test(line.trim()) ? reportLine(line) : runLine(line));

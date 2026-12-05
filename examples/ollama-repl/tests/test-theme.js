@@ -139,7 +139,24 @@ loadTheme({});
   check('the key line names m on a panel row', ed.frame().some(l => l.includes('m border/fill')));
   ed.key('\r');
   ed.key('m');
-  check('m works in the picker', getPanelMode('info') === 'border' && ed.focus === 'picker');
+  check('m works in the picker: fill goes to both', getPanelMode('info') === 'both' && ed.focus === 'picker' && row('PANEL.info').endsWith('[both]'));
+  ed.cols = 180; /* the key line of the picker is cut at the width */
+  check('the key line names b in both mode too', ed.frame().some(l => l.includes('b border/background')));
+  ed.cols = 80;
+
+  /* both mode: the picker edits the border colour, b switches it to the background colour and back */
+  const border0 = getColor('PANEL.info.border');
+  const fill0 = getColor('PANEL.info.fill');
+  ed.key('\x1b[1;5C');
+  check('both mode: the picker edits the border colour', getColor('PANEL.info.border') !== border0 && getColor('PANEL.info.fill') === fill0 && ed.frame().some(l => l.includes('editing border')));
+  ed.key('b');
+  ed.key('\x1b[1;5C');
+  check('b: the picker edits the background colour', getColor('PANEL.info.fill') !== fill0 && ed.side === 'fill' && ed.frame().some(l => l.includes('editing background')));
+  check('both colours show in the drawn panel', JSON.stringify(panelStyle('info')) === JSON.stringify({ kind: 'box', border: getColor('PANEL.info.border'), background: getColor('PANEL.info.fill') }));
+  ed.key('b');
+  check('b again: back to the border colour', ed.side === 'border');
+  ed.key('m');
+  check('m from both: back to border, the side is reset', getPanelMode('info') === 'border' && ed.side === 'border');
   ed.key('\r');
   setColor('PANEL.info', '#010203');
   ed.key('r');

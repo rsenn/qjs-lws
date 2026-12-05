@@ -16,3 +16,9 @@
 
     note: send a pinned model into a 429 with Retry-After, compare the hop line and /events
 
+
+- startup-blocks-on-unanswered-connection (repl.js:4322): the start does await updateCtxWindow() before anything is drawn, and for the ollama provider (and the gateway) that is an http request with no time limit; against a server that accepts the connection and never answers the screen stays blank for good (confirmed 2026-12-04 with a python socket server that accepts and holds, 8 s and more without a prompt), so no command, not even /theme or /exit, can be typed
+
+    qjsm repl.js --provider ollama --host 127.0.0.1 --port 18555 --model x   (with something listening on 18555 that never replies)
+
+    note: the same server that answers /api/tags and holds only /api/chat starts fine, and /theme then opens at once while the first prompt hangs
