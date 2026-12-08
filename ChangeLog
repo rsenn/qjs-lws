@@ -1,5 +1,20 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/connect.js (connect): New. Bun.connect() for TCP and UNIX
+	(+path) client sockets on the raw role, with its own Socket class
+	(write, graceful end, flush, data, remoteAddress, readyState) and a
+	shared context released with the last socket. Handles lws running a
+	UNIX connect inside clientConnect(), and detects the silent failure
+	of a missing UNIX path.
+
+	* tests/unittests/test-connect.js: New. TCP and UNIX echo, write/end/
+	close order, data passthrough, newline-delimited JSON exchange, refused
+	connection and missing path errors.
+
+	* doc/js/bun.md, doc/api-compatibility.md, TODO.md, BUGS: connect()
+	design record and status; two bugs filed (unix-connect-failure-silent,
+	tcpsocket-unix-connect-throws).
+
 	* CMakeLists.txt: Drop the ollama-repl install rules and the rewrite
 	of its lib/ (the project moved to ~/Sources/ollama-repl and installs
 	itself).
