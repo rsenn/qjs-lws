@@ -1,4 +1,20 @@
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/listen.js (listen): New. Bun.listen() for TCP and UNIX
+	listeners on the raw role, one private context per listener, accepted
+	sockets share connect()'s Socket class; stop() defers the context
+	destroy, removes the UNIX path, a stale socket file is replaced.
+
+	* lib/connect.js (Socket): Export the class for lib/listen.js.
+
+	* tests/unittests/test-listen.js: New. TCP and UNIX echo against
+	connect() clients, socket.data, close ordering, server end(),
+	stop(), stale socket file, stop() inside a handler, missing target.
+
+	* doc/js/bun.md, doc/api-compatibility.md, TODO.md: listen() design
+	record and status.
 
 	* lws-tcpinfo.c, lws-tcpinfo.h: New. lwsjs_tcpinfo() reads state,
 	cumulative bytes sent and received and the smoothed RTT of a TCP

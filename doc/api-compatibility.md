@@ -394,6 +394,14 @@ The Bun.js API compatibility is **partial**, with significant gaps in:
 `timeout`, `end` handler, `reload`, `ref`/`unref`, `tls`. Design in
 `doc/js/bun.md`.
 
+### Bun.listen() (`lib/listen.js`)
+
+`listen({ hostname, port } | { unix }, socket: {...}, data)` returns
+`{ stop(), hostname, port, unix, ref(), unref() }`; accepted sockets are the
+same class as `connect()`'s. Differences: `stop()` also closes open
+connections (no `stop(true)` distinction), `port: 0` is not resolved to the
+bound port, no `tls`/`reload`/`timeout`. Design in `doc/js/bun.md`.
+
 ### TCP Listener
 
 **Conformance**: Low (40%)
