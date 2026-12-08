@@ -2,14 +2,21 @@
 
 ## Open threads
 
-- OPEN: tests/unittests/test-connect.js skips under bare qjs (the sockets module cannot be initialized there), so ctest gives no coverage for lib/connect.js; run it with qjsm. Needs an echo server that bare qjs can run (e.g. lws raw listener for TCP; UNIX has no lws listener).
-
 - DONE: per-context socket registry (doc/DESIGN.md "Socket and
   context registries"): LWSContext `sockets` list, `ctx.sockets()`, static
-  `LWSContext.sockets()` / `.contexts`; examples/ollama-repl/lib/project/resources.js
-  uses it, with `ss` kept for the byte counters, rtt, kernel state and unix
-  sockets. Postponed: bytes sent/received counted on LWSSocket (to drop `ss`
-  from the status pane), a `{ vhost }` filter, a per-runtime context registry.
+  `LWSContext.sockets()` / `.contexts`. Postponed: a `{ vhost }` filter, a
+  per-runtime context registry.
+
+- IN PROGRESS (2026-12-08): `LWSSocket.tcpInfo`, kernel TCP_INFO metering to
+  drop `ss` from the phalanx status/net panes (doc/DESIGN.md "Socket
+  metering"). Steps: (1) lws-tcpinfo.c + `tcpInfo` getter in lws-socket.c
+  [done], (2) test tests/unittests/test-tcpinfo.js, doc/native/LWSSocket.md,
+  ChangeLog [done], (3) build + install lws.so [done, /usr/local],
+  (4) tell the phalanx session that `s.tcpInfo` exists [done],
+  (5) phalanx side: resources.js drops ownSockets/joinLws, repl.js poll
+  loop becomes cheap [open, other repo, phalanx session]. Postponed: JS-counter fallback for
+  the browser/WASM port (same `{ bytesSent, bytesReceived, bufferedAmount }`
+  shape), unix sockets and recvQ (dropped on purpose).
 
 - DONE: SSL wiring (user decisions 2026-11-26): LibreSSL dropped entirely
   (BuildLibreSSL.cmake, FindLibreSSL.cmake removed, BUILD_LIBRESSL became

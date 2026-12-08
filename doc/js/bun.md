@@ -284,11 +284,12 @@ Design decisions (recorded before the implementation, 2026-12-08):
   write that left the pipe choked has been flushed. `end()` is graceful:
   it closes only after queued writes are out (a plain `wsi.close()` right
   after `write()` loses the data - covered by the test).
-- A connect to a missing UNIX path makes lws return a dead socket without
-  any callback (BUGS: unix-connect-failure-silent); connect() detects
-  `wsi.fd === -1` and rejects itself. `TCPSocket` cannot connect to UNIX
-  paths at all (BUGS: tcpsocket-unix-connect-throws), which is why connect()
-  has its own socket class instead of wrapping `TCPSocket`.
+- A connect that lws fails at once (a missing UNIX path) returns NULL from
+  lws_client_connect_via_info() and, by lws's contract, calls no error
+  callback; `clientConnect()` therefore throws, and connect() turns that
+  into the rejection plus `connectError`/`error`. `TCPSocket` also works
+  over `+path` now (its 'open' is delivered on a microtask, since lws
+  opens a UNIX connection inside the constructor).
 - Not wired (documented gaps): `end` handler, `timeout`, `reload`, `ref`/
   `unref`, `tls`. No listening side: `Bun.listen({ unix })` is still
   unsupported (the raw listen path has no UNIX wiring).
