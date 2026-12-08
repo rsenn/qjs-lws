@@ -1,8 +1,0 @@
-- unix-connect-failure-silent (lws-context.c:925): the result of lws_client_connect_via_info() is ignored, so a client connect that fails at once (a UNIX path that does not exist, address starting with +) returns a dead LWSSocket with fd -1 and never calls the error callback. Confirmed with a raw clientConnect to a missing socket path: nothing fires and the context keeps the loop alive. lib/connect.js works around it by checking wsi.fd === -1.
-
-    // import { createContext } from 'lws/context.js'; raw protocol with error(w, m) logging
-    ctx.clientConnect({ address: '+/run/user/1000/missing.sock', port: 0, method: 'RAW', protocol: 'raw' }) // fd -1, no error callback
-
-- tcpsocket-unix-connect-throws (lib/tcpsocket.js:137): for a UNIX address (+path) lws runs the raw connected callback inside clientConnect(), before TCPSocket has registered the wsi in its socket mapper, so the open handler fails with cannot set property readyState of undefined. Confirmed with new TCPSocket({ address: '+/run/user/1000/x.sock', port: 0 }); use lib/connect.js for UNIX sockets.
-
-    new TCPSocket({ address: '+/run/user/1000/x.sock', port: 0 }) // TypeError in open()

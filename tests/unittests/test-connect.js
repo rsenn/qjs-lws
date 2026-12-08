@@ -1,12 +1,15 @@
-/* Bun.connect() (lib/connect.js): TCP and UNIX against an in-process
-   `sockets` echo server. Run: qjsm tests/unittests/test-connect.js */
+/* Bun.connect() (lib/connect.js): TCP and UNIX against in-process lws raw
+   echo servers. Run: qjsm tests/unittests/test-connect.js */
 import { connect } from '../../lib/connect.js';
-import { setReadHandler, setTimeout, remove } from 'os';
+import { TCPSocket } from '../../lib/tcpsocket.js';
+import { setTimeout, remove } from 'os';
+import { LWS_SERVER_OPTION_UNIX_SOCK, LWS_SERVER_OPTION_ONLY_RAW } from 'lws.so';
+import createContext from '../../lib/lws/context.js';
+import { raw } from '../../lib/lws/protocols.js';
 import { exit } from 'std';
 
 /* bare qjs has no TextEncoder/TextDecoder */
 const dec = { decode: b => decodeURIComponent(escape(String.fromCharCode(...new Uint8Array(b)))) };
-const enc = s => Uint8Array.from(unescape(encodeURIComponent(s)), c => c.charCodeAt(0));
 let failed = 0;
 const check = (name, ok, extra = '') => {
   console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + extra));
@@ -15,54 +18,31 @@ const check = (name, ok, extra = '') => {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout: ' + what)), ms))]);
 
-/* echo server; `onData(bytes, conn)` may replace the default echo, `received` collects all bytes */
-function server(family, addr, { echo = true } = {}) {
-  const lsock = new Socket(family, SOCK_STREAM);
+/* raw echo server on a TCP port or a UNIX path (`target`: { port } | { unix });
+   `received` collects what arrived, `conns` the open server-side wsis */
+function server(target, { echo = true } = {}) {
   const received = [];
   const conns = [];
-
-  lsock.bind(addr);
-  lsock.listen(5);
-  setReadHandler(lsock.fd, () => {
-    const c = lsock.accept(new SockAddr());
-
-    conns.push(c);
-    setReadHandler(c.fd, () => {
-      const buf = new ArrayBuffer(65536);
-      let n;
-
-      try {
-        n = c.recv(buf);
-      } catch(e) {
-        n = -1; /* ECONNRESET: peer closed a UNIX socket with unread data */
-      }
-
-      if(n <= 0) {
-        setReadHandler(c.fd, null);
-        try { c.close(); } catch(e) {}
-        return;
-      }
-      received.push(dec.decode(buf.slice(0, n)));
-      try {
-        if(echo) c.send(buf.slice(0, n));
-      } catch(e) {} /* EPIPE once the client has closed */
-    });
+  const ctx = createContext({
+    ...(target.unix ? { port: 0, iface: target.unix, options: LWS_SERVER_OPTION_UNIX_SOCK | LWS_SERVER_OPTION_ONLY_RAW } : { port: target.port, iface: '127.0.0.1', options: LWS_SERVER_OPTION_ONLY_RAW }),
+    listenAcceptRole: 'raw-skt',
+    listenAcceptProtocol: 'raw',
+    protocols: [
+      {
+        name: 'raw',
+        ...raw({
+          open: wsi => void conns.push(wsi),
+          message: (wsi, data) => {
+            received.push(dec.decode(data));
+            if(echo) wsi.write(data);
+          },
+          close: wsi => void conns.splice(conns.indexOf(wsi), 1),
+        }),
+      },
+    ],
   });
 
-  return {
-    received,
-    conns,
-    stop() {
-      setReadHandler(lsock.fd, null);
-      lsock.close();
-      for(const c of conns) {
-        try {
-          setReadHandler(c.fd, null);
-          c.close();
-        } catch(e) {}
-      }
-    },
-  };
+  return { received, conns, stop: () => ctx.destroy() };
 }
 
 const sockPath = '/run/user/1000/qjslws-test-connect-' + Date.now() + '.sock';
@@ -113,32 +93,16 @@ async function roundTrip(label, target, srv) {
   check(label + ': data written before end() reaches the server', srv.received.join('').endsWith('last\n'), JSON.stringify(srv.received));
 }
 
-/* the echo servers need the `sockets` module, which a bare qjs cannot initialize: skip there */
-let Socket, SockAddr, AF_INET, AF_UNIX, SOCK_STREAM;
-
 async function main() {
-  try {
-    ({ Socket, SockAddr, AF_INET, AF_UNIX, SOCK_STREAM } = await import('sockets'));
-    new SockAddr(AF_INET, '127.0.0.1', 0);
-  } catch(e) {
-    console.log('skipped: sockets module unavailable (' + e.message + ')');
-    exit(0);
-  }
-
   /* TCP */
-  const addr = new SockAddr(AF_INET, '127.0.0.1', 0);
-  const probe = new Socket(AF_INET, SOCK_STREAM);
+  const port = 20000 + Math.floor(Math.random() * 30000);
 
-  probe.bind(addr);
-  const port = probe.local.port;
-  probe.close();
-
-  let srv = server(AF_INET, new SockAddr(AF_INET, '127.0.0.1', port));
+  let srv = server({ port });
   await roundTrip('tcp', { hostname: '127.0.0.1', port }, srv);
   srv.stop();
 
   /* hostname resolution (async DNS: no fd yet when clientConnect returns) */
-  srv = server(AF_INET, new SockAddr(AF_INET, '127.0.0.1', port));
+  srv = server({ port });
   {
     let err;
     const s = await withTimeout(connect({ hostname: 'localhost', port, socket: {} }), 3000, 'localhost').catch(e => (err = e));
@@ -150,13 +114,44 @@ async function main() {
   srv.stop();
 
   /* UNIX */
-  srv = server(AF_UNIX, new SockAddr(AF_UNIX, sockPath));
+  srv = server({ unix: sockPath });
   await roundTrip('unix', { unix: sockPath }, srv);
   srv.stop();
-  try { remove(sockPath); } catch(e) {}
+  try {
+    remove(sockPath);
+  } catch(e) {}
+
+  /* TCPSocket over a UNIX path: lws opens it inside the constructor (formerly tcpsocket-unix-connect-throws) */
+  srv = server({ unix: sockPath });
+  {
+    const ev = [];
+    const s = new TCPSocket({ address: '+' + sockPath, port: 0 });
+
+    s.onopen = () => (ev.push('open'), s.write('ping\n'));
+    s.onmessage = e => (ev.push('msg:' + dec.decode(e.data)), s.close());
+    s.onclose = () => ev.push('close');
+    await sleep(300);
+    check('TCPSocket unix: open, echo, close', ev.join() === 'open,msg:ping\n,close', JSON.stringify(ev));
+  }
+  srv.stop();
+  try {
+    remove(sockPath);
+  } catch(e) {}
+
+  /* a connect that lws fails at once throws instead of staying silent (formerly unix-connect-failure-silent) */
+  {
+    let thrown;
+
+    try {
+      new TCPSocket({ address: '+/run/user/1000/qjslws-does-not-exist.sock', port: 0 });
+    } catch(e) {
+      thrown = e;
+    }
+    check('TCPSocket: missing unix path throws', thrown instanceof Error && /failed/.test(thrown.message), String(thrown?.message));
+  }
 
   /* chunk boundaries kept + newline-delimited JSON exchange (control-socket shape) */
-  srv = server(AF_UNIX, new SockAddr(AF_UNIX, sockPath), { echo: false });
+  srv = server({ unix: sockPath }, { echo: false });
   {
     const lines = [];
     let buf = '';
@@ -175,7 +170,7 @@ async function main() {
     });
     await sleep(50);
     const c = srv.conns[0];
-    const reply = s => c.send(enc(s).buffer);
+    const reply = s => c.write(s);
 
     sock.write(JSON.stringify({ op: 'hello', id: 1 }) + '\n');
     await sleep(50);
@@ -189,7 +184,9 @@ async function main() {
     await sleep(50);
   }
   srv.stop();
-  try { remove(sockPath); } catch(e) {}
+  try {
+    remove(sockPath);
+  } catch(e) {}
 
   /* chunk preservation: two separate sends arrive as received (no joining across reads is promised, no splitting) */
   /* errors: refused TCP, missing UNIX path */

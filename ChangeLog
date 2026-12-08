@@ -15,6 +15,26 @@
 	* doc/DESIGN.md (Socket metering), doc/native/LWSSocket.md, TODO.md:
 	Document the tcpInfo decision and getter.
 
+	* lws-context.c (lwsjs_client_connect): Throw when
+	lws_client_connect_via_info() returns NULL (a connect that failed at
+	once, e.g. a missing UNIX socket path): lws calls no error callback
+	for it, so the failure was silent and the context stayed alive.
+
+	* lib/tcpsocket.js (TCPSocket.#create): A client wsi that lws opens
+	inside clientConnect() (UNIX +path) is claimed by the socket being
+	connected, and its 'open' event is dispatched on a microtask so the
+	caller can attach handlers first.
+
+	* lib/connect.js (connect): Reject on the clientConnect() exception
+	instead of checking for fd -1.
+
+	* tests/unittests/test-connect.js: Use lws raw listeners (TCP and
+	UNIX) instead of the sockets module, which test-imports.js does not
+	allow; add TCPSocket over a UNIX path and a missing-path throw.
+
+	* BUGS: Remove unix-connect-failure-silent and
+	tcpsocket-unix-connect-throws (fixed).
+
 	* lib/connect.js (connect, lookup): Apply the dead-socket (fd -1)
 	check to UNIX targets only, since a hostname may have no fd while DNS
 	is pending, and let an unregistered wsi be claimed only if it is a

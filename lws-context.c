@@ -1,4 +1,6 @@
 #define _XOPEN_SOURCE 600
+#include <string.h>
+#include <errno.h>
 #include <quickjs-compat.h>
 #include <cutils.h>
 #include <list.h>
@@ -922,10 +924,23 @@ lwsjs_client_connect(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
 
   sock->uri = uri;
 
-  lws_client_connect_via_info(&info);
+  /* NULL means the connect failed at once (e.g. a UNIX socket path that
+     does not exist) and, by lws's contract, CLIENT_CONNECTION_ERROR is not
+     called for it: the caller has to report it, so throw */
+  struct lws* wsi = lws_client_connect_via_info(&info);
+  int err = errno;
 
   client_connect_info_free(JS_GetRuntime(ctx), &info);
   JS_FreeValue(ctx, obj);
+
+  if(!wsi) {
+    /* throw first: the message is copied, and freeing ret frees sock->uri */
+    JSValue ex = JS_ThrowInternalError(ctx, "client connect to %s failed%s%s", sock->uri ? sock->uri : "(null)", err ? ": " : "", err ? strerror(err) : "");
+
+    JS_FreeValue(ctx, ret);
+    return ex;
+  }
+
   return ret;
 }
 
