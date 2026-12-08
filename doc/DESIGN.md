@@ -32,3 +32,40 @@ reference to the context or the socket, so a static entry point is needed.
 
 Open: a `{ vhost }` filter for `ctx.sockets()`; a per-runtime context
 registry instead of the process-wide list.
+
+## Socket metering: `LWSSocket.tcpInfo`
+
+Rule (user decision 2026-12-08, "Option C"): per-socket byte counters, RTT
+and TCP state come from the kernel, not from JS or lws counters, through
+one getter on `LWSSocket`.
+
+- `socket.tcpInfo` returns `{ state, bytesSent, bytesReceived, rtt,
+  bufferedAmount }`, or `undefined` where the kernel offers nothing
+  (non-Linux, a wsi without an fd, a non-TCP fd such as UDP or a UNIX
+  socket).
+- `bytesSent`, `bytesReceived`: cumulative wire bytes from `TCP_INFO`
+  (`tcpi_bytes_sent`, `tcpi_bytes_received`), the very numbers
+  `ss -ti` prints as `bytes_sent` / `bytes_received`, so TLS records and
+  HTTP headers are counted. They are totals, never per-interval, because
+  a consumer derives rates from deltas between polls. `tcpi_bytes_sent`
+  and not `tcpi_bytes_acked`: parity with `ss`, and it counts what was
+  sent even when not yet acknowledged.
+- `rtt`: smoothed RTT in milliseconds (`tcpi_rtt` is microseconds), a
+  number with fractions, as `ss` shows it.
+- `state`: kernel TCP state as the `ss` name (`ESTAB`, `SYN-SENT`,
+  `CLOSE-WAIT`, ...).
+- `bufferedAmount`: the existing `socket.bufferedAmount`, repeated so the
+  one object has the whole shape. The shape `{ bytesSent, bytesReceived,
+  rtt?, bufferedAmount }` is the accessor contract: a JS-counter
+  implementation (browser/WASM port, no kernel) fills the same fields and
+  leaves `rtt` out.
+- It is a getter that does one `getsockopt()` per access, no polling and
+  no state kept in the binding. Linux only (`#ifdef __linux__`); the
+  `struct tcp_info` of `<linux/tcp.h>` is used because glibc's copy ends
+  before `tcpi_bytes_*`, so the call sits in its own file
+  (`lws-tcpinfo.c`) that must not include `<netinet/tcp.h>`.
+- `LWSContext.sockets()` is unchanged: it returns the `LWSSocket` objects,
+  and a consumer reads `s.tcpInfo`, `s.local`, `s.peer`, `s.protocol`,
+  `s.id` off them.
+- Accepted losses against `ss`: UNIX sockets, `recvQ`, descriptors that are
+  not an `LWSSocket`.

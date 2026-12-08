@@ -4,6 +4,7 @@
 #include "lws-sockaddr46.h"
 #include "lws.h"
 #include "js-utils.h"
+#include "lws-tcpinfo.h"
 #include <assert.h>
 #if !defined(_WIN32)
 #include <sys/socket.h>
@@ -1627,6 +1628,7 @@ enum {
   PROP_SEND_PIPE_CHOKED,
   PROP_PEER_CERTIFICATE,
   PROP_TLS_SESSION_REUSED,
+  PROP_TCP_INFO,
 #ifdef LWS_WITH_CONMON
   PROP_CONMON,
 #endif
@@ -1985,6 +1987,25 @@ lwsjs_socket_get(JSContext* ctx, JSValueConst this_val, int magic) {
       break;
     }
 
+    case PROP_TCP_INFO: {
+      /* kernel counters, undefined where there are none (doc/DESIGN.md
+         "Socket metering") */
+      struct lwsjs_tcpinfo ti;
+      lws_sockfd_type fd = s->wsi ? lws_get_socket_fd(s->wsi) : -1;
+
+      if(fd == -1 || lwsjs_tcpinfo((int)fd, &ti) == -1)
+        break;
+
+      ret = JS_NewObject(ctx);
+
+      JS_SetPropertyStr(ctx, ret, "state", JS_NewString(ctx, ti.state));
+      JS_SetPropertyStr(ctx, ret, "bytesSent", JS_NewFloat64(ctx, (double)ti.bytes_sent));
+      JS_SetPropertyStr(ctx, ret, "bytesReceived", JS_NewFloat64(ctx, (double)ti.bytes_received));
+      JS_SetPropertyStr(ctx, ret, "rtt", JS_NewFloat64(ctx, ti.rtt_ms));
+      JS_SetPropertyStr(ctx, ret, "bufferedAmount", JS_NewInt64(ctx, (int64_t)s->write_buffered));
+      break;
+    }
+
     case PROP_PEER_CERTIFICATE: {
       uint8_t buf[WSI_CERT_INFO_BUF_SIZE];
       union lws_tls_cert_info_results* r = (union lws_tls_cert_info_results*)buf;
@@ -2076,6 +2097,7 @@ static const JSCFunctionListEntry lws_socket_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("sendPipeChoked", lwsjs_socket_get, 0, PROP_SEND_PIPE_CHOKED),
     JS_CGETSET_MAGIC_DEF("tlsSessionReused", lwsjs_socket_get, 0, PROP_TLS_SESSION_REUSED),
     JS_CGETSET_MAGIC_DEF("peerCertificate", lwsjs_socket_get, 0, PROP_PEER_CERTIFICATE),
+    JS_CGETSET_MAGIC_DEF("tcpInfo", lwsjs_socket_get, 0, PROP_TCP_INFO),
 #ifdef LWS_WITH_CONMON
     JS_CGETSET_MAGIC_DEF("conmon", lwsjs_socket_get, 0, PROP_CONMON),
 #endif

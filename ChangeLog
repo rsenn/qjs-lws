@@ -1,5 +1,20 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-tcpinfo.c, lws-tcpinfo.h: New. lwsjs_tcpinfo() reads state,
+	cumulative bytes sent and received and the smoothed RTT of a TCP
+	socket through getsockopt(TCP_INFO); Linux only. Kept in its own file
+	because struct tcp_info of <linux/tcp.h>, the one with tcpi_bytes_*,
+	clashes with glibc's <netinet/tcp.h>.
+
+	* lws-socket.c (lwsjs_socket_get): New getter tcpInfo ({ state,
+	bytesSent, bytesReceived, rtt, bufferedAmount }, undefined where the
+	kernel has no TCP_INFO), so a status pane can drop its ss polling.
+
+	* tests/unittests/test-tcpinfo.js: New.
+
+	* doc/DESIGN.md (Socket metering), doc/native/LWSSocket.md, TODO.md:
+	Document the tcpInfo decision and getter.
+
 	* lib/connect.js (connect, lookup): Apply the dead-socket (fd -1)
 	check to UNIX targets only, since a hostname may have no fd while DNS
 	is pending, and let an unregistered wsi be claimed only if it is a
