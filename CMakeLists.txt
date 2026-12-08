@@ -951,12 +951,7 @@ if(NOT CMAKE_INSTALL_BINDIR)
   set(CMAKE_INSTALL_BINDIR "bin")
 endif(NOT CMAKE_INSTALL_BINDIR)
 
-install(PROGRAMS examples/ollama-repl/repl.js
-        DESTINATION "${CMAKE_INSTALL_BINDIR}"
-        RENAME ollama-repl)
-install(PROGRAMS examples/ollama-repl/ctl.js
-        DESTINATION "${CMAKE_INSTALL_BINDIR}"
-        RENAME ollama-repl-ctl)
+# ollama-repl moved to its own repository (~/Sources/ollama-repl, own CMakeLists.txt).
 
 set(SRC_JS "${CMAKE_CURRENT_SOURCE_DIR}/examples/search.js")
 set(BIN_JS "${CMAKE_CURRENT_BINARY_DIR}/search.js")
@@ -983,50 +978,6 @@ add_custom_command(
 )
 
 add_custom_target(generate_chat_bridge_js ALL DEPENDS "${BIN_CHAT_BRIDGE_JS}")
-
-# examples/ollama-repl/lib/*.js import the project's own lib/lws/*.js by a
-# relative, in-repo path (../../../lib/lws/...) that only resolves next to
-# this source tree - once installed, lib/ goes dir-less ('file.js') and
-# lib/lws/ goes under 'lws/' (see the JS_LIB_FILES/JS_LIB_FETCH_FILES
-# install() rules above), so the copies installed alongside the ollama-repl
-# executable need those two import paths rewritten to match. For now these
-# land in bin/lib/ (next to the renamed entry script above, which imports
-# them as './lib/*.js') rather than merged into QUICKJS_JS_MODULE_DIR -
-# they're example-specific, not general-purpose library modules.
-set(OLLAMA_REPL_LIB_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/ollama-repl-lib")
-# Wiped and regenerated every configure - otherwise a source file renamed or
-# removed from examples/ollama-repl/lib/ (e.g. glob.js -> match.js) leaves
-# its stale rewritten copy behind here, and the *.js glob two steps down
-# installs it right alongside the real one (confirmed directly: both
-# glob.js and match.js ended up in bin/lib/ after that exact rename).
-file(REMOVE_RECURSE "${OLLAMA_REPL_LIB_BUILD_DIR}")
-file(MAKE_DIRECTORY "${OLLAMA_REPL_LIB_BUILD_DIR}")
-
-# CONFIGURE_DEPENDS picks up a new lib file at the next build, and the files
-# themselves are configure dependencies: the rewritten copies below are made
-# at configure time, so without this an edited or added lib/*.js stayed
-# missing or stale in bin/lib/ until someone re-ran cmake by hand.
-# lib/ has subdirectories (clients/, gateway/, ... see examples/ollama-repl/doc/
-# ARCHITECTURE.md "Layout of lib/"): the copies keep their place, and the
-# in-repo prefix is stripped whatever its depth (../../../lib/ from lib/x.js,
-# ../../../../lib/ from lib/gateway/x.js).
-set(OLLAMA_REPL_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/examples/ollama-repl/lib")
-file(GLOB_RECURSE OLLAMA_REPL_LIB_FILES CONFIGURE_DEPENDS "${OLLAMA_REPL_LIB_DIR}/*.js")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${OLLAMA_REPL_LIB_FILES})
-foreach(OLLAMA_REPL_LIB_FILE ${OLLAMA_REPL_LIB_FILES})
-  file(RELATIVE_PATH OLLAMA_REPL_LIB_FILE_REL "${OLLAMA_REPL_LIB_DIR}" "${OLLAMA_REPL_LIB_FILE}")
-  file(READ "${OLLAMA_REPL_LIB_FILE}" OLLAMA_REPL_LIB_FILE_CONTENTS)
-  string(REGEX REPLACE "(\\.\\./)+lib/lws/" "lws/" OLLAMA_REPL_LIB_FILE_CONTENTS
-                       "${OLLAMA_REPL_LIB_FILE_CONTENTS}")
-  string(REGEX REPLACE "(\\.\\./)+lib/" "" OLLAMA_REPL_LIB_FILE_CONTENTS
-                       "${OLLAMA_REPL_LIB_FILE_CONTENTS}")
-  file(WRITE "${OLLAMA_REPL_LIB_BUILD_DIR}/${OLLAMA_REPL_LIB_FILE_REL}"
-             "${OLLAMA_REPL_LIB_FILE_CONTENTS}")
-endforeach(OLLAMA_REPL_LIB_FILE)
-
-install(DIRECTORY "${OLLAMA_REPL_LIB_BUILD_DIR}/"
-        DESTINATION "${CMAKE_INSTALL_BINDIR}/lib"
-        FILES_MATCHING PATTERN "*.js")
 
 # Installed last: BIN_JS and BIN_CHAT_BRIDGE_JS are build-time generated files (see
 # generate_search_js and generate_chat_bridge_js above), not a source file. If it's ever missing at
