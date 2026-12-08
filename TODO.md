@@ -2,6 +2,8 @@
 
 ## Open threads
 
+- OPEN: tests/unittests/test-connect.js skips under bare qjs (the sockets module cannot be initialized there), so ctest gives no coverage for lib/connect.js; run it with qjsm. Needs an echo server that bare qjs can run (e.g. lws raw listener for TCP; UNIX has no lws listener).
+
 - DONE: per-context socket registry (doc/DESIGN.md "Socket and
   context registries"): LWSContext `sockets` list, `ctx.sockets()`, static
   `LWSContext.sockets()` / `.contexts`; examples/ollama-repl/lib/project/resources.js

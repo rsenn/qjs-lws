@@ -1,5 +1,14 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/connect.js (connect, lookup): Apply the dead-socket (fd -1)
+	check to UNIX targets only, since a hostname may have no fd while DNS
+	is pending, and let an unregistered wsi be claimed only if it is a
+	client wsi.
+
+	* tests/unittests/test-connect.js: Add a hostname (localhost) connect.
+
+	* TODO.md: Note that ctest skips test-connect.js under bare qjs.
+
 	* lib/connect.js (connect): New. Bun.connect() for TCP and UNIX
 	(+path) client sockets on the raw role, with its own Socket class
 	(write, graceful end, flush, data, remoteAddress, readyState) and a

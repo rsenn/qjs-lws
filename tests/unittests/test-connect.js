@@ -137,6 +137,18 @@ async function main() {
   await roundTrip('tcp', { hostname: '127.0.0.1', port }, srv);
   srv.stop();
 
+  /* hostname resolution (async DNS: no fd yet when clientConnect returns) */
+  srv = server(AF_INET, new SockAddr(AF_INET, '127.0.0.1', port));
+  {
+    let err;
+    const s = await withTimeout(connect({ hostname: 'localhost', port, socket: {} }), 3000, 'localhost').catch(e => (err = e));
+
+    check('tcp: hostname localhost connects', !err && s?.readyState === 1, String(err?.message));
+    s?.end?.();
+    await sleep(100);
+  }
+  srv.stop();
+
   /* UNIX */
   srv = server(AF_UNIX, new SockAddr(AF_UNIX, sockPath));
   await roundTrip('unix', { unix: sockPath }, srv);
