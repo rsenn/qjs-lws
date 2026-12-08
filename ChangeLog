@@ -1,7 +1,5 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
-2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
-
 	* lib/listen.js (listen): New. Bun.listen() for TCP and UNIX
 	listeners on the raw role, one private context per listener, accepted
 	sockets share connect()'s Socket class; stop() defers the context
