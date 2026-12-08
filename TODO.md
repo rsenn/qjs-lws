@@ -65,7 +65,8 @@ in the relevant spec.
 
 ### Bun.js APIs
 - `Bun.serve()` — `lib/serve.js` (fetch handler, websocket config, `server.upgrade()`, `server.publish()`)
-- `Bun.connect()` / `Bun.listen()` — `lib/tcpsocket.js` (`TCPSocket`)
+- `Bun.connect()` — `lib/connect.js` (TCP and UNIX; `TCPSocket.connect()` stays TCP-only)
+- `Bun.listen()` — `lib/tcpsocket.js` (`TCPSocket`, TCP only)
 - `Bun.udpSocket()` — `lib/udpsocket.js` (`UDPSocket`)
 
 ### Server-side (Bun/Express conventions)

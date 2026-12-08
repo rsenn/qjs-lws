@@ -385,6 +385,15 @@ The Bun.js API compatibility is **partial**, with significant gaps in:
 - Implemented: `open`, `data`, `close`, `error`, `connectError` (client only)
 - Missing: `drain`, `end` (client only), `timeout` (client only)
 
+### Bun.connect() (`lib/connect.js`)
+
+`connect({ hostname, port } | { unix }, socket: {...}, data)` resolves after
+`open`; handlers `open`, `data` (Uint8Array, chunks as received), `close`,
+`error`, `connectError`, `drain`; socket `write`/`end`/`flush`/`data`/
+`remoteAddress`/`readyState`. UNIX paths work (client side only). Missing:
+`timeout`, `end` handler, `reload`, `ref`/`unref`, `tls`. Design in
+`doc/js/bun.md`.
+
 ### TCP Listener
 
 **Conformance**: Low (40%)

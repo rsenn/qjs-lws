@@ -243,6 +243,56 @@ serve-tls-option-segfaults` in this project's `BUGS` file. Not
 root-caused; found while verifying the streaming-response fix, out of
 scope to fix as part of that work.
 
+## `connect(options)` - Bun.connect() (`lib/connect.js`)
+
+```js
+import { connect } from './lib/connect.js';
+
+const socket = await connect({
+  unix: '/run/user/1000/o123.s',   // or { hostname, port }
+  socket: { open(s) {}, data(s, bytes) {}, close(s) {}, error(s, err) {}, drain(s) {} },
+  data: { id: 1 },
+});
+socket.write('{"op":"ping"}\n');
+```
+
+Design decisions (recorded before the implementation, 2026-12-08):
+
+- Module `connect`, named export `connect` (also the default export), so
+  qjs-modules' `lazyGlobal(Bun, 'connect', 'connect', true)` finds it.
+- Target is `{ hostname, port }` (TCP) or `{ unix: path }`. lws's client
+  connect treats an address starting with `+` as a UNIX socket path; the
+  raw role honours it (verified: connect + echo over `+/run/user/...`).
+  No fallback to the sockets module is needed.
+- One shared `LWSContext` for all connect() sockets, destroyed when the last
+  one closes (`ContextRefCounter`), independent of `TCPSocket`'s context.
+  For a UNIX path lws completes the connect *inside* `clientConnect()`, so
+  `open`/`error` run before the call returns and before the wsi is known:
+  callbacks arriving for an unregistered wsi belong to the connection being
+  created right now (single-threaded, `clientConnect` is synchronous).
+- Handlers get a `Socket` object, not `TCPSocket`: `write(string|Uint8Array)`
+  returns the bytes accepted, `end()`, `flush()` (no-op), `data`,
+  `remoteAddress` (the path for UNIX), `readyState`.
+- `data(socket, Uint8Array)` receives every raw read exactly as lws
+  delivered it: no re-framing, no joining, no splitting (the ollama-repl
+  control socket is newline-delimited JSON and frames it itself).
+- The promise resolves after `open`; on a failed connect it rejects with an
+  Error and calls `connectError(socket, err)` if given, else `error`.
+  Later errors call `error`. `close` fires once per socket.
+- `write()` hands everything to lws, which queues what the kernel does not
+  take, so it always returns the full byte count; `drain` fires once a
+  write that left the pipe choked has been flushed. `end()` is graceful:
+  it closes only after queued writes are out (a plain `wsi.close()` right
+  after `write()` loses the data - covered by the test).
+- A connect to a missing UNIX path makes lws return a dead socket without
+  any callback (BUGS: unix-connect-failure-silent); connect() detects
+  `wsi.fd === -1` and rejects itself. `TCPSocket` cannot connect to UNIX
+  paths at all (BUGS: tcpsocket-unix-connect-throws), which is why connect()
+  has its own socket class instead of wrapping `TCPSocket`.
+- Not wired (documented gaps): `end` handler, `timeout`, `reload`, `ref`/
+  `unref`, `tls`. No listening side: `Bun.listen({ unix })` is still
+  unsupported (the raw listen path has no UNIX wiring).
+
 ## Known gaps not covered by this file
 
 See `TODO.md` item 2.3/2.4 in this project (`serve()`'s section) for
