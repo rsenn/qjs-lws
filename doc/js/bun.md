@@ -294,6 +294,45 @@ Design decisions (recorded before the implementation, 2026-12-08):
   `unref`, `tls`. No listening side: `Bun.listen({ unix })` is still
   unsupported (the raw listen path has no UNIX wiring).
 
+## `listen(options)` - Bun.listen() (`lib/listen.js`)
+
+```js
+import { listen } from './lib/listen.js';
+
+const listener = listen({
+  unix: '/run/user/1000/demo.s',   // or { hostname, port }
+  socket: { open(s) {}, data(s, bytes) {}, close(s) {}, error(s, err) {}, drain(s) {} },
+  data: { kind: 'demo' },
+});
+listener.stop();
+```
+
+Design decisions (recorded before the implementation, 2026-12-08):
+
+- Module `listen`, named export `listen` (also default), same shim route as
+  `connect`. Asked for by phalanx (web/server.js demo unix socket); only
+  `listen` was requested, not udpSocket/dns/cookie.
+- Target `{ hostname, port }` or `{ unix: path }`. UNIX uses lws's own
+  listener (`iface: path`, `port: 0`, `LWS_SERVER_OPTION_UNIX_SOCK |
+  ONLY_RAW`; verified by the test servers of test-connect.js).
+- Accepted sockets are the same `Socket` class as connect()'s (exported from
+  `lib/connect.js`), so `write`/`end`/`flush`/`data`/`remoteAddress`/
+  `readyState` and chunk-preserving `data(socket, Uint8Array)` are identical.
+  `socket.data` is `options.data`. `open` fires per accepted connection,
+  `close` once per socket; `error` for errors after open; `drain` as in
+  connect().
+- One private `LWSContext` per listener (like `TCPSocket.listen()`): it is
+  the only way to stop just this listener. `listener.stop()` destroys that
+  context, which also closes its open connections (Bun keeps them unless
+  `stop(true)`; lws has no way to detach one) - documented difference. The
+  destroy is deferred to a microtask, so `stop()` is safe inside a handler.
+- Listener has `stop()`, `hostname`, `port` (as requested; `0` stays `0`,
+  lws reports no bound port - BUGS-worthy gap in TODO), `unix`, and no-op
+  `ref()`/`unref()`.
+- A UNIX path that already exists as a stale socket file is unlinked first;
+  the file is removed again on `stop()`.
+- No `tls`, `reload`, `timeout`.
+
 ## Known gaps not covered by this file
 
 See `TODO.md` item 2.3/2.4 in this project (`serve()`'s section) for

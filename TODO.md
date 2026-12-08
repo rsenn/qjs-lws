@@ -2,6 +2,8 @@
 
 ## Open threads
 
+- OPEN: Bun.listen gaps (lib/listen.js): `stop()` closes active connections, `port: 0` is not resolved to the bound port, no tls/reload/timeout.
+
 - DONE: per-context socket registry (doc/DESIGN.md "Socket and
   context registries"): LWSContext `sockets` list, `ctx.sockets()`, static
   `LWSContext.sockets()` / `.contexts`. Postponed: a `{ vhost }` filter, a
@@ -75,7 +77,7 @@ in the relevant spec.
 ### Bun.js APIs
 - `Bun.serve()` — `lib/serve.js` (fetch handler, websocket config, `server.upgrade()`, `server.publish()`)
 - `Bun.connect()` — `lib/connect.js` (TCP and UNIX; `TCPSocket.connect()` stays TCP-only)
-- `Bun.listen()` — `lib/tcpsocket.js` (`TCPSocket`, TCP only)
+- `Bun.listen()` — `lib/listen.js` (TCP and UNIX; `TCPSocket.listen()` stays TCP-only)
 - `Bun.udpSocket()` — `lib/udpsocket.js` (`UDPSocket`)
 
 ### Server-side (Bun/Express conventions)
