@@ -193,6 +193,7 @@ Throws `RangeError` when the buffer is too small.
 | `child`        | Child wsi |
 | `network`      | Underlying network wsi (`lws_get_network_wsi`) |
 | `peerWriteAllowance` | `lws_get_peer_write_allowance()` |
+| `tcpInfo`      | `{ state, bytesSent, bytesReceived, rtt, bufferedAmount }` from the kernel's `TCP_INFO` (what `ss -ti` prints): state as the `ss` name (`ESTAB`, `LISTEN`, ...), cumulative wire bytes (TLS and headers included), smoothed RTT in ms. `undefined` off Linux, without an fd or on a non-TCP fd. One `getsockopt()` per read |
 | `protocol`     | Protocol name the wsi is bound to |
 | `method`       | HTTP method as string (`'GET'`, `'POST'`, …) once known |
 | `uri`          | Request URI string once known |
