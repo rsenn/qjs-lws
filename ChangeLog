@@ -1,3 +1,14 @@
+2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+	* CMakeLists.txt: Drop the ollama-repl install rules and the rewrite
+	of its lib/ (the project moved to ~/Sources/ollama-repl and installs
+	itself).
+
+	* examples/chat-bridge/test/run.sh: The harness is found through
+	OLLAMA_REPL, default ~/Sources/ollama-repl/repl.js.
+
+	* examples/ollama-repl: Removed (own repository).
+
 2026-12-05  Roman Senn  <roman.l.senn@gmail.com>
 
 	* CMakeLists.txt: Install examples/chat-bridge/history.js next to the
