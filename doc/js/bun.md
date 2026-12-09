@@ -333,6 +333,27 @@ Design decisions (recorded before the implementation, 2026-12-08):
   the file is removed again on `stop()`.
 - No `tls`, `reload`, `timeout`.
 
+## Byte counters - `bytesRead`, `bytesWritten`, `writableLength`
+
+Design decisions (recorded before the implementation, 2026-12-09):
+
+- On the `Bun.connect()`/`Bun.listen()` `Socket` (`lib/connect.js`) and on
+  `TCPSocket` (`lib/tcpsocket.js`), Node-compatible read-only getters:
+  `bytesRead`, `bytesWritten`, `writableLength`. Bun's own `Socket` has no
+  such getters; they follow `node:net`.
+- `bytesRead` is the sum of the lengths of the chunks delivered to the
+  `data`/`message` handler. `bytesWritten` is the sum of what `write()`/
+  `send()` accepted (UTF-8 length for a string), as in Node it counts bytes
+  handed to the stream, not bytes the kernel has sent. Both are plain JS
+  counters in the wrapper, so they work on every platform; a failed write
+  (`-1`) adds nothing.
+- `writableLength` is the bytes lws still holds queued for the socket:
+  `LWSSocket.bufferedAmount`. It is 0 when the socket has no wsi yet or is
+  closed.
+- Kernel-side numbers (bytes acked, rtt, state) stay in the native
+  `LWSSocket.tcpInfo` (Linux only); they are not duplicated here.
+- Not covered: `UDPSocket`, WebSocket (has `bufferedAmount` already).
+
 ## Known gaps not covered by this file
 
 See `TODO.md` item 2.3/2.4 in this project (`serve()`'s section) for

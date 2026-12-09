@@ -1,5 +1,17 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/connect.js (Socket), lib/listen.js (listen), lib/tcpsocket.js
+	(TCPSocket): New getters bytesRead, bytesWritten and writableLength,
+	Node-compatible. bytesRead and bytesWritten are JS counters of the
+	chunks delivered and of the bytes write()/send() accepted;
+	writableLength is LWSSocket.bufferedAmount, 0 when closed. Socket
+	gets a private _received() for listen.js to count its chunks.
+
+	* tests/unittests/test-bytecounters.js: New. Counters on connect(),
+	listen() and TCPSocket against an echo listener.
+
+	* doc/js/bun.md: Design record of the byte counters.
+
 	* lib/listen.js (listen): New. Bun.listen() for TCP and UNIX
 	listeners on the raw role, one private context per listener, accepted
 	sockets share connect()'s Socket class; stop() defers the context
