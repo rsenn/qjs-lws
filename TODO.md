@@ -18,7 +18,8 @@
   (5) phalanx side: resources.js drops ownSockets/joinLws, repl.js poll
   loop becomes cheap [open, other repo, phalanx session]. Postponed: JS-counter fallback for
   the browser/WASM port (same `{ bytesSent, bytesReceived, bufferedAmount }`
-  shape), unix sockets and recvQ (dropped on purpose).
+  shape; bytesRead/bytesWritten/writableLength JS counters on Socket and
+  TCPSocket are done 2026-12-09), unix sockets and recvQ (dropped on purpose).
 
 - DONE: SSL wiring (user decisions 2026-11-26): LibreSSL dropped entirely
   (BuildLibreSSL.cmake, FindLibreSSL.cmake removed, BUILD_LIBRESSL became
