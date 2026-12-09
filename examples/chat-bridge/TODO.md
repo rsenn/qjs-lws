@@ -341,3 +341,16 @@ Several sites host many models. Proposal: put the model in the request's
   it has its own `lib/text-tool-calls.js` and takes the bridge's structured
   `tool_calls`. Not done from this session: telling the model once when a
   call had no usable arguments (needs a retry path in the request handler).
+
+## Chat management API (chats.js, 2026-12-05)
+
+Built: `chats.js` (list, current, create, select, rename, designate, delete), tested end to end on the fake site
+(`test/chats-run.sh`, `test/test-chats.js`); `list()`/`current()` checked read-only on live deepseek, qwen, kimi, gemini.
+Open:
+- Live check of the menus (rename, delete, confirm dialog) on deepseek, qwen, kimi, gemini, chatgpt, mistral, on
+  throwaway chats only (the delete is guarded to designated chats, still never aim it at the user's own).
+- Gemini: its "..." menu lives on a conversation-actions button that may need a hover on the row first; unverified.
+- `Chat.rename()` in chat-bridge.js duplicates `Chats.rename()`; switch the bridge to the module once the live check
+  passes (the module also needs the CDP session of the Chat: `new Chats(chat.cdp, chat.site)`).
+- A history longer than the sidebar has rendered is not listed (no scrolling or lazy-load handling yet).
+- `qwen` entries have no address: `find()` by chat id cannot work there, designator only.

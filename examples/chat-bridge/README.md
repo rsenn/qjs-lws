@@ -222,6 +222,40 @@ after its first reply, so two chats look alike):
 - Not done: opening a recorded chat again after a restart of the bridge (its history is not kept, so the next request
   would not continue it), and renaming chats of the other sites.
 
+### Managing chats: `chats.js` (decided 2026-12-05)
+
+A JS API over CDP to list, create, select, rename and delete the chats of a site, the same calls for every site that
+has the function. It takes a CDP session (`{ send(method, params), eval(expression) }`, as the `CDP` class of
+`chat-bridge.js` or a `Chat`'s `.cdp`) and the site definition:
+
+    import { Chats } from './chats.js';
+    const chats = new Chats(cdp, SITES.qwen);
+    await chats.create();                    // fresh chat page, no id yet
+    /* ...send the first prompt, wait for the reply... */
+    const { id } = await chats.designate('qjs-lws');   // names it "cb-a3f9d2 qjs-lws" in the sidebar
+    await chats.select('cb-a3f9d2');         // later: back to that chat
+    await chats.delete('cb-a3f9d2');
+
+- A chat is addressed by `ref`: its designator (`cb-xxxxxx`, found in the sidebar titles), the site's chat id, or a
+  chat URL. A designator that matches two sidebar entries is an error (`ambiguous`), never a guess.
+- `list()` reads the rendered sidebar: `[{ id, designator, title, href, active }]` (what the sidebar has loaded; a long
+  history that is not scrolled in is not listed). Qwen's entries have no address in the DOM (`id` and `href` are null):
+  there a chat is addressed by designator only, and `select` clicks the entry. `current()` is the open chat or null.
+- `create()` navigates to the site's start page. The site gives the chat its id only after the first prompt, so the
+  designator is set afterwards with `designate(session)`, which makes a new designator, renames the open chat to it
+  and returns `{ id, title }`.
+- `select(ref)` navigates to the chat and checks that the URL carries the chat id.
+- `rename(ref, title)` and `delete(ref)` drive the page like a person: hover the entry, click its "..." button, click
+  the menu item (Rename / Delete, also in German), type or confirm, then read the sidebar back. Every method answers
+  `{ ok, why? }` and never throws for a page that behaves differently.
+- **Delete is guarded**: only a chat whose title holds a designator (one the bridge made) is deleted, unless
+  `{ force: true }` is passed, so a person's own chats are never removed by accident.
+- Per-site details are the `chats` entry of a site: `{ path (RegExp source of the chat URL path), entry (CSS of the
+  sidebar entries, default `a[href]`), more, item: { rename, delete, confirm } }`; built-in defaults cover deepseek, qwen, kimi, gemini, chatgpt and mistral. Only
+  the fake site is tested end to end (`test/chats-run.sh`); on the live sites only `list()` and `current()` were checked
+  (read-only, 2026-12-05: deepseek, qwen, kimi, gemini); their menus and the delete confirmation are unverified (see
+  TODO.md).
+
 ### Refusals
 
 While waiting for a reply the bridge also watches the page. It reports, as

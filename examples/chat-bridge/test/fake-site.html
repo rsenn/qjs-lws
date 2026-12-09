@@ -70,35 +70,71 @@ function add(className, content) {
 
 /* ?names=1: a site that gives a chat its own address after the first prompt and lists it in a sidebar, where a
    person renames it: hover the entry, "...", Rename, type, Enter (what the bridge does to put its designator in) */
-const names = new URLSearchParams(location.search).get('names');
-function sidebar() {
-  if(!names || document.getElementById('side')) return;
-  const id = Array.from({ length: 12 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-  history.pushState(null, '', `/c/${id}`);
-  const side = document.createElement('div');
-  side.id = 'side';
-  side.style = 'position:fixed;right:0;top:0;width:240px;height:100%;background:#eee';
-  side.innerHTML = `<style>#side .row{display:flex;align-items:center;height:32px;padding:0 8px}#side .row .more{visibility:hidden}#side .row:hover .more{visibility:visible}#side .menu{background:#fff;border:1px solid #999}#side .menu div{padding:6px 12px}</style>
-    <div class="row"><a class="entry" href="/c/${id}" style="flex:1">New chat</a><button class="more">…</button></div>
-    <div class="menu" role="menu" hidden><div role="menuitem">Rename</div><div role="menuitem">Delete</div></div>`;
-  document.body.appendChild(side);
-  const entry = side.querySelector('.entry'), menu = side.querySelector('.menu');
-  side.querySelector('.more').onclick = () => (menu.hidden = !menu.hidden);
-  side.querySelector('[role=menuitem]').onclick = () => {
-    menu.hidden = true;
-    const input = document.createElement('input');
-    input.className = 'rename';
-    input.value = entry.textContent;
-    entry.textContent = '';
-    entry.appendChild(input);
-    input.focus();
-    input.select();
-    input.addEventListener('keydown', k => {
-      if(k.key != 'Enter') return;
-      entry.textContent = input.value;
-    });
-  };
+const names = new URLSearchParams(location.search).get('names') || location.pathname.startsWith('/c/');
+/* the sidebar is kept in localStorage, like a real site keeps its history: [{ id, title }] */
+const store = () => JSON.parse(localStorage.getItem('fakechats') ?? '[]');
+const save = l => localStorage.setItem('fakechats', JSON.stringify(l));
+
+function sidebar(fresh) {
+  if(!names) return;
+  let side = document.getElementById('side');
+  if(!side) {
+    side = document.createElement('div');
+    side.id = 'side';
+    side.style = 'position:fixed;right:0;top:0;width:240px;height:100%;background:#eee';
+    side.innerHTML = `<style>#side .row{display:flex;align-items:center;height:32px;padding:0 8px}#side .row .more{visibility:hidden}#side .row:hover .more{visibility:visible}#side .menu{background:#fff;border:1px solid #999;position:absolute;right:0}#side .menu div{padding:6px 12px}</style><div class="menu" role="menu" hidden><div role="menuitem">Rename</div><div role="menuitem">Delete</div></div>`;
+    document.body.appendChild(side);
+  }
+  if(fresh) {
+    const id = Array.from({ length: 12 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+    save([...store(), { id, title: 'New chat' }]);
+    history.pushState(null, '', `/c/${id}`);
+  }
+  side.querySelectorAll('.row').forEach(r => r.remove());
+  const menu = side.querySelector('.menu');
+  for(const c of store()) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<a class="entry" href="/c/${c.id}" style="flex:1"></a><button class="more">…</button>`;
+    const entry = row.querySelector('.entry');
+    entry.textContent = c.title;
+    side.appendChild(row);
+    row.querySelector('.more').onclick = () => {
+      menu.hidden = false;
+      row.after(menu);
+      const [ren, del] = menu.querySelectorAll('[role=menuitem]');
+      ren.onclick = () => {
+        menu.hidden = true;
+        const input = document.createElement('input');
+        input.className = 'rename';
+        input.value = entry.textContent;
+        entry.textContent = '';
+        entry.appendChild(input);
+        input.focus();
+        input.select();
+        input.addEventListener('keydown', k => {
+          if(k.key != 'Enter') return;
+          save(store().map(x => (x.id == c.id ? { ...x, title: input.value } : x)));
+          entry.textContent = input.value;
+        });
+      };
+      del.onclick = () => {
+        menu.hidden = true;
+        const dlg = document.createElement('div');
+        dlg.setAttribute('role', 'dialog');
+        dlg.innerHTML = '<button>Cancel</button><button>Delete</button>';
+        side.appendChild(dlg);
+        dlg.querySelectorAll('button')[0].onclick = () => dlg.remove();
+        dlg.querySelectorAll('button')[1].onclick = () => {
+          save(store().filter(x => x.id != c.id));
+          dlg.remove();
+          row.remove();
+        };
+      };
+    };
+  }
 }
+if(names) sidebar(false);
 
 box.addEventListener('keydown', e => {
   if(e.key != 'Enter' || e.shiftKey) return;
@@ -107,7 +143,7 @@ box.addEventListener('keydown', e => {
   if(!t.trim() || t.includes('[[ignore]]')) return;
   box.value = '';
   add('user', t);
-  sidebar();
+  if(names && !location.pathname.startsWith('/c/')) sidebar(true);
   if(t.includes('[[limit]]') || t.includes(`[[limit@${location.port}]]`)) return add('notice', 'You have reached your daily message limit. Please try again in 3 hours.');
 
   const full = text(t), d = add(cls, '');
