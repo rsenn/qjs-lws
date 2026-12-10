@@ -19,7 +19,10 @@
 
 static uint32_t lwsjs_loglevel = LLL_USER | LLL_ERR /*| LLL_WARN | LLL_INFO | LLL_NOTICE*/;
 static JSContext* lwsjs_log_ctx = 0;
-JSValue lwsjs_log_fn = JS_UNDEFINED;
+/* zero-initialized: JS_UNDEFINED is a compound literal, not a constant
+   initializer for gcc 12; only read while lwsjs_log_ctx is set, and both
+   are assigned together */
+JSValue lwsjs_log_fn;
 
 static void lwsjs_callback_log(int, const char*);
 
