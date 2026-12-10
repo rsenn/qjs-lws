@@ -19,7 +19,7 @@ answer back out of the DOM.
 - [Backlog](#backlog)
 
 Files: `chat-bridge.js` (the program), `README.md` (this document),
-`PROVIDERS.md` (what each site can do, quirks, billing), `TODO.md` (open work).
+`doc/HACKING.md` (a primer for working on the code by hand), `PROVIDERS.md` (what each site can do, quirks, billing), `TODO.md` (open work).
 
 ## Usage
 
