@@ -11,6 +11,7 @@
 <button id="model-open">model</button>
 <div id="models" hidden><div class="model-opt">gpt-a</div><div class="model-opt">gpt-b</div></div>
 <div id="log"></div>
+<input type="file" id="up" multiple hidden>
 <textarea id="prompt" autofocus></textarea>
 <script>
 /* A stand-in for a consumer chat site, for examples/chat-bridge/test/run.sh.
@@ -32,6 +33,10 @@
    name, which stands in for a site that changed its layout. */
 const log = document.getElementById('log');
 const box = document.getElementById('prompt');
+/* files put into #up (an attachment) are named in the next answer: "[files: a.png image/png 4]" */
+const up = document.getElementById('up');
+let attached = '';
+up.addEventListener('change', () => (attached = [...up.files].map(f => `${f.name} ${f.type} ${f.size}`).join(', ')));
 const cls = location.hostname == '127.0.0.1' ? 'answer' : 'reply';
 
 let model = new URLSearchParams(location.search).get('model');
@@ -146,7 +151,8 @@ box.addEventListener('keydown', e => {
   if(names && !location.pathname.startsWith('/c/')) sidebar(true);
   if(t.includes('[[limit]]') || t.includes(`[[limit@${location.port}]]`)) return add('notice', 'You have reached your daily message limit. Please try again in 3 hours.');
 
-  const full = text(t), d = add(cls, '');
+  const full = text(t) + (attached ? ` [files: ${attached}]` : ''), d = add(cls, '');
+  attached = '';
   let n = 0;
   const timer = setInterval(() => {
     d.textContent = full.slice(0, (n += 6));

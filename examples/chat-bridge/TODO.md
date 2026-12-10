@@ -162,7 +162,7 @@ Several sites host many models. Proposal: put the model in the request's
 - Estimated `usage` counts; honour `max_tokens` and `stop` by truncating.
 - Cancel generation (click stop) when the client disconnects.
 - `response_format: json_object` via an added instruction, `/v1/completions`.
-- Attachments: image/file parts through `DOM.setFileInputFiles`.
+- Attachments: implemented (attachments.js, README "Attachments") via DataTransfer in the page; open: per-site upload-done selector, selectors verified live per site (none yet, gemini is only flagged vision).
 
 ### 4. Context matching
 

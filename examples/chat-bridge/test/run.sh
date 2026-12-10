@@ -25,7 +25,7 @@ trap 'exit 143' TERM INT
 cat > "$W/sites.json" <<JSON
 {
   "\$replace": true,
-  "fake":    { "host": "localhost:$SITE", "home": "http://localhost:$SITE/", "input": "textarea", "reply": ".reply", "name": "Fake", "context": 8000, "auto": false, "pick": { "url": "http://localhost:$SITE/?model={model}" } },
+  "fake":    { "host": "localhost:$SITE", "home": "http://localhost:$SITE/", "input": "textarea", "reply": ".reply", "name": "Fake", "context": 8000, "auto": false, "capabilities": { "vision": true }, "pick": { "url": "http://localhost:$SITE/?model={model}" } },
   "fakerot": { "host": "127.0.0.2:$SITE", "home": "http://127.0.0.2:$SITE/", "input": "textarea", "reply": ".reply", "auto": false, "timeout": 2, "models": ["gpt-a", "gpt-b"], "pick": { "open": "#model-open", "option": ".model-opt" } },
   "fakename": { "host": "127.0.0.4:$SITE", "home": "http://127.0.0.4:$SITE/?names=1", "input": "textarea", "reply": ".reply", "name": "Fakename", "auto": false, "rename": true },
   "rotted": { "host": "127.0.0.1:$SITE", "home": "http://127.0.0.1:$SITE/", "input": "textarea", "reply": ".reply", "auto": false },

@@ -34,6 +34,17 @@ const expect = (cond, msg) => {
   if(!cond) throw new Error(msg);
 };
 
+await check('an image part is uploaded into the page and a non-vision site refuses it', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo='; /* 8 bytes */
+  const parts = [{ type: 'text', text: 'what is this [[pong]]' }, { type: 'image_url', image_url: { url: png } }];
+  const j = await (await call({ messages: [{ role: 'user', content: parts }] })).json();
+  const t = j.choices?.[0]?.message?.content ?? JSON.stringify(j);
+  expect(t.includes('[files: image1.png image/png 8]'), 'no file seen by the page: ' + t);
+  const r = await call({ model: 'rotted', messages: [{ role: 'user', content: parts }] });
+  const e = await r.json();
+  expect(r.status == 400 && e.error?.code == 'attachments_not_supported', `${r.status} ${JSON.stringify(e)}`);
+});
+
 await check('/v1/models lists the fake site', async () => {
   const j = await (await fetch(`${base}/models`)).json();
   expect(j.data.some(m => m.id == 'fake'), 'fake not in ' + j.data.map(m => m.id));

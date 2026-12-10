@@ -50,6 +50,7 @@ import { URL } from '../../lib/lws/url.js';
 import { extractCalls } from './tool-calls.js';
 import { heldPrefix, line, strip } from './history.js';
 import { chatId, idIn, newId, titleFor } from './chat-name.js';
+import { attachmentParts, loadAttachments } from './attachments.js';
 import { TextDecoder } from 'textcode';
 import { setTimeout, signal, SIGINT, SIGTERM, mkdir, rename } from 'os';
 import { getenv, exit, loadFile, open as fopen } from 'std';
@@ -401,11 +402,34 @@ class Chat {
     return this.held(messages, model) >= 0;
   }
 
+  /* put files ({ name, mime, b64 }) into the page's file input the way a person's choice would: a File built in the
+     page, set on the input through a DataTransfer, then input and change events. No local path, so it works with a
+     browser on another host. The site's `attachOpen` button is clicked first when the input only exists after it */
+  async attach(files) {
+    const sel = this.site.attach ?? 'input[type=file]';
+    if(this.site.attachOpen) {
+      await this.cdp.eval(`document.querySelector(${JSON.stringify(this.site.attachOpen)})?.click()`);
+      await sleep(500);
+    }
+    let ok = false;
+    for(let i = 0; i < 10 && !ok; i++) {
+      ok = await this.cdp.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if(!e) return false;
+        const dt = new DataTransfer();
+        for(const f of ${JSON.stringify(files)}) { const b = atob(f.b64), a = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); dt.items.add(new File([a], f.name, { type: f.mime })); }
+        e.files = dt.files; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+      if(!ok) await sleep(300);
+    }
+    if(!ok) throw new SiteRefusal('not_accepted', `${this.site.host} has no file input (${sel}) for the attachments`);
+    const mb = files.reduce((n, f) => n + (f.b64.length * 3) / 4, 0) / 1048576;
+    await sleep(1500 + 500 * mb);
+  }
+
   /* async generator: yields the reply text as it grows, returns when idle */
   async *#ask(prompt, o = {}) {
     this.stopped = false;
     this.dirty = true;
     await this.waitInput();
+    if(o.files?.length) await this.attach(o.files);
     const before = await this.readReply();
     const start = await this.pageState();
     const seen = new Set(start.lines);
@@ -541,11 +565,11 @@ const TOOL_REMINDER = '\n\n(Reminder: if you need a tool, your whole reply is on
 function planPrompt(messages, chat, model = null) {
   const last = messages[messages.length - 1];
   const held = chat.held(messages, model);
-  if(held >= 0) return { prompt: messages.slice(held).map(line).join('\n\n'), fresh: false };
+  if(held >= 0) return { prompt: messages.slice(held).map(line).join('\n\n'), fresh: false, sent: messages.slice(held) };
 
   const names = { system: 'System', user: 'User', assistant: 'Assistant', tool: 'Tool' };
   const body = messages.length == 1 ? line(last) : messages.map(m => `${names[m.role] ?? m.role}: ${line(m)}`).join('\n\n') + '\n\nAssistant:';
-  return { prompt: body, fresh: true };
+  return { prompt: body, fresh: true, sent: messages };
 }
 
 /* chats the bridge created, so they can be listed and cleaned up later:
@@ -1015,8 +1039,8 @@ class Bridge {
    * the static `rank` of a site (doc/PROVIDERS.md verdicts); `cheap` prefers the site used least this month, so the
    * free quotas wear evenly. A conversation stays on its site (x-session-id) while the site is ready.
    */
-  route(axis, { tools = false, session = null } = {}) {
-    const ids = Object.keys(ACTIVE).filter(id => this.status(id) == 'healthy' && ACTIVE[id].auto !== false && (!tools || ACTIVE[id].capabilities?.tools !== false));
+  route(axis, { tools = false, session = null, vision = false } = {}) {
+    const ids = Object.keys(ACTIVE).filter(id => this.status(id) == 'healthy' && ACTIVE[id].auto !== false && (!tools || ACTIVE[id].capabilities?.tools !== false) && (!vision || ACTIVE[id].capabilities?.vision));
     const ranks = Object.values(ACTIVE).map(s => s.rank ?? 9);
     const worst = Math.max(...ranks);
     const W = { smart: [0.2, 0.1, 0.7, 0], fast: [0.2, 0.7, 0.1, 0], reliable: [0.7, 0.15, 0.15, 0], cheap: [0.1, 0, 0, 0.9], balanced: [0.4, 0.2, 0.4, 0] }[axis] ?? [0.4, 0.2, 0.4, 0];
@@ -1159,6 +1183,13 @@ function completions(bridge) {
     const { messages, stream, model = '' } = body;
     const tools = body.tools?.length ? body.tools : null;
     if(!messages?.length) return json({ error: { message: 'messages required' } }, 400);
+    /* image, audio and file parts are loaded once; each attempt uploads those of the messages it sends */
+    let files = [];
+    try {
+      if(attachmentParts(messages).length) files = await loadAttachments(messages);
+    } catch(e) {
+      return json({ error: { message: e.message, type: 'invalid_request_error', code: e.code ?? 'invalid_attachment' } }, 400);
+    }
 
     const limit = limiter(body);
     /* what the harness sees of a request: a view of the reply so far, { text: what may be sent, finish } */
@@ -1198,6 +1229,12 @@ function completions(bridge) {
       chat = await bridge.acquire(name, messages, pick);
       current = chat;
       const plan = planPrompt(messages, chat, pick);
+      const send = attachmentParts(plan.sent).length ? files.slice(files.length - attachmentParts(plan.sent).length) : [];
+      if(send.length && !ACTIVE[name]?.capabilities?.vision) {
+        bridge.release(chat);
+        fail('attachments_not_supported');
+        return json({ error: { message: `${name} is not marked as taking attachments (capabilities.vision), the request has images, audio or files`, type: 'invalid_request_error', code: 'attachments_not_supported' } }, 400);
+      }
       if(plan.fresh) await chat.newChat(pick);
       const body = tools ? plan.prompt + TOOL_REMINDER : plan.prompt;
       full = plan.fresh && tools ? `${toolPreamble(tools)}\n\n${body}` : body;
@@ -1212,7 +1249,7 @@ function completions(bridge) {
         fail('too_long');
         return json({ error: { message: `${name} takes at most ${max} characters per message, this prompt has ${full.length}`, type: 'invalid_request_error', code: 'context_length_exceeded' } }, 400);
       }
-      gen = chat.ask(full, over);
+      gen = chat.ask(full, { ...over, files: send });
     } catch(e) {
       if(chat) bridge.release(chat);
       bridge.stats.record(name, { ok: false, ms: Date.now() - t0, promptChars: full?.length, kind: 'error', message: e.message });
@@ -1407,7 +1444,7 @@ function completions(bridge) {
        there as one transcript); a streamed answer that already began cannot move */
     const ctx = { attempts: [], session };
 
-    for(const name of bridge.route(auto[1] ?? 'balanced', { tools: !!tools, session })) {
+    for(const name of bridge.route(auto[1] ?? 'balanced', { tools: !!tools, session, vision: !!files.length })) {
       ctx.failed = null;
       const res = await attempt(name, ctx);
       if(!ctx.failed) {

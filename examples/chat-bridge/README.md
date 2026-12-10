@@ -307,6 +307,31 @@ presses Enter. Still, three guards keep it that way.
 | `POST /v1/chat/completions` | OpenAI chat completion; `messages`, `model`, `stream`, `tools`, `max_tokens` (four characters a token, `finish_reason: length`) and `stop` (up to the first match) are honoured. `model` is `auto[:axis]`, a site name or `site/model` (split at the first `/`; sites with a `pick` entry only; no substring guessing: an unknown name is a 404 `model_not_found`). Headers `x-chat-bridge-timeout` / `x-chat-bridge-idle` (seconds) override the site's and the bridge's |
 | `POST /v1/check` | selector self-test: body `{ "site": "name" or ["a","b"] }`, default every site; one real prompt each (a message of the quota), result `{ site, ok, stage: input\|send\|reply\|done, ms, error }`, kept as `check` in `/v1/providers`. A failed check makes the site `invalid` for an hour (left out of auto routing) until a request works again. CLI: `chat-bridge.js check [site...]` calls the running bridge |
 
+### Attachments (images, audio, files)
+
+Decision (recorded before the code, see attachments.js):
+
+- A message `content` array may carry `image_url` (`url` is a `data:` URL or
+  http(s)), `input_audio` (`data` base64, `format`) and `file` (`file_data`
+  data URL, `filename`) parts. The text parts still become the prompt as before.
+- The parts of the messages that are sent to the page (only the new turn when
+  the chat continues, else every message of the flattened transcript) are
+  put into the page's file input before the prompt is typed. No temp files and
+  no local path: a `File` is built in the page from the base64 data and the
+  input gets it through a `DataTransfer` plus `input`/`change` events, so
+  it also works with a browser on another host (`--host`).
+- The input is the site's `attach` selector (default `input[type=file]`);
+  `attachOpen` (optional) is clicked first for sites that create the input
+  only after the attach button was pressed.
+- Only sites with `capabilities.vision: true` take attachments. A request
+  with attachments for another site is a 400 `invalid_request_error` (code
+  `attachments_not_supported`), never silently dropped. With `model: auto`
+  such a request is only routed to a site with `vision`.
+- At most 5 attachments and 20 MB of data per request, else 400.
+- Open: waiting for the upload to finish is a fixed pause (1.5 s plus 0.5 s
+  per MB) followed by the usual Enter retries; a per-site "upload done"
+  selector is not done.
+
 Everything else returns 404. Fields that are accepted and ignored:
 `temperature`, `top_p`, `response_format`, … (a web
 chat offers no such knobs).
@@ -387,6 +412,7 @@ dashboard, `/route`, `/proxy` or sticky sessions.
       pick,   // optional: how site/model selects a model: { url: 'https://host/chat?model={model}' }
               // or { open: selector of the model menu button, option: selector of its entries } (clicked by text)
       reset,  // optional: a script run in a fresh chat for a known start state
+      attach, attachOpen, // optional: file input selector (default input[type=file]), button to click first, see Attachments
     }
 
 `input` is waited for (up to 20 s) before typing; "input field not found,
