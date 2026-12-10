@@ -19,7 +19,7 @@ answer back out of the DOM.
 - [Backlog](#backlog)
 
 Files: `chat-bridge.js` (the program), `README.md` (this document),
-`PROVIDERS.md` (what each site can do, quirks, billing), `TODO.md` (open work).
+`doc/HACKING.md` (a primer for working on the code by hand), `PROVIDERS.md` (what each site can do, quirks, billing), `TODO.md` (open work).
 
 ## Usage
 
@@ -306,6 +306,84 @@ presses Enter. Still, three guards keep it that way.
 | `GET /v1/health` | `{ status: "ok", ready: N }` |
 | `POST /v1/chat/completions` | OpenAI chat completion; `messages`, `model`, `stream`, `tools`, `max_tokens` (four characters a token, `finish_reason: length`) and `stop` (up to the first match) are honoured. `model` is `auto[:axis]`, a site name or `site/model` (split at the first `/`; sites with a `pick` entry only; no substring guessing: an unknown name is a 404 `model_not_found`). Headers `x-chat-bridge-timeout` / `x-chat-bridge-idle` (seconds) override the site's and the bridge's |
 | `POST /v1/check` | selector self-test: body `{ "site": "name" or ["a","b"] }`, default every site; one real prompt each (a message of the quota), result `{ site, ok, stage: input\|send\|reply\|done, ms, error }`, kept as `check` in `/v1/providers`. A failed check makes the site `invalid` for an hour (left out of auto routing) until a request works again. CLI: `chat-bridge.js check [site...]` calls the running bridge |
+<<<<<<< HEAD
+=======
+
+### Tool call formats
+
+Tool calling is emulated (web chats have none): the first prompt of a chat
+lists the tools and says how to call them, and the calls are read back out of
+the reply text. Two formats, decided 2026-12-10:
+
+- `json` (default): a fenced block holding `{"name":..,"arguments":{..}}`.
+- `xml`: `<tool_call><function=NAME><parameter=KEY>VALUE</parameter>..
+  </function></tool_call>`, the format Qwen3-Coder models are trained on. Needs
+  no JSON escaping, which is where weaker models break on multi-line
+  arguments (`write_file`, `run_command`). A value is a string, coerced by the
+  tool's schema type (number, boolean, object and array as JSON).
+
+The parser (`extractCalls()`) accepts both whatever was asked, because a model
+that ignores the request falls back to its trained format; a missing
+`</tool_call>` or `</parameter>` is tolerated, a call to an unknown tool or
+without its required arguments is dropped. What is *asked* for follows the
+site's `toolFormat` (default `json`; set it in the `CHAT_BRIDGE_SITES` file like any site key), the request header
+`x-chat-bridge-tool-format: json|xml` beats it. The preamble, the end-of-prompt
+reminder and replayed calls of earlier turns (`line()`) use the asked format;
+matching of a request against a chat's history does not depend on it.
+
+### Selftest
+
+`selftest.js` (`qjsm selftest.js [--port 8089] [--stages chat,tools,image,audio]
+[--force] [site...]`) round-trips real prompts through the running bridge, one
+site at a time, and prints one line per site and stage. Each stage costs
+messages of the site's quota, so it is opt-in per stage and pay-as-you-go
+sites are skipped unless the bridge runs with `--allow-paid`.
+
+- **chat**: turn 1 tells a random word, turn 2 (the full conversation, as a
+  harness sends it) asks for it. Passes when the reply holds the word *and*
+  `/v1/chats` shows at most one new chat for the site: the second turn stayed
+  in the same chat instead of replaying into a new one.
+- **tools**: one tool request per format (`json`, `xml`, through the header),
+  then the tool result round. Passes a format when the reply is a `tool_calls`
+  with the right arguments and the final answer holds the tool's value.
+  Reports which format worked; the suggested `toolFormat` is the first that
+  passed.
+- **image**: a generated solid-colour PNG, asked for its colour.
+- **audio**: speech of a random word made with `espeak-ng` or `espeak` (the
+  stage is skipped without one), asked to repeat the word. Result is split in
+  `accepted` (the upload went through, no refusal) and `understood`.
+- `--force` sends the header `x-chat-bridge-force: 1`: sites whose
+  `capabilities` say no tools or no vision are tried anyway, and the report
+  says what the entry should be. Without it they are `skip (capabilities)`.
+
+Exit code 0 when every stage that ran passed. The report ends with a
+suggested `capabilities`/`toolFormat` entry per site; nothing is written.
+
+### Attachments (images, audio, files)
+
+Decision (recorded before the code, see attachments.js):
+
+- A message `content` array may carry `image_url` (`url` is a `data:` URL or
+  http(s)), `input_audio` (`data` base64, `format`) and `file` (`file_data`
+  data URL, `filename`) parts. The text parts still become the prompt as before.
+- The parts of the messages that are sent to the page (only the new turn when
+  the chat continues, else every message of the flattened transcript) are
+  put into the page's file input before the prompt is typed. No temp files and
+  no local path: a `File` is built in the page from the base64 data and the
+  input gets it through a `DataTransfer` plus `input`/`change` events, so
+  it also works with a browser on another host (`--host`).
+- The input is the site's `attach` selector (default `input[type=file]`);
+  `attachOpen` (optional) is clicked first for sites that create the input
+  only after the attach button was pressed.
+- Only sites with `capabilities.vision: true` take attachments. A request
+  with attachments for another site is a 400 `invalid_request_error` (code
+  `attachments_not_supported`), never silently dropped. With `model: auto`
+  such a request is only routed to a site with `vision`.
+- At most 5 attachments and 20 MB of data per request, else 400.
+- Open: waiting for the upload to finish is a fixed pause (1.5 s plus 0.5 s
+  per MB) followed by the usual Enter retries; a per-site "upload done"
+  selector is not done.
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 
 Everything else returns 404. Fields that are accepted and ignored:
 `temperature`, `top_p`, `response_format`, … (a web
@@ -315,7 +393,14 @@ chat offers no such knobs).
 site and of the reply, with `estimated: true` (the streamed answer carries it
 in a last chunk with an empty `choices`). Every completion answer from a
 known site has the headers `x-routed-via: SITE/default`, `x-request-id` (the
+<<<<<<< HEAD
 `chatcmpl-` id) and `x-response-ms` (time until the answer was complete).
+=======
+`chatcmpl-` id) and `x-response-ms` (time until the answer was complete) and
+`x-chat-bridge-context` (`continued`: the open chat held the start of the
+conversation and only the new turn was typed; `replayed`: the whole
+conversation was typed into a fresh chat).
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 
 Errors: bad JSON → 400, no messages → 400, tab/site problems → 502, no reply
 before `--timeout` → 504, site refusals as in [Refusals](#refusals).
@@ -387,6 +472,10 @@ dashboard, `/route`, `/proxy` or sticky sessions.
       pick,   // optional: how site/model selects a model: { url: 'https://host/chat?model={model}' }
               // or { open: selector of the model menu button, option: selector of its entries } (clicked by text)
       reset,  // optional: a script run in a fresh chat for a known start state
+<<<<<<< HEAD
+=======
+      attach, attachOpen, // optional: file input selector (default input[type=file]), button to click first, see Attachments
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
     }
 
 `input` is waited for (up to 20 s) before typing; "input field not found,
@@ -428,10 +517,14 @@ Prefer stable attributes (`data-*`, utility classes) over hashed class names.
 
 ## Install
 
-`cmake --install` puts it in `bin/` as `chat-bridge`. The build copies
-`examples/chat-bridge.js` with the in-repo `../lib/` import prefix stripped
-(`cmake/subst-lib-imports.cmake`), so the imports resolve as bare module
-names from the QuickJS module dir.
+`cmake --install` puts the entry script in `bin/` as `chat-bridge` and its own
+files (`tool-calls.js`, `history.js`, `chat-name.js`, `attachments.js`) in
+`<prefix>/lib/qjs-lws/chat-bridge/`. At install time (so `--prefix` and
+`DESTDIR` are honoured, `cmake/install-example.cmake`) the imports are
+rewritten: `../../lib/X` becomes the bare module name `X` from the QuickJS
+module dir, `./file.js` of the entry script becomes the absolute path in
+`lib/qjs-lws/chat-bridge/`. A new file the bridge imports must be added to the
+`install_example(chat-bridge ...)` call in `CMakeLists.txt`.
 
 ## Limits
 
@@ -461,5 +554,5 @@ changed. The site is added with `CHAT_BRIDGE_SITES=file.json`, a JSON object
 `{ name: { host, home, input, reply } }` merged over the built-in sites.
 Needs google-chrome (or `$CHROME`), qjsm, and `QUICKJS_MODULE_PATH` pointing at
 a `lws.so` build. `test/probe.js` is the part that talks to the bridge.
-Unit tests of the tool call parser: `qjsm test-tool-calls.js`.
+Unit tests of the tool call parser: `qjsm test-tool-calls.js`. `run.sh` also runs `selftest.js` against a page that behaves like a model (`fakename`). On the live sites, run it by hand against a bridge you started: `qjsm selftest.js [site...]` (see "Selftest"; `toolFormat` is set per site in the `CHAT_BRIDGE_SITES` file).
 

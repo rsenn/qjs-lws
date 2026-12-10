@@ -11,6 +11,10 @@
 <button id="model-open">model</button>
 <div id="models" hidden><div class="model-opt">gpt-a</div><div class="model-opt">gpt-b</div></div>
 <div id="log"></div>
+<<<<<<< HEAD
+=======
+<input type="file" id="up" multiple hidden>
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 <textarea id="prompt" autofocus></textarea>
 <script>
 /* A stand-in for a consumer chat site, for examples/chat-bridge/test/run.sh.
@@ -19,12 +23,22 @@
      [[stream]] a longer answer, revealed in small steps
      [[tool]]   a tool_call block, arguments nested (the asked-for shape)
      [[flat]]   a tool call with flat arguments and copy-button text before it
+<<<<<<< HEAD
+=======
+     [[xml]]    a tool call in the Qwen xml format, text before it
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
      [[limit]]  no answer, a daily-limit notice instead
      [[limit@PORT]] the same, only on the page served on that port
      [[ignore]] never takes the prompt (the box is not emptied)
      [[medium]] a 120 character answer, about 1.5 s: w01 w02 ... w30
      [[slow]]   a 1200 character answer, about 16 s
      [[late]]   a sentence, then a tool_call block
+<<<<<<< HEAD
+=======
+   selftest.js talks to it like to a model, without markers: it remembers "code word: W" for as long as the page
+   lives (a new chat forgets it), calls get_secret_number (json, or xml when the prompt shows <function=), names the
+   result of a tool round, and says "green" to an image.
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
    A model comes from ?model=NAME or from the menu (#model-open, .model-opt);
    it prefixes every answer: "(gpt-a) ...".
      otherwise  "echo: " and the last line of the prompt
@@ -32,6 +46,13 @@
    name, which stands in for a site that changed its layout. */
 const log = document.getElementById('log');
 const box = document.getElementById('prompt');
+<<<<<<< HEAD
+=======
+/* files put into #up (an attachment) are named in the next answer: "[files: a.png image/png 4]" */
+const up = document.getElementById('up');
+let attached = '';
+up.addEventListener('change', () => (attached = [...up.files].map(f => `${f.name} ${f.type} ${f.size}`).join(', ')));
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 const cls = location.hostname == '127.0.0.1' ? 'answer' : 'reply';
 
 let model = new URLSearchParams(location.search).get('model');
@@ -49,12 +70,29 @@ function text(t) {
   return model ? `(${model}) ${r}` : r;
 }
 
+<<<<<<< HEAD
 function body(t) {
+=======
+let memo = '';
+function body(t) {
+  const w = /code word: (\w+)/.exec(t);
+  if(w) return (memo = w[1]), 'ok';
+  if(/What was the code word/.test(t)) return memo || 'I do not know';
+  const n = /Use the tool get_secret_number for the name "([^"]+)"/.exec(t);
+  if(n) return t.includes('<function=') ? `<tool_call>\n<function=get_secret_number>\n<parameter=name>\n${n[1]}\n</parameter>\n</function>\n</tool_call>` : `\`\`\`tool_call\n{"name":"get_secret_number","arguments":{"name":"${n[1]}"}}\n\`\`\``;
+  const r = /^\[tool result\]\s*(\S+)/.exec(t);
+  if(r) return `The number is ${r[1]}.`;
+  if(/colour is the whole of this image/.test(t) && /image/.test(attached)) return 'green';
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
   if(t.includes('[[pong]]')) return 'pong';
   if(t.includes('[[medium]]')) return words(30);
   if(t.includes('[[slow]]')) return words(240);
   if(t.includes('[[late]]')) return 'Let me check the weather.\n```tool_call\n{"name":"get_weather","arguments":{"city":"Berlin"}}\n```';
   if(t.includes('[[stream]]')) return 'echo: streaming works, chunk by chunk, until the text is complete';
+<<<<<<< HEAD
+=======
+  if(t.includes('[[xml]]')) return 'Checking.\n<tool_call>\n<function=get_weather>\n<parameter=city>\nBerlin\n</parameter>\n</function>\n</tool_call>';
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
   if(t.includes('[[tool]]')) return '```tool_call\n{"name":"get_weather","arguments":{"city":"Berlin"}}\n```';
   if(t.includes('[[flat]]')) return 'tool_call\nKopieren\nHerunterladen\n{"name": "get_weather", "city": "Berlin"}';
   return 'echo: ' + t.trim().split('\n').pop().slice(0, 100);
@@ -146,7 +184,12 @@ box.addEventListener('keydown', e => {
   if(names && !location.pathname.startsWith('/c/')) sidebar(true);
   if(t.includes('[[limit]]') || t.includes(`[[limit@${location.port}]]`)) return add('notice', 'You have reached your daily message limit. Please try again in 3 hours.');
 
+<<<<<<< HEAD
   const full = text(t), d = add(cls, '');
+=======
+  const full = text(t) + (attached ? ` [files: ${attached}]` : ''), d = add(cls, '');
+  attached = '';
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
   let n = 0;
   const timer = setInterval(() => {
     d.textContent = full.slice(0, (n += 6));

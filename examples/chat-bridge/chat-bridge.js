@@ -48,8 +48,14 @@ import { WebSocketStream } from '../../lib/websocketstream.js';
 import { ReadableStream } from '../../lib/lws/streams.js';
 import { URL } from '../../lib/lws/url.js';
 import { extractCalls } from './tool-calls.js';
+<<<<<<< HEAD
 import { heldPrefix, line, strip } from './history.js';
 import { chatId, idIn, newId, titleFor } from './chat-name.js';
+=======
+import { formatCall, heldPrefix, line, strip } from './history.js';
+import { chatId, idIn, newId, titleFor } from './chat-name.js';
+import { attachmentParts, loadAttachments } from './attachments.js';
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 import { TextDecoder } from 'textcode';
 import { setTimeout, signal, SIGINT, SIGTERM, mkdir, rename } from 'os';
 import { getenv, exit, loadFile, open as fopen } from 'std';
@@ -399,6 +405,31 @@ class Chat {
   /* true if the open chat holds the start of the request: a user turn or a tool round goes into it, no new chat */
   continues(messages, model = null) {
     return this.held(messages, model) >= 0;
+<<<<<<< HEAD
+=======
+  }
+
+  /* put files ({ name, mime, b64 }) into the page's file input the way a person's choice would: a File built in the
+     page, set on the input through a DataTransfer, then input and change events. No local path, so it works with a
+     browser on another host. The site's `attachOpen` button is clicked first when the input only exists after it */
+  async attach(files) {
+    const sel = this.site.attach ?? 'input[type=file]';
+    if(this.site.attachOpen) {
+      await this.cdp.eval(`document.querySelector(${JSON.stringify(this.site.attachOpen)})?.click()`);
+      await sleep(500);
+    }
+    let ok = false;
+    for(let i = 0; i < 10 && !ok; i++) {
+      ok = await this.cdp.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if(!e) return false;
+        const dt = new DataTransfer();
+        for(const f of ${JSON.stringify(files)}) { const b = atob(f.b64), a = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); dt.items.add(new File([a], f.name, { type: f.mime })); }
+        e.files = dt.files; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+      if(!ok) await sleep(300);
+    }
+    if(!ok) throw new SiteRefusal('not_accepted', `${this.site.host} has no file input (${sel}) for the attachments`);
+    const mb = files.reduce((n, f) => n + (f.b64.length * 3) / 4, 0) / 1048576;
+    await sleep(1500 + 500 * mb);
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
   }
 
   /* async generator: yields the reply text as it grows, returns when idle */
@@ -406,6 +437,7 @@ class Chat {
     this.stopped = false;
     this.dirty = true;
     await this.waitInput();
+    if(o.files?.length) await this.attach(o.files);
     const before = await this.readReply();
     const start = await this.pageState();
     const seen = new Set(start.lines);
@@ -509,16 +541,17 @@ function exampleCall(tools) {
    their own system prompt around ours and answer "I have no such tools", so
    the text says whose tools these are, shows a worked exchange, and
    TOOL_REMINDER is added at the end of every prompt (what is read last wins). */
-function toolPreamble(tools) {
+function toolPreamble(tools, format = 'json') {
   const list = tools.map(t => `- ${(t.function ?? t).name}: ${(t.function ?? t).description ?? ''}\n  parameters: ${JSON.stringify((t.function ?? t).parameters ?? {})}`).join('\n');
   const ex = exampleCall(tools);
-  const call = '```tool_call\n' + JSON.stringify(ex) + '\n```';
+  const call = formatCall(ex.name, ex.arguments, format);
+  const shape = format == 'xml' ? 'one <tool_call> element (parameter values as plain text, no quoting or escaping)' : 'one fenced block';
   return `You are the language-model engine of an automated agent. No human reads this chat: a program parses every reply you write and carries out the tool calls in it. The tools below belong to that program, not to this website, so it does not matter which tools or features this website normally has: you can use these, and you do have access to the files and the system through them.
 
 Tools:
 ${list}
 
-A tool call is your whole reply: one fenced block, nothing before or after it (one block per call if you need several):
+A tool call is your whole reply: ${shape}, nothing before or after it (one per call if you need several):
 
 ${call}
 
@@ -534,18 +567,25 @@ you: (the answer, in plain text, once no further tool is needed)
 Rules: never search the web, never say you lack tools or file access, never describe a call in prose instead of making it, never invent what a tool would return - call it. Use only the tools listed, in exactly this format. When no tool is needed, answer in plain text.`;
 }
 
-const TOOL_REMINDER = '\n\n(Reminder: if you need a tool, your whole reply is one tool_call block. Never say you cannot use the tools; call them.)';
+const TOOL_REMINDER = (format = 'json') => `\n\n(Reminder: if you need a tool, your whole reply is one ${format == 'xml' ? '<tool_call> element' : 'tool_call block'}. Never say you cannot use the tools; call them.)`;
 
 /* returns { prompt, fresh }: only what is new (the user turn, or the tool results of a tool round) if the chat already
    holds the start of the conversation, else the whole transcript flattened into one prompt */
+<<<<<<< HEAD
 function planPrompt(messages, chat, model = null) {
   const last = messages[messages.length - 1];
   const held = chat.held(messages, model);
   if(held >= 0) return { prompt: messages.slice(held).map(line).join('\n\n'), fresh: false };
+=======
+function planPrompt(messages, chat, model = null, format = 'json') {
+  const last = messages[messages.length - 1];
+  const held = chat.held(messages, model);
+  if(held >= 0) return { prompt: messages.slice(held).map(line).join('\n\n'), fresh: false, sent: messages.slice(held) };
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 
   const names = { system: 'System', user: 'User', assistant: 'Assistant', tool: 'Tool' };
-  const body = messages.length == 1 ? line(last) : messages.map(m => `${names[m.role] ?? m.role}: ${line(m)}`).join('\n\n') + '\n\nAssistant:';
-  return { prompt: body, fresh: true };
+  const body = messages.length == 1 ? line(last) : messages.map(m => `${names[m.role] ?? m.role}: ${line(m, format)}`).join('\n\n') + '\n\nAssistant:';
+  return { prompt: body, fresh: true, sent: messages };
 }
 
 /* chats the bridge created, so they can be listed and cleaned up later:
@@ -1015,8 +1055,13 @@ class Bridge {
    * the static `rank` of a site (doc/PROVIDERS.md verdicts); `cheap` prefers the site used least this month, so the
    * free quotas wear evenly. A conversation stays on its site (x-session-id) while the site is ready.
    */
+<<<<<<< HEAD
   route(axis, { tools = false, session = null } = {}) {
     const ids = Object.keys(ACTIVE).filter(id => this.status(id) == 'healthy' && ACTIVE[id].auto !== false && (!tools || ACTIVE[id].capabilities?.tools !== false));
+=======
+  route(axis, { tools = false, session = null, vision = false } = {}) {
+    const ids = Object.keys(ACTIVE).filter(id => this.status(id) == 'healthy' && ACTIVE[id].auto !== false && (!tools || ACTIVE[id].capabilities?.tools !== false) && (!vision || ACTIVE[id].capabilities?.vision));
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
     const ranks = Object.values(ACTIVE).map(s => s.rank ?? 9);
     const worst = Math.max(...ranks);
     const W = { smart: [0.2, 0.1, 0.7, 0], fast: [0.2, 0.7, 0.1, 0], reliable: [0.7, 0.15, 0.15, 0], cheap: [0.1, 0, 0, 0.9], balanced: [0.4, 0.2, 0.4, 0] }[axis] ?? [0.4, 0.2, 0.4, 0];
@@ -1106,13 +1151,21 @@ function refusalResponse(err, retry = err.retry, extra = {}) {
    the next poll may complete). The calls themselves are only known once the reply is whole (extractCalls) */
 function holdIndex(t) {
   let n = t.length;
+<<<<<<< HEAD
   for(const m of ['{', '```', 'tool_call']) {
+=======
+  for(const m of ['{', '```', 'tool_call', '<tool_call', '<function']) {
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
     const i = t.indexOf(m);
     if(i >= 0 && i < n) n = i;
   }
   const head = t.slice(0, n);
   if(n == t.length) {
+<<<<<<< HEAD
     for(const m of ['```', 'tool_call']) {
+=======
+    for(const m of ['```', 'tool_call', '<tool_call', '<function']) {
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
       for(let k = Math.min(m.length - 1, n); k > 0; k--) {
         if(head.endsWith(m.slice(0, k))) return n - k;
       }
@@ -1159,6 +1212,13 @@ function completions(bridge) {
     const { messages, stream, model = '' } = body;
     const tools = body.tools?.length ? body.tools : null;
     if(!messages?.length) return json({ error: { message: 'messages required' } }, 400);
+    /* image, audio and file parts are loaded once; each attempt uploads those of the messages it sends */
+    let files = [];
+    try {
+      if(attachmentParts(messages).length) files = await loadAttachments(messages);
+    } catch(e) {
+      return json({ error: { message: e.message, type: 'invalid_request_error', code: e.code ?? 'invalid_attachment' } }, 400);
+    }
 
     const limit = limiter(body);
     /* what the harness sees of a request: a view of the reply so far, { text: what may be sent, finish } */
@@ -1181,6 +1241,14 @@ function completions(bridge) {
        the next one (a refusal, a timeout, a prompt too long); ctx.attempts are the sites that failed before it */
     const attempt = async (name, ctx = { attempts: [] }, pick = null) => {
     const via = `${name}/${pick ?? 'default'}`;
+<<<<<<< HEAD
+=======
+    /* the format asked for in the prompt: the request's header, else the site's, else json (README, "Tool call formats") */
+    const asked = req.headers.get('x-chat-bridge-tool-format');
+    const format = asked == 'json' || asked == 'xml' ? asked : ACTIVE[name]?.toolFormat == 'xml' ? 'xml' : 'json';
+    /* selftest: try a site whatever its capabilities say */
+    const force = req.headers.get('x-chat-bridge-force') == '1';
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
     const fail = (kind, message) => (ctx.failed = { kind, message });
     if(ACTIVE[name]?.billing == 'metered' && !bridge.o.allowPaid) {
       fail('billing');
@@ -1193,6 +1261,7 @@ function completions(bridge) {
       return refusalResponse(cool.err, (cool.until - Date.now()) / 1000, { 'x-routed-via': via });
     }
 
+<<<<<<< HEAD
     let chat, gen, full;
     try {
       chat = await bridge.acquire(name, messages, pick);
@@ -1201,6 +1270,23 @@ function completions(bridge) {
       if(plan.fresh) await chat.newChat(pick);
       const body = tools ? plan.prompt + TOOL_REMINDER : plan.prompt;
       full = plan.fresh && tools ? `${toolPreamble(tools)}\n\n${body}` : body;
+=======
+    let chat, gen, full, fresh;
+    try {
+      chat = await bridge.acquire(name, messages, pick);
+      current = chat;
+      const plan = planPrompt(messages, chat, pick, format);
+      fresh = plan.fresh;
+      const send = attachmentParts(plan.sent).length ? files.slice(files.length - attachmentParts(plan.sent).length) : [];
+      if(send.length && !force && !ACTIVE[name]?.capabilities?.vision) {
+        bridge.release(chat);
+        fail('attachments_not_supported');
+        return json({ error: { message: `${name} is not marked as taking attachments (capabilities.vision), the request has images, audio or files`, type: 'invalid_request_error', code: 'attachments_not_supported' } }, 400);
+      }
+      if(plan.fresh) await chat.newChat(pick);
+      const body = tools ? plan.prompt + TOOL_REMINDER(format) : plan.prompt;
+      full = plan.fresh && tools ? `${toolPreamble(tools, format)}\n\n${body}` : body;
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
       const max = ACTIVE[name]?.maxPrompt;
       if(ctx.attempts.length && full.length > bridge.o.maxReplay) {
         bridge.release(chat);
@@ -1212,7 +1298,11 @@ function completions(bridge) {
         fail('too_long');
         return json({ error: { message: `${name} takes at most ${max} characters per message, this prompt has ${full.length}`, type: 'invalid_request_error', code: 'context_length_exceeded' } }, 400);
       }
+<<<<<<< HEAD
       gen = chat.ask(full, over);
+=======
+      gen = chat.ask(full, { ...over, files: send });
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
     } catch(e) {
       if(chat) bridge.release(chat);
       bridge.stats.record(name, { ok: false, ms: Date.now() - t0, promptChars: full?.length, kind: 'error', message: e.message });
@@ -1233,6 +1323,10 @@ function completions(bridge) {
         'x-routed-via': via,
         'x-request-id': id,
         'x-response-ms': String(Date.now() - t0),
+<<<<<<< HEAD
+=======
+        'x-chat-bridge-context': fresh ? 'replayed' : 'continued', /* the chat held the start of the conversation, or the whole of it was typed into a new one */
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
         ...(ctx.attempts.length ? { 'x-fallback-attempts': String(ctx.attempts.length), 'x-fallback-trail': ctx.attempts.map(a => `${a.site}/default key1: ${a.kind}`).join('; ') } : {}),
         /* the learned budget; the reset is an estimate (the window as the last notice named it, else a day from now) */
         ...(b ? { 'x-ratelimit-limit': String(b.limit), 'x-ratelimit-remaining': String(b.remaining), 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + (w ?? 86400)) } : {}),
@@ -1407,7 +1501,11 @@ function completions(bridge) {
        there as one transcript); a streamed answer that already began cannot move */
     const ctx = { attempts: [], session };
 
+<<<<<<< HEAD
     for(const name of bridge.route(auto[1] ?? 'balanced', { tools: !!tools, session })) {
+=======
+    for(const name of bridge.route(auto[1] ?? 'balanced', { tools: !!tools, session, vision: !!files.length })) {
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
       ctx.failed = null;
       const res = await attempt(name, ctx);
       if(!ctx.failed) {

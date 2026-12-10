@@ -25,7 +25,11 @@ trap 'exit 143' TERM INT
 cat > "$W/sites.json" <<JSON
 {
   "\$replace": true,
+<<<<<<< HEAD
   "fake":    { "host": "localhost:$SITE", "home": "http://localhost:$SITE/", "input": "textarea", "reply": ".reply", "name": "Fake", "context": 8000, "auto": false, "pick": { "url": "http://localhost:$SITE/?model={model}" } },
+=======
+  "fake":    { "host": "localhost:$SITE", "home": "http://localhost:$SITE/", "input": "textarea", "reply": ".reply", "name": "Fake", "context": 8000, "auto": false, "capabilities": { "vision": true }, "pick": { "url": "http://localhost:$SITE/?model={model}" } },
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
   "fakerot": { "host": "127.0.0.2:$SITE", "home": "http://127.0.0.2:$SITE/", "input": "textarea", "reply": ".reply", "auto": false, "timeout": 2, "models": ["gpt-a", "gpt-b"], "pick": { "open": "#model-open", "option": ".model-opt" } },
   "fakename": { "host": "127.0.0.4:$SITE", "home": "http://127.0.0.4:$SITE/?names=1", "input": "textarea", "reply": ".reply", "name": "Fakename", "auto": false, "rename": true },
   "rotted": { "host": "127.0.0.1:$SITE", "home": "http://127.0.0.1:$SITE/", "input": "textarea", "reply": ".reply", "auto": false },
@@ -58,6 +62,11 @@ wait_port "$BRIDGE" || { cat "$W/bridge.log"; exit 2; }
 [ -n "${HOLD:-}" ] && { echo "bridge on $BRIDGE, site on $SITE, press ^C"; sleep 900; exit 0; }
 qjsm "$HERE/probe.js" "http://127.0.0.1:$BRIDGE/v1" "$SITEA"
 rc=$?
+<<<<<<< HEAD
+=======
+# selftest.js against a page that behaves like a model (a site without capabilities entry, hence --force)
+qjsm "$HERE/../selftest.js" --port "$BRIDGE" --force --timeout 20 --stages chat,tools,image fakename || rc=1
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 # last: the limit test of the probe has made the learned quota of the fake site visible
 qjsm "$HERE/shape.js" "http://127.0.0.1:$BRIDGE/v1" fake || rc=1
 # the harness reads the bridge like a gateway: its limits, health and usage show up in the commands

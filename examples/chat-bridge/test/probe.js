@@ -14,7 +14,11 @@ const call = async (body, headers) => {
   });
   return res;
 };
+<<<<<<< HEAD
 const say = (content, extra) => call({ messages: [{ role: 'user', content }], ...extra });
+=======
+const say = (content, extra, headers) => call({ messages: [{ role: 'user', content }], ...extra }, headers);
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 
 const tools = [
   { type: 'function', function: { name: 'get_weather', description: 'weather of a city', parameters: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] } } },
@@ -34,6 +38,20 @@ const expect = (cond, msg) => {
   if(!cond) throw new Error(msg);
 };
 
+<<<<<<< HEAD
+=======
+await check('an image part is uploaded into the page and a non-vision site refuses it', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo='; /* 8 bytes */
+  const parts = [{ type: 'text', text: 'what is this [[pong]]' }, { type: 'image_url', image_url: { url: png } }];
+  const j = await (await call({ messages: [{ role: 'user', content: parts }] })).json();
+  const t = j.choices?.[0]?.message?.content ?? JSON.stringify(j);
+  expect(t.includes('[files: image1.png image/png 8]'), 'no file seen by the page: ' + t);
+  const r = await call({ model: 'rotted', messages: [{ role: 'user', content: parts }] });
+  const e = await r.json();
+  expect(r.status == 400 && e.error?.code == 'attachments_not_supported', `${r.status} ${JSON.stringify(e)}`);
+});
+
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 await check('/v1/models lists the fake site', async () => {
   const j = await (await fetch(`${base}/models`)).json();
   expect(j.data.some(m => m.id == 'fake'), 'fake not in ' + j.data.map(m => m.id));
@@ -78,7 +96,11 @@ await check('streamed reply arrives in several chunks', async () => {
   expect(res.headers.get('x-routed-via') == 'fake/default' && res.headers.get('x-request-id') == last.id, 'headers ' + res.headers.get('x-request-id'));
 });
 
+<<<<<<< HEAD
 for(const [label, marker] of [['nested arguments', '[[tool]]'], ['flat arguments with copy-button text', '[[flat]]']])
+=======
+for(const [label, marker] of [['nested arguments', '[[tool]]'], ['flat arguments with copy-button text', '[[flat]]'], ['xml', '[[xml]]']])
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
   await check(`tool call, ${label}`, async () => {
     const res = await say(marker, { tools });
     expect(res.status == 200, 'status ' + res.status);
@@ -89,6 +111,16 @@ for(const [label, marker] of [['nested arguments', '[[tool]]'], ['flat arguments
     expect(JSON.parse(call.function.arguments).city == 'Berlin', call.function.arguments);
   });
 
+<<<<<<< HEAD
+=======
+await check('xml tool call, streamed: no tag leaks into the text', async () => {
+  const res = await say('[[xml]]', { tools, stream: true }, { 'x-chat-bridge-tool-format': 'xml' });
+  const raw = await res.text();
+  expect(!/<tool_call|<function|<parameter/.test(raw.replace(/"arguments":"[^"]*"/g, '')), 'a tag in the stream: ' + raw.slice(0, 300));
+  expect(/get_weather/.test(raw) && /Berlin/.test(raw), 'no tool call in the stream: ' + raw.slice(0, 300));
+});
+
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 await check('a prompt the page does not take is a 502 prompt_not_accepted', async () => {
   const res = await say('[[ignore]]');
   const j = await res.json();

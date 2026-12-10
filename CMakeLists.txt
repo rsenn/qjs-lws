@@ -953,9 +953,23 @@ endif(NOT CMAKE_INSTALL_BINDIR)
 
 # ollama-repl moved to its own repository (~/Sources/ollama-repl, own CMakeLists.txt).
 
-set(SRC_JS "${CMAKE_CURRENT_SOURCE_DIR}/examples/search.js")
-set(BIN_JS "${CMAKE_CURRENT_BINARY_DIR}/search.js")
+# An example is installed as bin/<RENAME> plus its own library files in <prefix>/lib/qjs-lws/<NAME>/, with every
+# import path rewritten for that layout (cmake/install-example.cmake). Done at install time, so --prefix and DESTDIR
+# are honoured. Last in the install order of this file: the rule must not skip installing what comes before it.
+function(install_example NAME ENTRY RENAME)
+  set(_libs "")
+  foreach(_l ${ARGN})
+    list(APPEND _libs "${CMAKE_CURRENT_SOURCE_DIR}/${_l}")
+  endforeach()
+  install(CODE "
+    set(EX_NAME \"${NAME}\")
+    set(EX_ENTRY \"${CMAKE_CURRENT_SOURCE_DIR}/${ENTRY}\")
+    set(EX_RENAME \"${RENAME}\")
+    set(EX_LIBS \"${_libs}\")
+    include(\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/install-example.cmake\")")
+endfunction()
 
+<<<<<<< HEAD
 # Define a build-time command that triggers only when the source is newer than the binary
 add_custom_command(
     OUTPUT "${BIN_JS}"
@@ -995,6 +1009,12 @@ install(FILES examples/chat-bridge/tool-calls.js examples/chat-bridge/history.js
 install(PROGRAMS "${BIN_CHAT_BRIDGE_JS}"
         DESTINATION "${CMAKE_INSTALL_BINDIR}"
         RENAME chat-bridge)
+=======
+install_example(search examples/search.js search)
+install_example(chat-bridge examples/chat-bridge/chat-bridge.js chat-bridge
+  examples/chat-bridge/tool-calls.js examples/chat-bridge/selftest.js examples/chat-bridge/history.js examples/chat-bridge/chat-name.js
+  examples/chat-bridge/attachments.js)
+>>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 
 file(GLOB TESTS tests/unittests/test-*.js)
 relative_path(TESTS "${CMAKE_CURRENT_SOURCE_DIR}" ${TESTS})
