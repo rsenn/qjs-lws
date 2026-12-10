@@ -969,52 +969,10 @@ function(install_example NAME ENTRY RENAME)
     include(\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/install-example.cmake\")")
 endfunction()
 
-<<<<<<< HEAD
-# Define a build-time command that triggers only when the source is newer than the binary
-add_custom_command(
-    OUTPUT "${BIN_JS}"
-    DEPENDS "${SRC_JS}"
-    COMMAND ${CMAKE_COMMAND} -DSRC="${SRC_JS}" -DBIN="${BIN_JS}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/subst-import.cmake"
-    COMMENT "Transforming search.js for installation"
-)
-
-# Ensure the target/install step depends on the generated file
-add_custom_target(generate_search_js ALL DEPENDS "${BIN_JS}")
-
-set(SRC_CHAT_BRIDGE_JS "${CMAKE_CURRENT_SOURCE_DIR}/examples/chat-bridge/chat-bridge.js")
-set(BIN_CHAT_BRIDGE_JS "${CMAKE_CURRENT_BINARY_DIR}/chat-bridge.js")
-
-add_custom_command(
-    OUTPUT "${BIN_CHAT_BRIDGE_JS}"
-    DEPENDS "${SRC_CHAT_BRIDGE_JS}"
-    COMMAND ${CMAKE_COMMAND} -DSRC="${SRC_CHAT_BRIDGE_JS}" -DBIN="${BIN_CHAT_BRIDGE_JS}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/subst-lib-imports.cmake"
-    COMMENT "Transforming chat-bridge.js for installation"
-)
-
-add_custom_target(generate_chat_bridge_js ALL DEPENDS "${BIN_CHAT_BRIDGE_JS}")
-
-# Installed last: BIN_JS and BIN_CHAT_BRIDGE_JS are build-time generated files (see
-# generate_search_js and generate_chat_bridge_js above), not a source file. If it's ever missing at
-# install time (e.g. `cmake --install` run without a prior build), CMake's
-# install script aborts on this file INSTALL - placing this rule last
-# ensures that failure can't also skip installing everything above it.
-install(PROGRAMS "${BIN_JS}"
-        DESTINATION "${CMAKE_INSTALL_BINDIR}"
-        RENAME search)
-# chat-bridge imports './tool-calls.js', './history.js' and './chat-name.js'
-# (no imports of their own), which resolve next to the installed entry script, so they go
-# in bin/ as well.
-install(FILES examples/chat-bridge/tool-calls.js examples/chat-bridge/history.js examples/chat-bridge/chat-name.js
-        DESTINATION "${CMAKE_INSTALL_BINDIR}")
-install(PROGRAMS "${BIN_CHAT_BRIDGE_JS}"
-        DESTINATION "${CMAKE_INSTALL_BINDIR}"
-        RENAME chat-bridge)
-=======
 install_example(search examples/search.js search)
 install_example(chat-bridge examples/chat-bridge/chat-bridge.js chat-bridge
   examples/chat-bridge/tool-calls.js examples/chat-bridge/selftest.js examples/chat-bridge/history.js examples/chat-bridge/chat-name.js
   examples/chat-bridge/attachments.js)
->>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 
 file(GLOB TESTS tests/unittests/test-*.js)
 relative_path(TESTS "${CMAKE_CURRENT_SOURCE_DIR}" ${TESTS})

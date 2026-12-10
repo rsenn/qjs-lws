@@ -306,8 +306,6 @@ presses Enter. Still, three guards keep it that way.
 | `GET /v1/health` | `{ status: "ok", ready: N }` |
 | `POST /v1/chat/completions` | OpenAI chat completion; `messages`, `model`, `stream`, `tools`, `max_tokens` (four characters a token, `finish_reason: length`) and `stop` (up to the first match) are honoured. `model` is `auto[:axis]`, a site name or `site/model` (split at the first `/`; sites with a `pick` entry only; no substring guessing: an unknown name is a 404 `model_not_found`). Headers `x-chat-bridge-timeout` / `x-chat-bridge-idle` (seconds) override the site's and the bridge's |
 | `POST /v1/check` | selector self-test: body `{ "site": "name" or ["a","b"] }`, default every site; one real prompt each (a message of the quota), result `{ site, ok, stage: input\|send\|reply\|done, ms, error }`, kept as `check` in `/v1/providers`. A failed check makes the site `invalid` for an hour (left out of auto routing) until a request works again. CLI: `chat-bridge.js check [site...]` calls the running bridge |
-<<<<<<< HEAD
-=======
 
 ### Tool call formats
 
@@ -383,7 +381,6 @@ Decision (recorded before the code, see attachments.js):
 - Open: waiting for the upload to finish is a fixed pause (1.5 s plus 0.5 s
   per MB) followed by the usual Enter retries; a per-site "upload done"
   selector is not done.
->>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 
 Everything else returns 404. Fields that are accepted and ignored:
 `temperature`, `top_p`, `response_format`, … (a web
@@ -393,14 +390,10 @@ chat offers no such knobs).
 site and of the reply, with `estimated: true` (the streamed answer carries it
 in a last chunk with an empty `choices`). Every completion answer from a
 known site has the headers `x-routed-via: SITE/default`, `x-request-id` (the
-<<<<<<< HEAD
-`chatcmpl-` id) and `x-response-ms` (time until the answer was complete).
-=======
 `chatcmpl-` id) and `x-response-ms` (time until the answer was complete) and
 `x-chat-bridge-context` (`continued`: the open chat held the start of the
 conversation and only the new turn was typed; `replayed`: the whole
 conversation was typed into a fresh chat).
->>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 
 Errors: bad JSON → 400, no messages → 400, tab/site problems → 502, no reply
 before `--timeout` → 504, site refusals as in [Refusals](#refusals).
@@ -472,10 +465,7 @@ dashboard, `/route`, `/proxy` or sticky sessions.
       pick,   // optional: how site/model selects a model: { url: 'https://host/chat?model={model}' }
               // or { open: selector of the model menu button, option: selector of its entries } (clicked by text)
       reset,  // optional: a script run in a fresh chat for a known start state
-<<<<<<< HEAD
-=======
       attach, attachOpen, // optional: file input selector (default input[type=file]), button to click first, see Attachments
->>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
     }
 
 `input` is waited for (up to 20 s) before typing; "input field not found,

@@ -2,11 +2,7 @@ import { extractCalls } from './tool-calls.js';
 
 const tools = [
   { type: 'function', function: { name: 'read_file', parameters: { type: 'object', properties: { path: {}, offset: {} }, required: ['path'] } } },
-<<<<<<< HEAD
-  { type: 'function', function: { name: 'add', parameters: { type: 'object', properties: { a: {}, b: {} }, required: ['a', 'b'] } } },
-=======
   { type: 'function', function: { name: 'add', parameters: { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } }, required: ['a', 'b'] } } },
->>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
   { type: 'function', function: { name: 'now', parameters: { type: 'object', properties: {} } } }
 ];
 let fail = 0;
@@ -30,8 +26,6 @@ t('unknown tool', '{"name":"rm","arguments":{"path":"/"}}', []);
 t('two calls', '{"name":"add","a":1,"b":2}\n```\n{"name":"read_file","path":"x"}', [{ name: 'add', arguments: { a: 1, b: 2 } }, { name: 'read_file', arguments: { path: 'x' } }]);
 t('flat ignores foreign keys', '{"name":"read_file","path":"x","bogus":1}', [{ name: 'read_file', arguments: { path: 'x' } }]);
 t('prose with braces', 'use {curly} braces', []);
-<<<<<<< HEAD
-=======
 
 const xml = (name, ...ps) => `<tool_call>\n<function=${name}>\n${ps.map(([k, v]) => `<parameter=${k}>\n${v}\n</parameter>\n`).join('')}</function>\n</tool_call>`;
 t('xml', xml('read_file', ['path', 'slug.js']), [rf]);
@@ -48,5 +42,4 @@ t('xml, json inside a value is no call', xml('read_file', ['path', '{"name":"add
 t('xml, two calls', xml('add', ['a', '1'], ['b', '2']) + '\n' + xml('read_file', ['path', 'x']), [{ name: 'add', arguments: { a: 1, b: 2 } }, { name: 'read_file', arguments: { path: 'x' } }]);
 t('xml then json, in order', xml('read_file', ['path', 'x']) + '\n{"name":"add","a":1,"b":2}', [{ name: 'read_file', arguments: { path: 'x' } }, { name: 'add', arguments: { a: 1, b: 2 } }]);
 t('hermes json in tool_call tags', '<tool_call>\n{"name":"read_file","arguments":{"path":"slug.js"}}\n</tool_call>', [rf]);
->>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 console.log(fail ? `${fail} failed` : 'all passed');

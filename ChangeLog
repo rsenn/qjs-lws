@@ -1,5 +1,3 @@
-<<<<<<< HEAD
-=======
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
 	* CMakeLists.txt (install_example): chat-bridge also installs
@@ -17,7 +15,6 @@
 	./file.js of the entry script to the installed absolute path, so
 	--prefix and DESTDIR are honoured.
 
->>>>>>> 2581c81e63429d416a3f9bee58526ea277f21cc0
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lib/connect.js (Socket), lib/listen.js (listen), lib/tcpsocket.js
