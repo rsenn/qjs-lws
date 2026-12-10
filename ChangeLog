@@ -1,5 +1,10 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws.c (lwsjs_log_fn): Zero-initialize instead of JS_UNDEFINED.
+	gcc 12 rejects the compound literal as a static initializer
+	(aarch64 build on the pi); the value is only read while
+	lwsjs_log_ctx is set, and both are assigned together.
+
 	* CMakeLists.txt (install_example): chat-bridge also installs
 	selftest.js.
 
