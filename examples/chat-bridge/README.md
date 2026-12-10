@@ -454,10 +454,14 @@ Prefer stable attributes (`data-*`, utility classes) over hashed class names.
 
 ## Install
 
-`cmake --install` puts it in `bin/` as `chat-bridge`. The build copies
-`examples/chat-bridge.js` with the in-repo `../lib/` import prefix stripped
-(`cmake/subst-lib-imports.cmake`), so the imports resolve as bare module
-names from the QuickJS module dir.
+`cmake --install` puts the entry script in `bin/` as `chat-bridge` and its own
+files (`tool-calls.js`, `history.js`, `chat-name.js`, `attachments.js`) in
+`<prefix>/lib/qjs-lws/chat-bridge/`. At install time (so `--prefix` and
+`DESTDIR` are honoured, `cmake/install-example.cmake`) the imports are
+rewritten: `../../lib/X` becomes the bare module name `X` from the QuickJS
+module dir, `./file.js` of the entry script becomes the absolute path in
+`lib/qjs-lws/chat-bridge/`. A new file the bridge imports must be added to the
+`install_example(chat-bridge ...)` call in `CMakeLists.txt`.
 
 ## Limits
 

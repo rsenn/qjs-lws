@@ -1,3 +1,17 @@
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* CMakeLists.txt (install_example): New. Installs an example's entry
+	script to bin/ and its own files to <prefix>/lib/qjs-lws/<name>/,
+	for search and chat-bridge. Replaces the build-time
+	generate_search_js and generate_chat_bridge_js targets, which left
+	chat-bridge's imports ('./attachments.js' among them) unresolved
+	next to the installed script.
+
+	* cmake/install-example.cmake: New. At install time rewrites the
+	import paths of the example: ../../lib/X to the bare module name X,
+	./file.js of the entry script to the installed absolute path, so
+	--prefix and DESTDIR are honoured.
+
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lib/connect.js (Socket), lib/listen.js (listen), lib/tcpsocket.js

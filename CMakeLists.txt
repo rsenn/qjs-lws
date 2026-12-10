@@ -953,48 +953,26 @@ endif(NOT CMAKE_INSTALL_BINDIR)
 
 # ollama-repl moved to its own repository (~/Sources/ollama-repl, own CMakeLists.txt).
 
-set(SRC_JS "${CMAKE_CURRENT_SOURCE_DIR}/examples/search.js")
-set(BIN_JS "${CMAKE_CURRENT_BINARY_DIR}/search.js")
+# An example is installed as bin/<RENAME> plus its own library files in <prefix>/lib/qjs-lws/<NAME>/, with every
+# import path rewritten for that layout (cmake/install-example.cmake). Done at install time, so --prefix and DESTDIR
+# are honoured. Last in the install order of this file: the rule must not skip installing what comes before it.
+function(install_example NAME ENTRY RENAME)
+  set(_libs "")
+  foreach(_l ${ARGN})
+    list(APPEND _libs "${CMAKE_CURRENT_SOURCE_DIR}/${_l}")
+  endforeach()
+  install(CODE "
+    set(EX_NAME \"${NAME}\")
+    set(EX_ENTRY \"${CMAKE_CURRENT_SOURCE_DIR}/${ENTRY}\")
+    set(EX_RENAME \"${RENAME}\")
+    set(EX_LIBS \"${_libs}\")
+    include(\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/install-example.cmake\")")
+endfunction()
 
-# Define a build-time command that triggers only when the source is newer than the binary
-add_custom_command(
-    OUTPUT "${BIN_JS}"
-    DEPENDS "${SRC_JS}"
-    COMMAND ${CMAKE_COMMAND} -DSRC="${SRC_JS}" -DBIN="${BIN_JS}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/subst-import.cmake"
-    COMMENT "Transforming search.js for installation"
-)
-
-# Ensure the target/install step depends on the generated file
-add_custom_target(generate_search_js ALL DEPENDS "${BIN_JS}")
-
-set(SRC_CHAT_BRIDGE_JS "${CMAKE_CURRENT_SOURCE_DIR}/examples/chat-bridge/chat-bridge.js")
-set(BIN_CHAT_BRIDGE_JS "${CMAKE_CURRENT_BINARY_DIR}/chat-bridge.js")
-
-add_custom_command(
-    OUTPUT "${BIN_CHAT_BRIDGE_JS}"
-    DEPENDS "${SRC_CHAT_BRIDGE_JS}"
-    COMMAND ${CMAKE_COMMAND} -DSRC="${SRC_CHAT_BRIDGE_JS}" -DBIN="${BIN_CHAT_BRIDGE_JS}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/subst-lib-imports.cmake"
-    COMMENT "Transforming chat-bridge.js for installation"
-)
-
-add_custom_target(generate_chat_bridge_js ALL DEPENDS "${BIN_CHAT_BRIDGE_JS}")
-
-# Installed last: BIN_JS and BIN_CHAT_BRIDGE_JS are build-time generated files (see
-# generate_search_js and generate_chat_bridge_js above), not a source file. If it's ever missing at
-# install time (e.g. `cmake --install` run without a prior build), CMake's
-# install script aborts on this file INSTALL - placing this rule last
-# ensures that failure can't also skip installing everything above it.
-install(PROGRAMS "${BIN_JS}"
-        DESTINATION "${CMAKE_INSTALL_BINDIR}"
-        RENAME search)
-# chat-bridge imports './tool-calls.js', './history.js' and './chat-name.js'
-# (no imports of their own), which resolve next to the installed entry script, so they go
-# in bin/ as well.
-install(FILES examples/chat-bridge/tool-calls.js examples/chat-bridge/history.js examples/chat-bridge/chat-name.js
-        DESTINATION "${CMAKE_INSTALL_BINDIR}")
-install(PROGRAMS "${BIN_CHAT_BRIDGE_JS}"
-        DESTINATION "${CMAKE_INSTALL_BINDIR}"
-        RENAME chat-bridge)
+install_example(search examples/search.js search)
+install_example(chat-bridge examples/chat-bridge/chat-bridge.js chat-bridge
+  examples/chat-bridge/tool-calls.js examples/chat-bridge/history.js examples/chat-bridge/chat-name.js
+  examples/chat-bridge/attachments.js)
 
 file(GLOB TESTS tests/unittests/test-*.js)
 relative_path(TESTS "${CMAKE_CURRENT_SOURCE_DIR}" ${TESTS})
