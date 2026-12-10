@@ -1,5 +1,26 @@
 # chat-bridge TODO
 
+## Open threads (2026-12-10)
+
+1. [done 2026-12-10] XML tool calls (`toolFormat`), README "Tool call formats":
+   parser, `formatCall()`, preamble/reminder/replay/hold follow the format,
+   headers `x-chat-bridge-tool-format` and `x-chat-bridge-force`; unit tests
+   and a probe case on the fake site.
+2. [done 2026-12-10, live run open] `selftest.js`, README "Selftest": stages
+   chat, tools (json and xml), image, audio; response header
+   `x-chat-bridge-context` (`continued`/`replayed`) tells it whether a turn
+   stayed in the same chat. Passes against the fake site (`test/run.sh`).
+   Open:
+   - run it live on every site (`qjsm selftest.js --force`), then set
+     `toolFormat` and `capabilities` of chatgpt, duck and deepai from what it
+     reports, and record the result in PROVIDERS.md
+   - audio never ran: this machine has no espeak-ng/espeak/flite (the stage
+     skips); try `--audio FILE --audio-word WORD` or install one
+   - a site whose chat keeps one URL (duck, deepai) is judged by the context
+     header only, `/v1/chats` cannot show a second chat there
+   - writing the suggested entries back into the site file is not done
+     (the report prints them)
+
 ## Failover plan (ollama-repl over chat-bridge)
 
 Goal: when a site behind the bridge hits its quota or refuses to work,

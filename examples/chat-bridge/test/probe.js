@@ -14,7 +14,7 @@ const call = async (body, headers) => {
   });
   return res;
 };
-const say = (content, extra) => call({ messages: [{ role: 'user', content }], ...extra });
+const say = (content, extra, headers) => call({ messages: [{ role: 'user', content }], ...extra }, headers);
 
 const tools = [
   { type: 'function', function: { name: 'get_weather', description: 'weather of a city', parameters: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] } } },
@@ -89,7 +89,7 @@ await check('streamed reply arrives in several chunks', async () => {
   expect(res.headers.get('x-routed-via') == 'fake/default' && res.headers.get('x-request-id') == last.id, 'headers ' + res.headers.get('x-request-id'));
 });
 
-for(const [label, marker] of [['nested arguments', '[[tool]]'], ['flat arguments with copy-button text', '[[flat]]']])
+for(const [label, marker] of [['nested arguments', '[[tool]]'], ['flat arguments with copy-button text', '[[flat]]'], ['xml', '[[xml]]']])
   await check(`tool call, ${label}`, async () => {
     const res = await say(marker, { tools });
     expect(res.status == 200, 'status ' + res.status);
@@ -99,6 +99,13 @@ for(const [label, marker] of [['nested arguments', '[[tool]]'], ['flat arguments
     expect(call?.function.name == 'get_weather', JSON.stringify(c.message));
     expect(JSON.parse(call.function.arguments).city == 'Berlin', call.function.arguments);
   });
+
+await check('xml tool call, streamed: no tag leaks into the text', async () => {
+  const res = await say('[[xml]]', { tools, stream: true }, { 'x-chat-bridge-tool-format': 'xml' });
+  const raw = await res.text();
+  expect(!/<tool_call|<function|<parameter/.test(raw.replace(/"arguments":"[^"]*"/g, '')), 'a tag in the stream: ' + raw.slice(0, 300));
+  expect(/get_weather/.test(raw) && /Berlin/.test(raw), 'no tool call in the stream: ' + raw.slice(0, 300));
+});
 
 await check('a prompt the page does not take is a 502 prompt_not_accepted', async () => {
   const res = await say('[[ignore]]');

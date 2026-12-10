@@ -58,6 +58,8 @@ wait_port "$BRIDGE" || { cat "$W/bridge.log"; exit 2; }
 [ -n "${HOLD:-}" ] && { echo "bridge on $BRIDGE, site on $SITE, press ^C"; sleep 900; exit 0; }
 qjsm "$HERE/probe.js" "http://127.0.0.1:$BRIDGE/v1" "$SITEA"
 rc=$?
+# selftest.js against a page that behaves like a model (a site without capabilities entry, hence --force)
+qjsm "$HERE/../selftest.js" --port "$BRIDGE" --force --timeout 20 --stages chat,tools,image fakename || rc=1
 # last: the limit test of the probe has made the learned quota of the fake site visible
 qjsm "$HERE/shape.js" "http://127.0.0.1:$BRIDGE/v1" fake || rc=1
 # the harness reads the bridge like a gateway: its limits, health and usage show up in the commands

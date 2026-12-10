@@ -20,12 +20,16 @@
      [[stream]] a longer answer, revealed in small steps
      [[tool]]   a tool_call block, arguments nested (the asked-for shape)
      [[flat]]   a tool call with flat arguments and copy-button text before it
+     [[xml]]    a tool call in the Qwen xml format, text before it
      [[limit]]  no answer, a daily-limit notice instead
      [[limit@PORT]] the same, only on the page served on that port
      [[ignore]] never takes the prompt (the box is not emptied)
      [[medium]] a 120 character answer, about 1.5 s: w01 w02 ... w30
      [[slow]]   a 1200 character answer, about 16 s
      [[late]]   a sentence, then a tool_call block
+   selftest.js talks to it like to a model, without markers: it remembers "code word: W" for as long as the page
+   lives (a new chat forgets it), calls get_secret_number (json, or xml when the prompt shows <function=), names the
+   result of a tool round, and says "green" to an image.
    A model comes from ?model=NAME or from the menu (#model-open, .model-opt);
    it prefixes every answer: "(gpt-a) ...".
      otherwise  "echo: " and the last line of the prompt
@@ -54,12 +58,22 @@ function text(t) {
   return model ? `(${model}) ${r}` : r;
 }
 
+let memo = '';
 function body(t) {
+  const w = /code word: (\w+)/.exec(t);
+  if(w) return (memo = w[1]), 'ok';
+  if(/What was the code word/.test(t)) return memo || 'I do not know';
+  const n = /Use the tool get_secret_number for the name "([^"]+)"/.exec(t);
+  if(n) return t.includes('<function=') ? `<tool_call>\n<function=get_secret_number>\n<parameter=name>\n${n[1]}\n</parameter>\n</function>\n</tool_call>` : `\`\`\`tool_call\n{"name":"get_secret_number","arguments":{"name":"${n[1]}"}}\n\`\`\``;
+  const r = /^\[tool result\]\s*(\S+)/.exec(t);
+  if(r) return `The number is ${r[1]}.`;
+  if(/colour is the whole of this image/.test(t) && /image/.test(attached)) return 'green';
   if(t.includes('[[pong]]')) return 'pong';
   if(t.includes('[[medium]]')) return words(30);
   if(t.includes('[[slow]]')) return words(240);
   if(t.includes('[[late]]')) return 'Let me check the weather.\n```tool_call\n{"name":"get_weather","arguments":{"city":"Berlin"}}\n```';
   if(t.includes('[[stream]]')) return 'echo: streaming works, chunk by chunk, until the text is complete';
+  if(t.includes('[[xml]]')) return 'Checking.\n<tool_call>\n<function=get_weather>\n<parameter=city>\nBerlin\n</parameter>\n</function>\n</tool_call>';
   if(t.includes('[[tool]]')) return '```tool_call\n{"name":"get_weather","arguments":{"city":"Berlin"}}\n```';
   if(t.includes('[[flat]]')) return 'tool_call\nKopieren\nHerunterladen\n{"name": "get_weather", "city": "Berlin"}';
   return 'echo: ' + t.trim().split('\n').pop().slice(0, 100);

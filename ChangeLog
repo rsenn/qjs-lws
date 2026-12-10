@@ -1,5 +1,8 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CMakeLists.txt (install_example): chat-bridge also installs
+	selftest.js.
+
 	* CMakeLists.txt (install_example): New. Installs an example's entry
 	script to bin/ and its own files to <prefix>/lib/qjs-lws/<name>/,
 	for search and chat-bridge. Replaces the build-time
