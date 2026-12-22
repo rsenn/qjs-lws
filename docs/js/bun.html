@@ -23,6 +23,7 @@
       <li><a href="../../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
       <li><a href="../../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
       <li><a href="../../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../../js-engines/index.html"><span class="sibmark">{ }</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
     </ul>
   </details>
   <div class="search">
@@ -254,6 +255,108 @@ Bun's <code>tls</code> option shape (<code>lib/lws/tls.js</code>'s <code>tlsCont
 serve-tls-option-segfaults<code>in this project's</code>BUGS` file. Not
 root-caused; found while verifying the streaming-response fix, out of
 scope to fix as part of that work.</p>
+<h2 id="connectoptions---bunconnect-libconnectjs"><a class="anchor" href="#connectoptions---bunconnect-libconnectjs" aria-hidden="true">#</a><code>connect(options)</code> - Bun.connect() (<code>lib/connect.js</code>)</h2>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">import</span> { <span class="t-id">connect</span> } <span class="t-kw">from</span> <span class="t-str">'./lib/connect.js'</span>;
+
+<span class="t-kw">const</span> <span class="t-id">socket</span> <span class="t-op">=</span> <span class="t-kw">await</span> <span class="t-fn">connect</span>({
+  <span class="t-id">unix</span><span class="t-op">:</span> <span class="t-str">'/run/user/1000/o123.s'</span>,   <span class="t-cm">// or { hostname, port }</span>
+  <span class="t-id">socket</span><span class="t-op">:</span> { <span class="t-fn">open</span>(<span class="t-id">s</span>) {}, <span class="t-fn">data</span>(<span class="t-id">s</span>, <span class="t-id">bytes</span>) {}, <span class="t-fn">close</span>(<span class="t-id">s</span>) {}, <span class="t-fn">error</span>(<span class="t-id">s</span>, <span class="t-id">err</span>) {}, <span class="t-fn">drain</span>(<span class="t-id">s</span>) {} },
+  <span class="t-id">data</span><span class="t-op">:</span> { <span class="t-id">id</span><span class="t-op">:</span> <span class="t-num">1</span> },
+});
+<span class="t-id">socket</span>.<span class="t-fn">write</span>(<span class="t-str">'{"op":"ping"}\n'</span>);</code></pre></div>
+<p>Design decisions (recorded before the implementation, 2026-12-08):</p>
+<ul>
+<li>Module <code>connect</code>, named export <code>connect</code> (also the default export), so
+qjs-modules' <code>lazyGlobal(Bun, 'connect', 'connect', true)</code> finds it.</li>
+<li>Target is <code>{ hostname, port }</code> (TCP) or <code>{ unix: path }</code>. lws's client
+connect treats an address starting with <code>+</code> as a UNIX socket path; the
+raw role honours it (verified: connect + echo over <code>+/run/user/...</code>).
+No fallback to the sockets module is needed.</li>
+<li>One shared <code>LWSContext</code> for all connect() sockets, destroyed when the last
+one closes (<code>ContextRefCounter</code>), independent of <code>TCPSocket</code>'s context.
+For a UNIX path lws completes the connect <em>inside</em> <code>clientConnect()</code>, so
+<code>open</code>/<code>error</code> run before the call returns and before the wsi is known:
+callbacks arriving for an unregistered wsi belong to the connection being
+created right now (single-threaded, <code>clientConnect</code> is synchronous).</li>
+<li>Handlers get a <code>Socket</code> object, not <code>TCPSocket</code>: <code>write(string|Uint8Array)</code>
+returns the bytes accepted, <code>end()</code>, <code>flush()</code> (no-op), <code>data</code>,
+<code>remoteAddress</code> (the path for UNIX), <code>readyState</code>.</li>
+<li><code>data(socket, Uint8Array)</code> receives every raw read exactly as lws
+delivered it: no re-framing, no joining, no splitting (the ollama-repl
+control socket is newline-delimited JSON and frames it itself).</li>
+<li>The promise resolves after <code>open</code>; on a failed connect it rejects with an
+Error and calls <code>connectError(socket, err)</code> if given, else <code>error</code>.
+Later errors call <code>error</code>. <code>close</code> fires once per socket.</li>
+<li><code>write()</code> hands everything to lws, which queues what the kernel does not
+take, so it always returns the full byte count; <code>drain</code> fires once a
+write that left the pipe choked has been flushed. <code>end()</code> is graceful:
+it closes only after queued writes are out (a plain <code>wsi.close()</code> right
+after <code>write()</code> loses the data - covered by the test).</li>
+<li>A connect that lws fails at once (a missing UNIX path) returns NULL from
+lws_client_connect_via_info() and, by lws's contract, calls no error
+callback; <code>clientConnect()</code> therefore throws, and connect() turns that
+into the rejection plus <code>connectError</code>/<code>error</code>. <code>TCPSocket</code> also works
+over <code>+path</code> now (its 'open' is delivered on a microtask, since lws
+opens a UNIX connection inside the constructor).</li>
+<li>Not wired (documented gaps): <code>end</code> handler, <code>timeout</code>, <code>reload</code>, <code>ref</code>/
+<code>unref</code>, <code>tls</code>. No listening side: <code>Bun.listen({ unix })</code> is still
+unsupported (the raw listen path has no UNIX wiring).</li>
+</ul>
+<h2 id="listenoptions---bunlisten-liblistenjs"><a class="anchor" href="#listenoptions---bunlisten-liblistenjs" aria-hidden="true">#</a><code>listen(options)</code> - Bun.listen() (<code>lib/listen.js</code>)</h2>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">import</span> { <span class="t-id">listen</span> } <span class="t-kw">from</span> <span class="t-str">'./lib/listen.js'</span>;
+
+<span class="t-kw">const</span> <span class="t-id">listener</span> <span class="t-op">=</span> <span class="t-fn">listen</span>({
+  <span class="t-id">unix</span><span class="t-op">:</span> <span class="t-str">'/run/user/1000/demo.s'</span>,   <span class="t-cm">// or { hostname, port }</span>
+  <span class="t-id">socket</span><span class="t-op">:</span> { <span class="t-fn">open</span>(<span class="t-id">s</span>) {}, <span class="t-fn">data</span>(<span class="t-id">s</span>, <span class="t-id">bytes</span>) {}, <span class="t-fn">close</span>(<span class="t-id">s</span>) {}, <span class="t-fn">error</span>(<span class="t-id">s</span>, <span class="t-id">err</span>) {}, <span class="t-fn">drain</span>(<span class="t-id">s</span>) {} },
+  <span class="t-id">data</span><span class="t-op">:</span> { <span class="t-id">kind</span><span class="t-op">:</span> <span class="t-str">'demo'</span> },
+});
+<span class="t-id">listener</span>.<span class="t-fn">stop</span>();</code></pre></div>
+<p>Design decisions (recorded before the implementation, 2026-12-08):</p>
+<ul>
+<li>Module <code>listen</code>, named export <code>listen</code> (also default), same shim route as
+<code>connect</code>. Asked for by phalanx (web/server.js demo unix socket); only
+<code>listen</code> was requested, not udpSocket/dns/cookie.</li>
+<li>Target <code>{ hostname, port }</code> or <code>{ unix: path }</code>. UNIX uses lws's own
+listener (<code>iface: path</code>, <code>port: 0</code>, `LWS_SERVER_OPTION_UNIX_SOCK |
+ONLY_RAW`; verified by the test servers of test-connect.js).</li>
+<li>Accepted sockets are the same <code>Socket</code> class as connect()'s (exported from
+<code>lib/connect.js</code>), so <code>write</code>/<code>end</code>/<code>flush</code>/<code>data</code>/<code>remoteAddress</code>/
+<code>readyState</code> and chunk-preserving <code>data(socket, Uint8Array)</code> are identical.
+<code>socket.data</code> is <code>options.data</code>. <code>open</code> fires per accepted connection,
+<code>close</code> once per socket; <code>error</code> for errors after open; <code>drain</code> as in
+connect().</li>
+<li>One private <code>LWSContext</code> per listener (like <code>TCPSocket.listen()</code>): it is
+the only way to stop just this listener. <code>listener.stop()</code> destroys that
+context, which also closes its open connections (Bun keeps them unless
+<code>stop(true)</code>; lws has no way to detach one) - documented difference. The
+destroy is deferred to a microtask, so <code>stop()</code> is safe inside a handler.</li>
+<li>Listener has <code>stop()</code>, <code>hostname</code>, <code>port</code> (as requested; <code>0</code> stays <code>0</code>,
+lws reports no bound port - BUGS-worthy gap in TODO), <code>unix</code>, and no-op
+<code>ref()</code>/<code>unref()</code>.</li>
+<li>A UNIX path that already exists as a stale socket file is unlinked first;
+the file is removed again on <code>stop()</code>.</li>
+<li>No <code>tls</code>, <code>reload</code>, <code>timeout</code>.</li>
+</ul>
+<h2 id="byte-counters---bytesread-byteswritten-writablelength"><a class="anchor" href="#byte-counters---bytesread-byteswritten-writablelength" aria-hidden="true">#</a>Byte counters - <code>bytesRead</code>, <code>bytesWritten</code>, <code>writableLength</code></h2>
+<p>Design decisions (recorded before the implementation, 2026-12-09):</p>
+<ul>
+<li>On the <code>Bun.connect()</code>/<code>Bun.listen()</code> <code>Socket</code> (<code>lib/connect.js</code>) and on
+<code>TCPSocket</code> (<code>lib/tcpsocket.js</code>), Node-compatible read-only getters:
+<code>bytesRead</code>, <code>bytesWritten</code>, <code>writableLength</code>. Bun's own <code>Socket</code> has no
+such getters; they follow <code>node:net</code>.</li>
+<li><code>bytesRead</code> is the sum of the lengths of the chunks delivered to the
+<code>data</code>/<code>message</code> handler. <code>bytesWritten</code> is the sum of what <code>write()</code>/
+<code>send()</code> accepted (UTF-8 length for a string), as in Node it counts bytes
+handed to the stream, not bytes the kernel has sent. Both are plain JS
+counters in the wrapper, so they work on every platform; a failed write
+(<code>-1</code>) adds nothing.</li>
+<li><code>writableLength</code> is the bytes lws still holds queued for the socket:
+<code>LWSSocket.bufferedAmount</code>. It is 0 when the socket has no wsi yet or is
+closed.</li>
+<li>Kernel-side numbers (bytes acked, rtt, state) stay in the native
+<code>LWSSocket.tcpInfo</code> (Linux only); they are not duplicated here.</li>
+<li>Not covered: <code>UDPSocket</code>, WebSocket (has <code>bufferedAmount</code> already).</li>
+</ul>
 <h2 id="known-gaps-not-covered-by-this-file"><a class="anchor" href="#known-gaps-not-covered-by-this-file" aria-hidden="true">#</a>Known gaps not covered by this file</h2>
 <p>See <code>TODO.md</code> item 2.3/2.4 in this project (<code>serve()</code>'s section) for
 smaller, longer-standing gaps against Bun: no bound-port reporting when
@@ -264,7 +367,7 @@ buffers the whole request body up front rather than streaming an
 unknown-length one.</p></article>
 <p class="editlink"><a href="https://github.com/rsenn/qjs-lws/blob/main/doc/js/bun.md">Edit this page on GitHub →</a></p>
 </main>
-<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#serveoptions-fetch">serve(options[, fetch])</a></li><li class="lvl2"><a href="#requestresponseheaders-liblwsrequestjs-liblwsresponsejs-liblwsheadersjs">Request/Response/Headers (lib/lws/request.js, lib/lws/response.js, lib/lws/headers.js)</a></li><li class="lvl2"><a href="#serverupgraderequest-options---dynamic-per-request-ws-upgrade">server.upgrade(request, options) - dynamic per-request WS upgrade</a></li><li class="lvl3"><a href="#how-it-works-and-its-real-constraints">How it works (and its real constraints)</a></li><li class="lvl2"><a href="#ws-pubsub---wssubscribeunsubscribepublish-serverpublish">WS pub/sub - ws.subscribe()/.unsubscribe()/.publish(), server.publish()</a></li><li class="lvl2"><a href="#idle-timeout-backpressure-tls-peer-info">Idle timeout, backpressure, TLS peer info</a></li><li class="lvl2"><a href="#tls">TLS</a></li><li class="lvl2"><a href="#known-gaps-not-covered-by-this-file">Known gaps not covered by this file</a></li></ul></nav>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#serveoptions-fetch">serve(options[, fetch])</a></li><li class="lvl2"><a href="#requestresponseheaders-liblwsrequestjs-liblwsresponsejs-liblwsheadersjs">Request/Response/Headers (lib/lws/request.js, lib/lws/response.js, lib/lws/headers.js)</a></li><li class="lvl2"><a href="#serverupgraderequest-options---dynamic-per-request-ws-upgrade">server.upgrade(request, options) - dynamic per-request WS upgrade</a></li><li class="lvl3"><a href="#how-it-works-and-its-real-constraints">How it works (and its real constraints)</a></li><li class="lvl2"><a href="#ws-pubsub---wssubscribeunsubscribepublish-serverpublish">WS pub/sub - ws.subscribe()/.unsubscribe()/.publish(), server.publish()</a></li><li class="lvl2"><a href="#idle-timeout-backpressure-tls-peer-info">Idle timeout, backpressure, TLS peer info</a></li><li class="lvl2"><a href="#tls">TLS</a></li><li class="lvl2"><a href="#connectoptions---bunconnect-libconnectjs">connect(options) - Bun.connect() (lib/connect.js)</a></li><li class="lvl2"><a href="#listenoptions---bunlisten-liblistenjs">listen(options) - Bun.listen() (lib/listen.js)</a></li><li class="lvl2"><a href="#byte-counters---bytesread-byteswritten-writablelength">Byte counters - bytesRead, bytesWritten, writableLength</a></li><li class="lvl2"><a href="#known-gaps-not-covered-by-this-file">Known gaps not covered by this file</a></li></ul></nav>
 </div>
 <footer class="sitefoot">
   <p>qjs-lws — MIT. Built from the repo's own markdown by
