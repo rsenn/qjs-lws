@@ -89,8 +89,9 @@ logLevel(LLL_USER | LLL_ERR, (level, msg) => {
 });
 ```
 
-If you don't supply a callback, libwebsockets writes ANSI-colourised
-output to `stderr` itself.
+If you don't supply a callback, ANSI-colourised lines go to `stderr`. The
+callback belongs to the runtime that installs it and the mask to the process,
+see [`logLevel`](module.md).
 
 ## When to use `cancelService()`
 

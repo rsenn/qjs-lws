@@ -18,10 +18,10 @@ are listed per runtime.
   the sockets still on its list.
 - There is no global socket list, so a runtime never sees the sockets of
   another one.
-- Contexts sit in one process-wide list (`LWSContext.link`, `rt`). Readers
-  filter by `rt == JS_GetRuntime(ctx)`. Adding and removing is guarded by
-  a mutex where pthreads exist (not on Windows, where one runtime per
-  thread creating contexts at the same instant is accepted as a risk).
+- Contexts sit in one list per runtime (`LWSRuntime.contexts`,
+  `lws-runtime.c`). Adding and removing is locked, only the owning thread
+  reads the list apart from `logLevel()`. See
+  [reentrant-state.md](reentrant-state.md).
 - JS API: `ctx.sockets()`, static `LWSContext.sockets()` and static getter
   `LWSContext.contexts`. `LWSSocket.list()` stays as a deprecated alias.
 
@@ -30,8 +30,7 @@ reference to the context or the socket, so a static entry point is needed.
 `JS_SetRuntimeOpaque()` cannot hold a registry: `quickjs-libc.c` keeps its
 `JSThreadState` there.
 
-Open: a `{ vhost }` filter for `ctx.sockets()`; a per-runtime context
-registry instead of the process-wide list.
+Open: a `{ vhost }` filter for `ctx.sockets()`.
 
 ## Socket metering: `LWSSocket.tcpInfo`
 

@@ -571,7 +571,7 @@ typedef struct {
   void (*opaque_finalize)(void*);
 } JSCClosureRecord;
 
-static JSClassID js_cclosure_class_id;
+JSClassID js_cclosure_class_id;
 
 static inline JSCClosureRecord*
 js_cclosure_data(JSValueConst value) {

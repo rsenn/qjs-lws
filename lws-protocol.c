@@ -645,6 +645,18 @@ lwsjs_unregister_pipe_fds(LWSContext* lws) {
   }
 }
 
+/* lws raises PROTOCOL_INIT and the like on a placeholder wsi without a log
+   context: those lines take the one of their LWSContext */
+static void
+lwsjs_log_reason(struct lws* wsi, enum lws_callback_reasons reason) {
+  struct lws_context* context = wsi ? lws_get_context(wsi) : 0;
+
+  if(context && !lwsjs_runtime_of_wsi(wsi))
+    lwsl_cx_user(context, "%s\n", lwsjs_callback_name(reason));
+  else
+    lwsl_wsi_user(wsi, "%s\n", lwsjs_callback_name(reason));
+}
+
 int
 lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void* user, void* in, size_t len) {
   if(is_loadcerts_reason(reason))
@@ -666,10 +678,10 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
 
         lwsjs_log_user_line(wsi, prefix, plen, in, len);
       } else {
-        lwsl_wsi_user(wsi, "%s\n", lwsjs_callback_name(reason));
+        lwsjs_log_reason(wsi, reason);
       }
     } else {
-      lwsl_wsi_user(wsi, "%s\n", lwsjs_callback_name(reason));
+      lwsjs_log_reason(wsi, reason);
     }
   }
 

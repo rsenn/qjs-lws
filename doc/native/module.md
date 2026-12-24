@@ -61,11 +61,13 @@ log([level], [wsiOrCtx], msg)
 logLevel(mask, [callback(level, line)])
 ```
 
-`logLevel` with one numeric arg sets the active mask
-(`lws_set_log_level`). With a second function argument it installs a
-JS log callback; the function is called for every libwebsockets log
-line with `(level, msg)`. Without the callback, libwebsockets writes
-ANSI-colourised log lines to `stderr`.
+`logLevel` with one numeric arg returns nothing and sets the active mask, one
+for the whole process. With a second function argument it installs a JS log
+callback **for the calling runtime** (an `os.Worker` has its own), called with
+`(level, msg)`; calling `logLevel(mask)` without it removes that callback. The
+callback receives the lines of the runtime's `LWSContext`s, their sockets and
+its own `log()` calls. Lines that libwebsockets ties to no context, and all
+lines of a runtime without a callback, are written ANSI-colourised to `stderr`.
 
 `log()` writes a user-level log message. If passed an `LWSSocket`,
 the line is prefixed with the wsi tag; if passed an `LWSContext`

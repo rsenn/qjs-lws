@@ -2,10 +2,9 @@
 
 ## Open threads
 
-- [ ] re-entrant native state: phases 1, 2 and 6 of `doc/reentrant-state.md` done, 3 to 5 open.
 - [ ] `Bun.listen` gaps (`lib/listen.js`): `stop()` closes active connections, `port: 0` is not resolved to the bound
       port, no tls/reload/timeout.
-- [ ] socket registries (postponed): a `{ vhost }` filter, a per-runtime context registry.
+- [ ] socket registries (postponed): a `{ vhost }` filter.
 - [ ] `tcpInfo`: the phalanx side (`resources.js` drops `ownSockets`/`joinLws`); postponed: JS-counter fallback for wasm.
 - [ ] SSL (postponed): dietlibc OpenSSL build untested.
 - [ ] wire a valgrind run into `run-all.sh` (postponed).

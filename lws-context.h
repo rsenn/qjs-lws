@@ -4,6 +4,7 @@
 #include <quickjs-compat.h>
 #include <list.h>
 #include "lws-socket.h"
+#include "lws-runtime.h"
 #include <libwebsockets.h>
 
 #ifdef USE_EPOLL
@@ -11,8 +12,9 @@ typedef struct LWSEpoll LWSEpoll;
 #endif
 
 typedef struct LWSContext {
-  struct list_head link; /* process-wide context_list, lws-context.c */
-  JSRuntime* rt;
+  struct list_head link; /* runtime->contexts */
+  LWSRuntime* runtime;
+  lws_log_cx_t log_cx; /* routes the lines of ctx to runtime */
   struct list_head sockets; /* live LWSSockets of this context */
   struct lws_context* ctx;
   struct lws_context_creation_info info;

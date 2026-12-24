@@ -8,7 +8,7 @@
 /* View and Buffer are classes of their own (not ArrayBuffers), each object holding an LWSObj.
    View is the pure range (write, skip, avail, pointer, detach); Buffer extends it with the start
    it was made at (length, span, reset, toArrayBuffer, toString, readable, writable) */
-static JSClassID lwsjs_view_class_id, lwsjs_buffer_class_id;
+JSClassID lwsjs_view_class_id, lwsjs_buffer_class_id;
 
 typedef struct {
   void* data;  /* struct lwsjs_view* or struct lwsjs_buffer*, NULL once detached. points to own for

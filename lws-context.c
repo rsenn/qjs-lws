@@ -706,31 +706,23 @@ lwsjs_context_creation_info_free(JSRuntime* rt, struct lws_context_creation_info
     js_free_rt(rt, (char*)ci->listen_accept_protocol);
 }
 
-static struct list_head context_list;
-
-#ifdef _WIN32
-#define CONTEXT_LIST_LOCK()
-#define CONTEXT_LIST_UNLOCK()
-#else
-#include <pthread.h>
-static pthread_mutex_t context_list_mutex = PTHREAD_MUTEX_INITIALIZER;
-#define CONTEXT_LIST_LOCK() pthread_mutex_lock(&context_list_mutex)
-#define CONTEXT_LIST_UNLOCK() pthread_mutex_unlock(&context_list_mutex)
-#endif
-
 static LWSContext*
 context_new(JSContext* ctx) {
   LWSContext* lws;
+
+  LWSRuntime* lr;
+
+  if(!(lr = lwsjs_runtime_get(JS_GetRuntime(ctx)))) {
+    JS_ThrowOutOfMemory(ctx);
+    return 0;
+  }
 
   if((lws = js_mallocz(ctx, sizeof(LWSContext)))) {
     init_list_head(&lws->handlers);
     init_list_head(&lws->timers);
     init_list_head(&lws->sockets);
-    lws->rt = JS_GetRuntime(ctx);
-
-    CONTEXT_LIST_LOCK();
-    list_add_tail(&lws->link, &context_list);
-    CONTEXT_LIST_UNLOCK();
+    lws->runtime = lr;
+    lwsjs_runtime_add(lr, &lws->link, &lws->log_cx);
 
     /* js_mallocz() zero-fills, which isn't guaranteed to be JS_UNDEFINED's
        actual bit pattern - set it explicitly rather than relying on that. */
@@ -786,23 +778,24 @@ context_free(JSRuntime* rt, LWSContext* lws) {
 
   sockets_detach(lws);
 
-  CONTEXT_LIST_LOCK();
-  list_del(&lws->link);
-  CONTEXT_LIST_UNLOCK();
+  LWSRuntime* lr = lws->runtime;
 
+  lwsjs_runtime_remove(&lws->link);
   js_free_rt(rt, lws);
+  lwsjs_runtime_release(lr);
 }
 
 /* Looks a socket up by id over the contexts of one runtime. */
 LWSSocket*
 lwsjs_context_socket_by_id(JSRuntime* rt, int id) {
+  LWSRuntime* lr = lwsjs_runtime_get(rt);
   struct list_head *c, *s;
 
-  list_for_each(c, &context_list) {
-    LWSContext* lws = list_entry(c, LWSContext, link);
+  if(!lr)
+    return 0;
 
-    if(lws->rt != rt)
-      continue;
+  list_for_each(c, &lr->contexts) {
+    LWSContext* lws = list_entry(c, LWSContext, link);
 
     list_for_each(s, &lws->sockets) {
       LWSSocket* sock = list_entry(s, LWSSocket, link);
@@ -819,15 +812,19 @@ lwsjs_context_socket_by_id(JSRuntime* rt, int id) {
    calling runtime when lws is NULL. */
 JSValue
 lwsjs_context_sockets(JSContext* ctx, LWSContext* lws) {
-  JSRuntime* rt = JS_GetRuntime(ctx);
+  LWSRuntime* lr = lwsjs_runtime_get(JS_GetRuntime(ctx));
+
+  if(!lr)
+    return JS_ThrowOutOfMemory(ctx);
+
   JSValue ret = JS_NewArray(ctx);
   uint32_t i = 0;
   struct list_head *c, *s;
 
-  list_for_each(c, &context_list) {
+  list_for_each(c, &lr->contexts) {
     LWSContext* l = list_entry(c, LWSContext, link);
 
-    if(l->rt != rt || (lws && l != lws))
+    if(lws && l != lws)
       continue;
 
     list_for_each(s, &l->sockets) {
@@ -858,15 +855,19 @@ lwsjs_context_sockets_static(JSContext* ctx, JSValueConst this_val, int argc, JS
 
 static JSValue
 lwsjs_context_contexts(JSContext* ctx, JSValueConst this_val) {
-  JSRuntime* rt = JS_GetRuntime(ctx);
+  LWSRuntime* lr = lwsjs_runtime_get(JS_GetRuntime(ctx));
+
+  if(!lr)
+    return JS_ThrowOutOfMemory(ctx);
+
   JSValue ret = JS_NewArray(ctx);
   uint32_t i = 0;
   struct list_head* c;
 
-  list_for_each(c, &context_list) {
+  list_for_each(c, &lr->contexts) {
     LWSContext* lws = list_entry(c, LWSContext, link);
 
-    if(lws->rt == rt && lws->info.user)
+    if(lws->info.user)
       JS_SetPropertyUint32(ctx, ret, i++, JS_DupValue(ctx, ptr_obj(ctx, lws->info.user)));
   }
 
@@ -977,6 +978,7 @@ lwsjs_context_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSV
     lws->info.port = CONTEXT_PORT_NO_LISTEN;
 
   /* This must be called last, because it can trigger callbacks already */
+  lws->info.log_cx = &lws->log_cx;
   lws->ctx = lws_create_context(&lws->info);
 
   callback_patch_system_vhost(lws->ctx);
@@ -1378,8 +1380,18 @@ static void
 lwsjs_context_finalizer(JSRuntime* rt, JSValue val) {
   LWSContext* lws;
 
-  if((lws = lwsjs_context_data(val)))
+  if((lws = lwsjs_context_data(val))) {
+    LWSRuntime* lr = lws->runtime;
+
+    /* calling a handler during garbage collection is not safe. context_free()
+       can release lr, so it stays anchored by a count of its own */
+    ++lr->anchors;
+    ++lr->quiet;
     context_free(rt, lws);
+    --lr->quiet;
+    --lr->anchors;
+    lwsjs_runtime_release(lr);
+  }
 }
 
 static const JSClassDef lws_context_class = {
@@ -1437,10 +1449,6 @@ static const JSCFunctionListEntry lws_context_static_funcs[] = {
 
 int
 lwsjs_context_init(JSContext* ctx, JSModuleDef* m) {
-  /* the list is process-wide: a second runtime must not reset it */
-  if(!context_list.next)
-    init_list_head(&context_list);
-
   JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_context_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_context_class_id, &lws_context_class);
   JSValue proto = JS_NewObjectProto(ctx, JS_NULL);
@@ -1478,6 +1486,8 @@ lwsjs_context_init(JSContext* ctx, JSModuleDef* m) {
  * lwsjs_callback_pollfd() first, falling through to the original callback
  * (real DNS/ntp/etc. protocol logic) for everything else.
  */
+/* process wide on purpose: lws copies the protocol table per vhost and every
+   context stores the same library function pointer */
 static lws_callback_function* callback_asyncdns_system_vhost;
 
 static int

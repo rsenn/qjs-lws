@@ -334,7 +334,7 @@ lwsjs_sockaddr46_set(JSContext* ctx, JSValueConst this_val, JSValueConst value, 
 }
 
 static const JSClassDef lws_sockaddr46_class = {
-    "LWSSocket",
+    "LWSSockAddr46",
 };
 
 static const JSCFunctionListEntry lws_sockaddr46_proto_funcs[] = {

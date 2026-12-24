@@ -449,7 +449,8 @@ socket_alloc(JSContext* ctx, LWSContext* lws) {
 
   sock->ref_count = 1;
   sock->headers = JS_UNDEFINED;
-  sock->id = ++socket_id;
+  /* process wide, so ids stay unique across threads */
+  sock->id = __atomic_add_fetch(&socket_id, 1, __ATOMIC_RELAXED);
   sock->method = -1;
   sock->dispatching = FALSE;
   sock->dispatch_reason = -1;

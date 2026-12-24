@@ -1,31 +1,26 @@
-- log-handler-process-wide (lws.c:498): the loglevel handler and its context are single statics, so another runtime frees or calls them with the wrong context; replacing a handler leaks the old one. found by reading.
-
-    logLevel(LLL_USER, fn); // in main, then in an os.Worker
-
-- context-list-unlocked-iteration (lws-context.c:801): context_list is locked for add and remove but iterated without the lock at three places, a race between runtimes on different threads. found by reading.
-
-    // not practically reproducible in plain js
-
-- socket-id-not-atomic (lws-socket.c:452): socket_id is incremented without synchronization across threads. found by reading.
-
-    // not practically reproducible in plain js
-
-- ng-class-id-collision (lws-context.c:1444): with quickjs-ng the class id allocator is per runtime and our preassigned static ids do not advance it in a second runtime, so another module can get the same id. found by reading.
-
-    // not practically reproducible in plain js
-
 - rawcolor-test-orphaned (tests/unittests/test-rawcolor.js:4): imports examples/ollama-repl/lib/tui/rawcolor.js, which moved to its own repository (commit 32f8bc0), so the test always fails.
 
     // ctest -R test-rawcolor
 
-
 - crypto-test-needs-textencoder (tests/unittests/test-crypto.js:8): uses the TextEncoder global, which the bare qjs that ctest runs does not have.
 
     // ctest -R test-crypto
-
 
 - spa-finalizer-use-after-free (lws-spa.c:335): the finalizer frees the lwsac arena before lws_spa_destroy(), which reads the spa allocated from it. confirmed with valgrind.
 
     // in onFilterHttpConnection, then drop the object
     new LWSSPA(wsi, { paramNames: ['a'] });
 
+- context-never-collected (lws-context.c:975): info.user holds a reference to the LWSContext object itself and destroy() keeps it, so every context stays allocated and listed in LWSContext.contexts until its runtime is freed.
+
+    for(let i = 0; i < 5; i++) new LWSContext({}).destroy();
+    std.gc();
+    LWSContext.contexts.length; // 5
+
+- log-line-without-colon-crashes (lws.c:1092): lwsjs_dispatch_log() adds 2 to strstr(line, ": ") unchecked, a segfault if lws emits a line without it, as a build without log timestamps may for lines without a function name. found by reading.
+
+    // not reproduced, this build timestamps every line
+
+- ws-close-code-lost-without-epoll (lws-protocol.c:912): in a build with USE_EPOLL=OFF, the default, websocket close events carry no code or reason and the websocket tests fail; also so before the re-entrant state work. confirmed with ctest.
+
+    // cmake without -DUSE_EPOLL=ON, then ctest -R websocket

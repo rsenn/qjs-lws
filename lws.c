@@ -6,6 +6,7 @@
 #include "lws-tls.h"
 #include "lws-crypto.h"
 #include "lws-protocol.h"
+#include "lws-runtime.h"
 #include "lws-buffer.h"
 #include "lws.h"
 #include "js-utils.h"
@@ -16,13 +17,6 @@
 #include <termios.h>
 #include <sys/ioctl.h>
 #endif
-
-static uint32_t lwsjs_loglevel = LLL_USER | LLL_ERR /*| LLL_WARN | LLL_INFO | LLL_NOTICE*/;
-static JSContext* lwsjs_log_ctx = 0;
-/* zero-initialized: JS_UNDEFINED is a compound literal, not a constant
-   initializer for gcc 12; only read while lwsjs_log_ctx is set, and both
-   are assigned together */
-JSValue lwsjs_log_fn;
 
 static void lwsjs_callback_log(int, const char*);
 
@@ -320,12 +314,21 @@ lwsjs_functions(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst ar
         level = LLL_USER;
 
       if(msg) {
-        if(ls)
-          _lws_log_cx(lwsl_wsi_get_cx(ls->wsi), lws_log_prepend_wsi, ls->wsi, level, NULL, "%s", msg);
-        else if(lws)
-          _lws_log_cx(lwsl_context_get_cx(lws->ctx), lws_log_prepend_context, lws->ctx, level, NULL, "%s", msg);
-        else
-          _lws_log(level, "%s", msg);
+        lws_log_cx_t* cx = ls ? lwsl_wsi_get_cx(ls->wsi) : lws ? lwsl_context_get_cx(lws->ctx) : 0;
+
+        if(lwsjs_runtime_owns_cx(cx)) {
+          if(ls)
+            _lws_log_cx(cx, lws_log_prepend_wsi, ls->wsi, level, NULL, "%s", msg);
+          else
+            _lws_log_cx(cx, lws_log_prepend_context, lws->ctx, level, NULL, "%s", msg);
+        } else {
+          /* no socket or context, or a closed one: the caller still says which
+             runtime */
+          LWSRuntime* lr = lwsjs_runtime_get(JS_GetRuntime(ctx));
+
+          if(lr)
+            _lws_log_cx(&lr->log_cx, NULL, NULL, level, NULL, "%s", msg);
+        }
 
         JS_FreeCString(ctx, msg);
       }
@@ -492,24 +495,15 @@ lwsjs_functions(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst ar
 
     case FUNCTION_LOGLEVEL: {
       if(argc > 0) {
-        lwsjs_loglevel = to_uint32(ctx, argv[0]);
+        uint32_t level = to_uint32(ctx, argv[0]);
 
-        if(argc > 1 && JS_IsFunction(ctx, argv[1])) {
-          lwsjs_log_ctx = JS_DupContext(ctx);
-          lwsjs_log_fn = JS_DupValue(ctx, argv[1]);
-        } else {
-          if(lwsjs_log_ctx) {
-            JS_FreeContext(lwsjs_log_ctx);
-            lwsjs_log_ctx = 0;
-          }
+        if(lwsjs_runtime_set_log(ctx, argc > 1 ? argv[1] : JS_UNDEFINED))
+          return JS_EXCEPTION;
 
-          JS_FreeValue(ctx, lwsjs_log_fn);
-          lwsjs_log_fn = JS_UNDEFINED;
-        }
-
-        lws_set_log_level(lwsjs_loglevel, &lwsjs_callback_log);
+        lwsjs_runtime_set_level(level);
+        lws_set_log_level(level, &lwsjs_callback_log);
       } else {
-        ret = JS_NewUint32(ctx, lwsjs_loglevel);
+        ret = JS_NewUint32(ctx, lwsjs_runtime_level());
       }
 
       break;
@@ -1033,13 +1027,11 @@ lwsjs_log_clean(const char* line, DynBuf* dbuf, DynBuf* func) {
   }
 }
 
-/* lwsjs_callback_log()'s branch for once a JS log sink has been installed
-   via logLevel(level, fn) (lwsjs_log_ctx/lwsjs_log_fn) - hands the already
-   level-decoded, whitespace-trimmed `line` (plus `func`, the "lws_foo"/
-   "rops_bar" caller-name prefix lwsjs_log_clean() peeled off, or NULL if
-   none was found) to that JS callback as (level, message, func). */
+/* lwsjs_dispatch_log()'s branch for a runtime with a logLevel(level, fn)
+   handler: calls fn(level, message, func) with the trailing whitespace of line
+   trimmed, func is the "lws_foo"/"rops_bar" caller prefix or undefined */
 static void
-lwsjs_callback_log_js(int level, const char* line, const char* func) {
+lwsjs_callback_log_js(LWSRuntime* lr, int level, const char* line, const char* func) {
   size_t len = strlen(line);
 
   while(len > 0) {
@@ -1048,19 +1040,24 @@ lwsjs_callback_log_js(int level, const char* line, const char* func) {
     --len;
   }
 
-  JSContext* ctx = lwsjs_log_ctx;
+  /* the handler may replace itself, or free the last reference to lr->log_fn */
+  JSContext* ctx = JS_DupContext(lr->log_ctx);
+  JSValue fn = JS_DupValue(ctx, lr->log_fn);
   JSValueConst args[] = {
       JS_NewUint32(ctx, level),
       JS_NewStringLen(ctx, line, len),
       func ? JS_NewString(ctx, func) : JS_UNDEFINED,
   };
-  JSValue ret = JS_Call(ctx, lwsjs_log_fn, JS_NULL, 3, args);
+  JSValue ret = JS_Call(ctx, fn, JS_NULL, 3, args);
+  JS_FreeValue(ctx, args[2]);
   JS_FreeValue(ctx, args[1]);
   JS_FreeValue(ctx, args[0]);
   JS_FreeValue(ctx, ret);
+  JS_FreeValue(ctx, fn);
+  JS_FreeContext(ctx);
 }
 
-/* lwsjs_callback_log()'s branch for when no JS log sink has been installed -
+/* lwsjs_dispatch_log()'s branch for when no JS handler takes the line -
    the default fallback: prints the already level-decoded `line` straight to
    the terminal (stderr), colour- and level-tagged, wrapped to the current
    terminal width. */
@@ -1095,7 +1092,7 @@ lwsjs_callback_log_term(int level, const char* line) {
 }
 
 static void
-lwsjs_callback_log(int level, const char* line) {
+lwsjs_dispatch_log(LWSRuntime* lr, int level, const char* line) {
   line = strstr(line, ": ");
   line += 2;
 
@@ -1117,8 +1114,8 @@ lwsjs_callback_log(int level, const char* line) {
   dbuf_putc(&dbuf, '\0');
   line = (const char*)dbuf.buf;
 
-  if(lwsjs_log_ctx)
-    lwsjs_callback_log_js(level, line, func.size ? (const char*)func.buf : NULL);
+  if(lr && lr->log_ctx && !lr->quiet)
+    lwsjs_callback_log_js(lr, level, line, func.size ? (const char*)func.buf : NULL);
   else
     lwsjs_callback_log_term(level, line);
 
@@ -1126,9 +1123,16 @@ lwsjs_callback_log(int level, const char* line) {
   dbuf_free(&func);
 }
 
+/* emitter of lws's process default: a line without an lws context belongs to
+   no runtime, so it goes to stderr */
+static void
+lwsjs_callback_log(int level, const char* line) {
+  lwsjs_dispatch_log(0, level, line);
+}
+
 /* Bypasses lws's own logging pipe (lwsl_wsi_user() -> _lws_log_cx() ->
    __lws_logv()) entirely, handing an already fully-built message straight
-   to lwsjs_callback_log() instead - the same sink function that pipe would
+   to lwsjs_dispatch_log() instead - the same sink function that pipe would
    eventually call, just without going through __lws_logv()'s fixed
    1024-byte internal formatting buffer first (see BUGS:
    lws-log-line-1024-byte-cap - that cap silently truncates a large RX/TX
@@ -1137,7 +1141,7 @@ lwsjs_callback_log(int level, const char* line) {
    (`len` bytes, not necessarily NUL-terminated) is expected to already be
    the full message a caller of lwsl_wsi_user(wsi, ...) would normally get
    - starting with the "[wsi tag]: ..." text lws's own lws_wsi_tag()/
-   lws_log_prepend_wsi() would have prepended. lwsjs_callback_log() itself
+   lws_log_prepend_wsi() would have prepended. lwsjs_dispatch_log() itself
    unconditionally strips one leading "<something>: " (normally the
    timestamp/level-name segment __lws_logv() adds ahead of the wsi tag),
    so this prepends a throwaway one of its own first to keep that contract
@@ -1159,7 +1163,7 @@ lwsjs_log_user(struct lws* wsi, const char* buf, size_t len) {
   memcpy(line + sizeof(throwaway) - 1, buf, len);
   line[sizeof(throwaway) - 1 + len] = '\0';
 
-  lwsjs_callback_log(LLL_USER, line);
+  lwsjs_dispatch_log(lwsjs_runtime_of_wsi(wsi), LLL_USER, line);
   free(line);
 }
 
@@ -1228,6 +1232,11 @@ lwsjs_log_user_line(struct lws* wsi, const char* prefix, size_t plen, const void
 
 int
 lwsjs_init(JSContext* ctx, JSModuleDef* m) {
+  lwsjs_log_emit = lwsjs_dispatch_log;
+
+  if(lwsjs_runtime_class_ids(ctx) || lwsjs_runtime_anchor(ctx))
+    return -1;
+
   lwsjs_context_init(ctx, m);
   lwsjs_vhost_init(ctx, m);
   lwsjs_socket_init(ctx, m);
@@ -1274,7 +1283,7 @@ JS_INIT_MODULE(JSContext* ctx, const char* module_name) {
     JS_AddModuleExportList(ctx, m, lws_funcs, countof(lws_funcs));
   }
 
-  lws_set_log_level(lwsjs_loglevel, &lwsjs_callback_log);
+  lws_set_log_level(lwsjs_runtime_level(), &lwsjs_callback_log);
 
   return m;
 }

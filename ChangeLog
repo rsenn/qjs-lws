@@ -1,5 +1,35 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-runtime.c, lws-runtime.h: New. One record per JSRuntime with its
+	LWSContexts and logLevel() handler, in a locked registry. An anchor
+	object in every importing JSContext owns its lifetime, a record left by
+	a freed runtime is dropped when a new one takes its address. Assigns
+	all class ids of the module, on quickjs-ng past the ids already used,
+	and fails the import when another module holds one.
+
+	* lws-context.c, lws-context.h (LWSContext): List contexts per runtime
+	instead of in an unlocked static list, give each its own lws_log_cx.
+
+	* lws.c (logLevel, log): The handler belongs to the calling runtime and
+	is not referenced by a static, the level stays process wide. Lines
+	without an lws context go to stderr.
+
+	* lws-protocol.c (lwsjs_log_reason): New. Lines of lws's placeholder
+	wsi take the log context of their LWSContext.
+
+	* lws-socket.c (socket_alloc): Increment socket_id atomically.
+
+	* lws-sockaddr46.c (lws_sockaddr46_class): Name the class
+	LWSSockAddr46, not LWSSocket.
+
+	* lws-buffer.c (lwsjs_view_class_id, lwsjs_buffer_class_id), js-utils.c
+	(js_cclosure_class_id): Not static, lws-runtime.c assigns them.
+
+	* tests/unittests/fixtures/lws-log-worker.js: New.
+
+	* doc/native/module.md, doc/native/event-loop.md (logLevel), doc/DESIGN.md:
+	The handler and the context registry are per runtime.
+
 	* js-utils.c (js_function_cclosure): Register the closure class in
 	every runtime, not only while its id is 0. A second runtime got
 	non-callable timer, pollfd and service functions, so its servers never
