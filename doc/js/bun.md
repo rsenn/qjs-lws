@@ -296,6 +296,14 @@ Design decisions (recorded before the implementation, 2026-12-08):
   `unref`, `tls`. No listening side: `Bun.listen({ unix })` is still
   unsupported (the raw listen path has no UNIX wiring).
 
+## `server.reload(options)`
+
+Decided 2026-12-24: replaces `fetch`, `routes` and the `websocket` handlers
+(`open`, `message`, `close`, `drain`, `ping`, `pong`), for open connections
+too, and returns the server. What `options` does not name is kept. Everything
+else (port, `tls`, `websocket` limits and timeouts) stays as `serve()` got it,
+and a server started without evented `websocket` handlers gets none.
+
 ## `listen(options)` - Bun.listen() (`lib/listen.js`)
 
 ```js

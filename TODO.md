@@ -111,8 +111,8 @@ Spec violations are tracked individually in `BUGS`; this lists the larger
 gaps.
 
 ### Bun.serve() (`lib/serve.js`)
-- [ ] `server.closeIdleConnections()` returns 0, `server.reload()` is a no-op and
-  `server.fetch()` answers 501: all three are admitted stubs.
+- [ ] `server.closeIdleConnections()` returns 0 (lws does not tell which
+  connections are idle) and `server.fetch()` answers 501: admitted stubs.
 - [ ] `websocket.backpressureLimit` has no default (Bun: 16 MiB) and
   `websocket.sendPings` pings only when set to `true` (Bun: default true), so
   existing servers keep their wire behaviour; make both Bun's defaults once

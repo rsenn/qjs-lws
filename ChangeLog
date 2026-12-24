@@ -1,5 +1,9 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/serve.js (serve): server.reload() replaces fetch, routes and the
+	websocket handlers, it did nothing.
+	* doc/js/bun.md, TODO.md, tests/unittests/test-serve-reload.js: It.
+
 	* lws-socket.c (socket_set_option, lwsjs_socket_set_option,
 	ipv6_interface): New, wsi.setSocketOption().
 	* lib/udpsocket.js (UDPSocket): The socket option and membership
