@@ -55,6 +55,9 @@ its own JS wrapper (`info.user`), so calling it explicitly — rather
 than relying on the finalizer — is what actually makes the wrapper
 collectible again afterward.
 
+Destroying the context takes its vhosts with it: their methods then throw
+`InternalError("LWSVhost has been destroyed")`, `destroy()` stays harmless.
+
 ## Looking up vhosts
 
 From the context:

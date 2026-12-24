@@ -1,5 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* doc/native/LWSVhost.md: A vhost goes with its context.
+
 	* lws-vhost.c (lwsjs_vhosts_detach, lwsjs_vhosts_release): New.
 	(lwsjs_vhost_finalizer): Free the creation info after the vhost is
 	destroyed.
