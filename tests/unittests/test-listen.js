@@ -121,6 +121,19 @@ async function main() {
   await until(() => received.length >= 2 + big.length, 2000);
   check('write() then stop() in one tick delivers', received === 'x\n' + big, String(received.length));
 
+  /* a drain handler that returns something, with a write queued behind it */
+  let l5, conn;
+  l5 = listen({ unix: sockPath, socket: { open: s => (conn = s), drain: () => true } });
+  let count = 0;
+  await connect({ unix: sockPath, socket: { data: (s, b) => (count += b.byteLength) } });
+  await until(() => conn, 2000);
+  conn.write('y'.repeat(4000000));
+  conn.write('z'.repeat(17));
+  await until(() => count >= 4000017, 5000);
+  check('drain() returning true does not close the socket', count === 4000017 && conn.readyState === 1, count + ' ' + conn.readyState);
+  l5.stop();
+  await sleep(100);
+
   let thrown;
   try {
     listen({});

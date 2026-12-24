@@ -1,5 +1,11 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/connect.js (Socket.write): Do not return the drain handler's
+	result to lws, a true one closed the connection and dropped what was
+	still queued.
+
+	* tests/unittests/test-listen.js: Test it.
+
 	* lws-context.c (lwsjs_timer_cancel): Look the timer of ctx.schedule()
 	up by id instead of keeping a pointer to it, cancel() after it had fired
 	or after destroy() was a use after free.
