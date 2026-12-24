@@ -1,5 +1,13 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-context.c (lwsjs_timer_cancel): Look the timer of ctx.schedule()
+	up by id instead of keeping a pointer to it, cancel() after it had fired
+	or after destroy() was a use after free.
+
+	* lws-context.h (LWSContext): New member timer_id.
+
+	* tests/unittests/test-context-features.js: Test it.
+
 	* lws-socket.c (socket_writes_anytime): New.
 	(lwsjs_socket_write): Send what is written to an established raw TCP or
 	UNIX socket at once, it was lost by an exit or a stop() in the same

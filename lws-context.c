@@ -262,16 +262,15 @@ lwsjs_resolve_cb(struct lws* wsi, const char* ads, const struct addrinfo* result
 /* ctx.schedule(fn, ms) - a one-shot timer backed by lws's own sul scheduler
    (lws-timeout-timer.h), so it fires on the same event-loop tick as
    everything else this context does, instead of running through a second,
-   unrelated timer source (os.setTimeout). `t` is tracked on lws->timers
-   (list_head, lws-context.h) purely so .cancel() can look the pointer up
-   before touching it - firing removes it from that list and frees it, so a
-   .cancel() call arriving after the fact (or a second .cancel() call) finds
-   nothing and safely no-ops instead of dereferencing freed memory. */
+   unrelated timer source (os.setTimeout). The handle keeps the context object
+   and the timer's id, never a pointer: firing and destroy() free `t`, and
+   .cancel() does nothing when lws->timers no longer lists the id. */
 typedef struct {
   struct list_head link;
   lws_sorted_usec_list_t sul;
   LWSContext* lws;
   JSValue callback;
+  uint32_t id;
 } LWSTimer;
 
 static void
@@ -290,17 +289,24 @@ lwsjs_timer_fire(lws_sorted_usec_list_t* sul) {
 }
 
 static JSValue
-lwsjs_timer_cancel(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[], int magic, void* opaque) {
-  LWSTimer* t = opaque;
+lwsjs_timer_cancel(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[], int magic, JSValue* data) {
+  LWSContext* lws;
+  uint32_t id;
+  struct list_head* el;
 
-  if(t) {
-    list_del(&t->link);
-    lws_sul_cancel(&t->sul);
-    JS_FreeValue(ctx, t->callback);
-    js_free_rt(JS_GetRuntime(ctx), t);
+  if(!(lws = lwsjs_context_data(data[0])) || JS_ToUint32(ctx, &id, data[1]))
+    return JS_UNDEFINED;
 
-    JSValue cancel_fn = js_function_cclosure(ctx, lwsjs_timer_cancel, 0, 0, 0, NULL);
-    JS_SetPropertyStr(ctx, this_val, "cancel", cancel_fn);
+  list_for_each(el, &lws->timers) {
+    LWSTimer* t = list_entry(el, LWSTimer, link);
+
+    if(t->id == id) {
+      list_del(&t->link);
+      lws_sul_cancel(&t->sul);
+      JS_FreeValue(ctx, t->callback);
+      js_free_rt(JS_GetRuntime(ctx), t);
+      break;
+    }
   }
 
   return JS_UNDEFINED;
@@ -1262,6 +1268,7 @@ lwsjs_context_methods(JSContext* ctx, JSValueConst this_val, int argc, JSValueCo
         return JS_EXCEPTION;
 
       t->lws = lws;
+      t->id = ++lws->timer_id;
       t->callback = JS_DupValue(ctx, argv[0]);
       t->sul.cb = lwsjs_timer_fire;
       list_add(&t->link, &lws->timers);
@@ -1269,7 +1276,9 @@ lwsjs_context_methods(JSContext* ctx, JSValueConst this_val, int argc, JSValueCo
       lws_sul_schedule(lws->ctx, 0, &t->sul, lwsjs_timer_fire, (lws_usec_t)to_int64(ctx, argv[1]) * LWS_US_PER_MS);
 
       ret = JS_NewObject(ctx);
-      JSValue cancel_fn = js_function_cclosure(ctx, lwsjs_timer_cancel, 0, 0, t, NULL);
+      JSValue data[2] = {JS_DupValue(ctx, this_val), JS_NewUint32(ctx, t->id)};
+      JSValue cancel_fn = JS_NewCFunctionData(ctx, lwsjs_timer_cancel, 0, 0, 2, data);
+      JS_FreeValue(ctx, data[0]);
       JS_SetPropertyStr(ctx, ret, "cancel", cancel_fn);
 
       break;

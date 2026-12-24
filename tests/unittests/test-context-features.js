@@ -210,4 +210,31 @@ await tests({
     eq(undefined, refs[0].deref());
     eq(undefined, refs[1].deref());
   },
+
+  async 'schedule().cancel() does nothing once the timer has fired or its context is gone'() {
+    const sleep = ms => new Promise(resolve => os.setTimeout(resolve, ms));
+    let ctx = new LWSContext({});
+    let fired, inside, others = 0;
+
+    await new Promise(done => (fired = ctx.schedule(done, 10)));
+    fired.cancel();
+    fired.cancel();
+
+    await new Promise(done => (inside = ctx.schedule(() => (inside.cancel(), done()), 10)));
+
+    /* a stale handle must not cancel a later timer */
+    const later = new Promise(done => ctx.schedule(() => (others++, done()), 10));
+    fired.cancel();
+    await later;
+    eq(1, others);
+
+    const pending = ctx.schedule(() => fail('fired after destroy()'), 1000);
+    ctx.destroy();
+    pending.cancel();
+    ctx = null;
+    await sleep(50);
+    std.gc();
+    pending.cancel();
+    fired.cancel();
+  },
 });

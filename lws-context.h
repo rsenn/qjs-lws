@@ -26,6 +26,7 @@ typedef struct LWSContext {
      cancelled) instead of dereferencing a freed pointer - same list+lookup
      idiom as `handlers`/iohandler_find() above. */
   struct list_head timers;
+  uint32_t timer_id; /* of the last LWSTimer */
   /* Holds whatever os.setTimeout() returned - an opaque JS "OSTimer"
      object in this quickjs-libc, not a plain numeric id - so it must be
      passed back to os.clearTimeout() as-is, never coerced to a number.

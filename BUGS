@@ -14,11 +14,6 @@
 
     // cmake without -DUSE_EPOLL=ON, then ctest -R websocket
 
-- timer-cancel-after-fire (lws-context.c:293): the cancel() of ctx.schedule() keeps a raw pointer to the timer, which firing and ctx.destroy() free, a segfault. confirmed with valgrind.
-
-    const h = ctx.schedule(() => {}, 1); // once it has fired:
-    h.cancel();
-
 - vhost-outlives-context (lws-vhost.c:439): an LWSVhost keeps its lws_vhost pointer after its context is destroyed, so vhost.destroy() or its finalizer would touch freed memory. found by reading.
 
     const vh = new LWSVhost(ctx, { vhostName: 'v' });
