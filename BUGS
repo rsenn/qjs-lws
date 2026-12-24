@@ -11,7 +11,3 @@
     const vh = new LWSVhost(ctx, { vhostName: 'v' });
     ctx.destroy();
     vh.destroy();
-
-- tx-log-reads-past-chunk (lws-socket.c:300): socket_flush() logs n bytes as returned by lws_write(), which can reach past the queued chunk, a heap over-read in the traffic log. seen once with valgrind in test-serve-ws-backpressure.js.
-
-    // valgrind qjs tests/unittests/test-serve-ws-backpressure.js

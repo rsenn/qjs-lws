@@ -291,6 +291,10 @@ socket_flush(LWSSocket* s) {
       return n_written;
     }
 
+    /* lws_write() can count bytes of its own, past the ones given */
+    if((size_t)n > remaining)
+      n = remaining;
+
     if(n > 0) {
       /* Bypasses lwsl_wsi_user()'s fixed 1024-byte formatting buffer (see
          BUGS: lws-log-line-1024-byte-cap) via lwsjs_log_user_line() (lws.h). */
@@ -875,6 +879,9 @@ lwsjs_socket_write(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst
     }
 
     int n = lws_write(s->wsi, stackbuf + LWS_PRE, len, proto);
+
+    if(n > 0 && (size_t)n > len)
+      n = len;
 
     if(n > 0) {
       /* Bypasses lwsl_wsi_user()'s fixed 1024-byte formatting buffer (see
