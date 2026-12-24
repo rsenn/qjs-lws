@@ -1,5 +1,9 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* tests/unittests/test-crypto.js: Take TextEncoder from tests/utf8.js and
+	write the Argon2id vectors as hex, the bare qjs that ctest runs has
+	neither TextEncoder nor atob() and btoa().
+
 	* tests/unittests/test-rawcolor.js: Remove, rawcolor.js moved to the
 	ollama-repl repository with commit 32f8bc0.
 

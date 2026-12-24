@@ -2,9 +2,11 @@
  * lws.crypto: digest, hmac, ECDSA (P-256/384/521) and KDF primitives.
  */
 import { tests, assert, assertEquals, skip } from './tinytest.js';
+import { TextEncoder } from '../utf8.js';
 import { crypto } from 'lws.so';
 
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const unhex = s => Uint8Array.from(s.match(/../g), x => parseInt(x, 16));
 const enc = s => new TextEncoder().encode(s);
 
 /* lws-crypto.c needs OpenSSL 3: a build without it (LibreSSL, none) exports an
@@ -100,12 +102,12 @@ await tests(guarded({
     assertEquals(hex(crypto.argon2id(enc('password'), enc('somesalt'), { memoryCost: 65536, timeCost: 2, parallelism: 1 })), '09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7');
   },
   'argon2id: hashes made by Bun (p=1) and libargon2 (p=4)'() {
-    const salt1 = Uint8Array.from(atob('awvqMMOaSUUKHDRYM7dmL2Ka8VafWPKgtkOikgI2NM8='), c => c.charCodeAt(0));
+    const salt1 = unhex('6b0bea30c39a49450a1c345833b7662f629af1569f58f2a0b643a292023634cf');
     const h1 = crypto.argon2id(enc('hunter2'), salt1, { memoryCost: 1024, timeCost: 3 });
-    assertEquals(btoa(String.fromCharCode(...new Uint8Array(h1))), '1QRSDfjWSEARVfuJdSMN4e0s1vxVorwZAwYjtt4sp+Q=');
-    const salt4 = Uint8Array.from(atob('R2EvVFVXcG82UjRIRzJwcg=='), c => c.charCodeAt(0));
+    assertEquals(hex(h1), 'd504520df8d648401155fb8975230de1ed2cd6fc55a2bc19030623b6de2ca7e4');
+    const salt4 = unhex('47612f545557706f3652344847327072');
     const h4 = crypto.argon2id(enc('pw'), salt4, { memoryCost: 256, timeCost: 3, parallelism: 4 });
-    assertEquals(btoa(String.fromCharCode(...new Uint8Array(h4))), 'aWLcnJid+RUFDsnqwV743YuwfpL4dsFsy20TOL1D0k4=');
+    assertEquals(hex(h4), '6962dc9c989df915050ec9eac15ef8dd8bb07e92f876c16ccb6d1338bd43d24e');
   },
   'argon2id: long output'() {
     const h = crypto.argon2id(enc('x'), enc('saltsalt'), { memoryCost: 64, hashLength: 100 });
