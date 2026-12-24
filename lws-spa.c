@@ -40,6 +40,10 @@ lwsjs_callback_spa(void* data, const char* name, const char* filename, char* buf
   LWSSPA* s = data;
   SPACallbacks* cb = &s->callbacks;
 
+  /* lws_spa_destroy() reports an unfinished upload, from the finalizer */
+  if(!cb->ctx)
+    return 0;
+
   if(state == LWS_UFS_OPEN) {
     JS_FreeValue(cb->ctx, s->name);
     s->name = JS_NewString(cb->ctx, name);
@@ -326,18 +330,21 @@ lwsjs_spa_finalizer(JSRuntime* rt, JSValue val) {
   LWSSPA* s;
 
   if((s = JS_GetOpaque(val, lwsjs_spa_class_id))) {
+    s->callbacks.ctx = NULL;
+
+    /* frees the lwsac arena the spa itself lives in */
+    if(s->spa)
+      lws_spa_destroy(s->spa);
+
+    lwsac_free(&s->sac);
 
     for(size_t i = 0; i < (sizeof(s->callbacks.on) / sizeof(JSValue)); i++)
       JS_FreeValueRT(rt, ((JSValue*)&s->callbacks)[i]);
 
     JS_FreeValueRT(rt, s->callbacks.this_obj);
-
-    lwsac_free(&s->sac);
-
+    JS_FreeValueRT(rt, s->name);
+    JS_FreeValueRT(rt, s->filename);
     js_free_rt(rt, (void*)s->info.param_names);
-
-    if(s->spa)
-      lws_spa_destroy(s->spa);
 
     js_free_rt(rt, s);
   }

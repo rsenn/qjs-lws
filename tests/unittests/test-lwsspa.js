@@ -146,6 +146,53 @@ await tests({
 
     destroy();
   },
+
+  async 'LWSSPA: dropping one in the middle of an upload calls no handler'() {
+    const port = freePort();
+    const calls = [];
+    let dropped = 0;
+
+    const server = createServer({
+      port,
+      vhostName: 'localhost',
+      mounts: [{ mountpoint: '/', protocol: 'http', originProtocol: LWSMPRO_CALLBACK }],
+      protocols: [
+        {
+          name: 'http',
+          onHttpBody(wsi, buf) {
+            const spa = new LWSSPA(wsi, { paramNames: ['a'], onOpen: () => void calls.push('open'), onContent: () => void calls.push('content'), onClose: () => void calls.push('close') });
+
+            spa.process(buf, 0, buf.byteLength);
+            dropped++;
+          },
+          onHttpBodyCompletion(wsi) {
+            std.gc();
+
+            wsi.wantWrite(() => {
+              wsi.respond(200, { 'content-type': 'text/plain', 'content-length': '4' });
+              wsi.write('done', LWS_WRITE_HTTP_FINAL);
+              return -1;
+            });
+          },
+        },
+      ],
+    });
+
+    /* no closing boundary, the file stays open */
+    await fetch(`http://127.0.0.1:${port}/`, {
+      method: 'POST',
+      body: '--x\r\nContent-Disposition: form-data; name="a"; filename="f"\r\n\r\nhalf of the file',
+      headers: { 'content-type': 'multipart/form-data; boundary=x' },
+      keepAlive: false,
+    });
+    std.gc();
+
+    assert(dropped > 0, 'the body arrived');
+    assert(calls.includes('open'), 'the upload began');
+    assert(!calls.includes('close'), 'no handler ran while the LWSSPA was freed');
+
+    server.destroy();
+  },
 });
 
 // fetch() (lib/fetch.js) keeps a lazily-created LWSContext singleton alive

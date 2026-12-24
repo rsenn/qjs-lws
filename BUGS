@@ -6,11 +6,6 @@
 
     // ctest -R test-crypto
 
-- spa-finalizer-use-after-free (lws-spa.c:335): the finalizer frees the lwsac arena before lws_spa_destroy(), which reads the spa allocated from it. confirmed with valgrind.
-
-    // in onFilterHttpConnection, then drop the object
-    new LWSSPA(wsi, { paramNames: ['a'] });
-
 - context-never-collected (lws-context.c:975): info.user holds a reference to the LWSContext object itself and destroy() keeps it, so every context stays allocated and listed in LWSContext.contexts until its runtime is freed.
 
     for(let i = 0; i < 5; i++) new LWSContext({}).destroy();

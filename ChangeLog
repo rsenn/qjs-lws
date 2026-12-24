@@ -1,5 +1,12 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-spa.c (lwsjs_spa_finalizer): Destroy the spa before freeing the
+	arena it lives in, and free the field and file name.
+	(lwsjs_callback_spa): Ignore the reports lws makes while destroying.
+
+	* tests/unittests/test-lwsspa.js: Test that dropping an LWSSPA mid-upload
+	calls no handler.
+
 	* lws-runtime.c, lws-runtime.h: New. One record per JSRuntime with its
 	LWSContexts and logLevel() handler, in a locked registry. An anchor
 	object in every importing JSContext owns its lifetime, a record left by
