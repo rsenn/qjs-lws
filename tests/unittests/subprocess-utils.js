@@ -6,17 +6,40 @@
  * real server would have.
  */
 import * as os from 'os';
+import * as std from 'std';
 
 let portSeq = 0;
 
+/* local ports of all TCP sockets, TIME_WAIT ones too; empty without /proc */
+function portsInUse() {
+  const ports = new Set();
+
+  for(const file of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    const f = std.open(file, 'r');
+
+    if(!f) continue;
+
+    for(const [, port] of f.readAsString().matchAll(/^\s*\d+: [0-9A-F]+:([0-9A-F]{4}) /gm)) ports.add(parseInt(port, 16));
+
+    f.close();
+  }
+
+  return ports;
+}
+
 /**
- * A port unlikely to collide with another concurrently-running instance of
- * this same suite (or the OS's own ephemeral range) - spread by pid so two
- * `run-all.sh` invocations racing each other still land on different ports.
- * Uses its own counter (not `seq`, shared with tmpPath()) so callers can
- * freely interleave freePort() and spawnQjsm() calls without either one's
- * numbering affecting the other's spread.
+ * An unused port no concurrently running test of this suite takes: each
+ * process has a block of 50 by its pid (19000..23999, below the reentrant
+ * tests and the ephemeral range), so neighbouring pids do not overlap.
  */
 export function freePort() {
-  return 19000 + (os.getpid() % 4000) + (portSeq++ % 50);
+  const base = 19000 + (os.getpid() % 100) * 50,
+    used = portsInUse();
+  let port,
+    tries = 0;
+
+  do port = base + (portSeq++ % 50);
+  while(used.has(port) && ++tries < 50);
+
+  return port;
 }

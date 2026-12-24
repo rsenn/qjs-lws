@@ -1,5 +1,12 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* tests/unittests/subprocess-utils.js (freePort): Give every process its own
+	block of 50 ports, neighbouring pids took the same ones, and skip ports
+	still in use, TIME_WAIT ones too.
+
+	* tests/unittests/test-lwscontext.js: Use it instead of random ports, which
+	collided now and then.
+
 	* tests/unittests/test-crypto.js: Take TextEncoder from tests/utf8.js and
 	write the Argon2id vectors as hex, the bare qjs that ctest runs has
 	neither TextEncoder nor atob() and btoa().

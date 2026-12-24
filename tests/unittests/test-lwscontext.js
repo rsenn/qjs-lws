@@ -1,10 +1,6 @@
 import { tests, eq, assert, assertStrictEquals, fail } from './tinytest.js';
+import { freePort } from './subprocess-utils.js';
 import { LWSContext, createServer, LWS_SERVER_OPTION_ONLY_RAW, LWS_SERVER_OPTION_FALLBACK_TO_APPLY_LISTEN_ACCEPT_CONFIG } from 'lws.so';
-
-function freePort() {
-  // Unlikely-to-collide high port range for this test file's own use.
-  return 18000 + (Date.now() % 900) + Math.floor(Math.random() * 50);
-}
 
 await tests({
   'client-only construction (no port) succeeds'() {
