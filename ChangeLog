@@ -1,5 +1,18 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-socket.c (socket_writes_anytime): New.
+	(lwsjs_socket_write): Send what is written to an established raw TCP or
+	UNIX socket at once, it was lost by an exit or a stop() in the same
+	tick.
+
+	* lib/connect.js (RAW_TX_SIZE): New.
+	* lib/connect.js, lib/listen.js: Set txPacketSize, lws sent 4 KiB per
+	call.
+
+	* tests/unittests/test-listen.js: Test write() followed by stop().
+
+	* doc/js/bun.md (connect): write() sends before it returns.
+
 	* lws-context.c (context_teardown, context_release,
 	context_release_later): New. LWSContext.destroy() releases the
 	handlers, the creation info and the self-reference from a zero timeout,
@@ -14,19 +27,17 @@
 	(callback_c): Keep the C callback, not the protocol that holds it.
 	(lwsjs_callback_protocol): Hold the handler while it runs.
 
+	* lws-spa.c (lwsjs_spa_finalizer): Destroy the spa before freeing the
+	arena it lives in, and free the field and file name.
+	(lwsjs_callback_spa): Ignore the reports lws makes while destroying.
+
 	* doc/DESIGN.md: The lifetime of an LWSContext.
 
 	* CMakeLists.txt (reentrant-host): Use ports outside the ranges the unit
 	tests pick from.
 
-	* tests/unittests/test-context-features.js: Test that a destroyed context
-	is collected.
-
-	* lws-spa.c (lwsjs_spa_finalizer): Destroy the spa before freeing the
-	arena it lives in, and free the field and file name.
-	(lwsjs_callback_spa): Ignore the reports lws makes while destroying.
-
-	* tests/unittests/test-lwsspa.js: Test that dropping an LWSSPA mid-upload
+	* tests/unittests/test-context-features.js, test-lwsspa.js: Test that a
+	destroyed context is collected and that dropping an LWSSPA mid-upload
 	calls no handler.
 
 	* lws-runtime.c, lws-runtime.h: New. One record per JSRuntime with its

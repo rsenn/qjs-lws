@@ -789,6 +789,12 @@ lwsjs_socket_want_write(JSContext* ctx, JSValueConst this_val, int argc, JSValue
   return JS_UNDEFINED;
 }
 
+/* an established TCP or UNIX stream of the raw role */
+static BOOL
+socket_writes_anytime(LWSSocket* s) {
+  return lwsi_state(s->wsi) == LRS_ESTABLISHED && !strcmp(s->wsi->role_ops->name, "raw-skt") && !lws_wsi_is_udp(s->wsi) && !lws_partial_buffered(s->wsi);
+}
+
 static JSValue
 lwsjs_socket_write(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
   LWSSocket* s;
@@ -917,8 +923,13 @@ lwsjs_socket_write(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst
      happens only from the real ..._WRITEABLE dispatch (lws-protocol.c,
      unconditionally calls socket_flush() there) - or from this same
      function's own dispatching fast path above, when we already know
-     it's our turn to write. */
-  lws_callback_on_writable(s->wsi);
+     it's our turn to write. A raw stream has no framing to get wrong, its
+     bytes go out now: they must survive an exit in the same tick. */
+  if(socket_writes_anytime(s))
+    socket_flush(s);
+
+  if(!list_empty(&s->write_queue))
+    lws_callback_on_writable(s->wsi);
 
   DEBUG_WSI(s->wsi, "queued %d bytes, %d buffered, partial=%d", (int)len, (int)s->write_buffered, (int)lws_partial_buffered(s->wsi));
 

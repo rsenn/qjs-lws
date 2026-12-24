@@ -111,6 +111,16 @@ async function main() {
   await sleep(200);
   check('stop() inside a handler is safe', fired);
 
+  /* written and stopped in one tick: nothing left to a later turn of the loop */
+  const big = 'y'.repeat(100000) + '\n';
+  let l4;
+  l4 = listen({ unix: sockPath, socket: { data: s => (s.write('x\n'), s.write(big), l4.stop()) } });
+  let received = '';
+  const c4 = await connect({ unix: sockPath, socket: { data: (s, b) => (received += dec.decode(b)) } });
+  c4.write('go');
+  await until(() => received.length >= 2 + big.length, 2000);
+  check('write() then stop() in one tick delivers', received === 'x\n' + big, String(received.length));
+
   let thrown;
   try {
     listen({});

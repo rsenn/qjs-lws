@@ -279,11 +279,13 @@ Design decisions (recorded before the implementation, 2026-12-08):
 - The promise resolves after `open`; on a failed connect it rejects with an
   Error and calls `connectError(socket, err)` if given, else `error`.
   Later errors call `error`. `close` fires once per socket.
-- `write()` hands everything to lws, which queues what the kernel does not
-  take, so it always returns the full byte count; `drain` fires once a
+- `write()` puts the bytes on the socket before it returns, as Bun does, so
+  what was written survives a `process.exit()` or `stop()` in the same tick.
+  lws queues what the kernel does not take (that part is lost on exit), so
+  `write()` always returns the full byte count; `drain` fires once a
   write that left the pipe choked has been flushed. `end()` is graceful:
   it closes only after queued writes are out (a plain `wsi.close()` right
-  after `write()` loses the data - covered by the test).
+  after `write()` loses what the kernel did not take).
 - A connect that lws fails at once (a missing UNIX path) returns NULL from
   lws_client_connect_via_info() and, by lws's contract, calls no error
   callback; `clientConnect()` therefore throws, and connect() turns that
