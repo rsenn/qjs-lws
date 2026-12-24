@@ -11,6 +11,7 @@
 #include "lws.h"
 #include "js-utils.h"
 #include "quickjs.h"
+#include <errno.h>
 #include <quickjs-libc.h>
 
 #ifndef _WIN32
@@ -1093,6 +1094,9 @@ lwsjs_callback_log_term(int level, const char* line) {
 
 static void
 lwsjs_dispatch_log(LWSRuntime* lr, int level, const char* line) {
+  /* lws logs between a failing call and the caller that reads errno */
+  int err = errno;
+
   /* lws built without log timestamps may have no prefix to skip */
   const char* prefix_end = strstr(line, ": ");
 
@@ -1124,6 +1128,8 @@ lwsjs_dispatch_log(LWSRuntime* lr, int level, const char* line) {
 
   dbuf_free(&dbuf);
   dbuf_free(&func);
+
+  errno = err;
 }
 
 /* emitter of lws's process default: a line without an lws context belongs to

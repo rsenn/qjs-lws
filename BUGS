@@ -7,3 +7,7 @@
     const vh = new LWSVhost(ctx, { vhostName: 'v' });
     ctx.destroy();
     vh.destroy();
+
+- vhost-create-error-use-after-free (lws-vhost.c:226): when lws_create_vhost() fails the constructor frees the vhost object and then reads vh->info to build the error. confirmed with valgrind on a busy port.
+
+    createServer({ port, protocols }); new LWSVhost(ctx, { port, protocols });

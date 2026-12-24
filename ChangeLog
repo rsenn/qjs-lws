@@ -1,5 +1,9 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws.c (lwsjs_dispatch_log): Preserve errno. The ioctl() of the terminal
+	log handler set it to ENOTTY, so a failed listen had the wrong message and
+	no code.
+
 	* lws.c (lwsjs_dispatch_log): Keep a log line that has no ": " instead of
 	crashing on it, lws built without log timestamps can emit one.
 
