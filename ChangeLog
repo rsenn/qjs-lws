@@ -1,5 +1,10 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-protocol.c (is_ws_closing_reason): New.
+	(lwsjs_callback_protocol): Leave a websocket that lws is closing to lws,
+	the forced kill came before the close frame in builds without USE_EPOLL,
+	close events had no code or reason there.
+
 	* doc/native/LWSVhost.md: A vhost goes with its context.
 
 	* lws-vhost.c (lwsjs_vhosts_detach, lwsjs_vhosts_release): New.

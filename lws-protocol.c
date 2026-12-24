@@ -660,6 +660,29 @@ lwsjs_log_reason(struct lws* wsi, enum lws_callback_reasons reason) {
     lwsl_wsi_user(wsi, "%s\n", lwsjs_callback_name(reason));
 }
 
+/* websocket callbacks after which lws closes the connection by itself on a
+   nonzero return */
+static BOOL
+is_ws_closing_reason(enum lws_callback_reasons reason) {
+  switch(reason) {
+    case LWS_CALLBACK_ESTABLISHED:
+    case LWS_CALLBACK_RECEIVE:
+    case LWS_CALLBACK_RECEIVE_PONG:
+    case LWS_CALLBACK_SERVER_WRITEABLE:
+    case LWS_CALLBACK_CLIENT_ESTABLISHED:
+    case LWS_CALLBACK_CLIENT_RECEIVE:
+    case LWS_CALLBACK_CLIENT_RECEIVE_PONG:
+    case LWS_CALLBACK_CLIENT_WRITEABLE:
+    /* closing already */
+    case LWS_CALLBACK_WS_PEER_INITIATED_CLOSE:
+    case LWS_CALLBACK_CLOSED:
+    case LWS_CALLBACK_CLIENT_CLOSED:
+    case LWS_CALLBACK_WS_SERVER_DROP_PROTOCOL:
+    case LWS_CALLBACK_WS_CLIENT_DROP_PROTOCOL: return TRUE;
+    default: return FALSE;
+  }
+}
+
 int
 lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void* user, void* in, size_t len) {
   if(is_loadcerts_reason(reason))
@@ -1080,7 +1103,10 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
   if(ret != 0 && s && s->closed && !s->closed_fired && (reason == LWS_CALLBACK_ESTABLISHED || reason == LWS_CALLBACK_CLIENT_ESTABLISHED))
     lwsjs_callback_protocol(wsi, reason == LWS_CALLBACK_ESTABLISHED ? LWS_CALLBACK_CLOSED : LWS_CALLBACK_CLIENT_CLOSED, user, NULL, 0);
 
-  if(ret != 0) {
+  /* lws ignores some return values, close those by hand. not where it
+   * closes a websocket itself: it sends the close frame on the next writeable,
+   * a kill would be faster than that and drop the code and reason */
+  if(ret != 0 && !is_ws_closing_reason(reason)) {
     int fd = lws_get_socket_fd(wsi);
 
     if(fd != -1)
