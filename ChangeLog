@@ -1,5 +1,7 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* TODO.md: The installed lws.so is current again.
+
 	* lib/serve.js (serve): server.reload() replaces fetch, routes and the
 	websocket handlers, it did nothing.
 	* doc/js/bun.md, TODO.md, tests/unittests/test-serve-reload.js: It.

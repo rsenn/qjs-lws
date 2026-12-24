@@ -196,9 +196,6 @@ socket.bind(8080);
   current lws; confirm it against a real Ollama server, then drop the entry
   (`tests/unittests/test-fetch-idle-gap.js` guards the idle-gap case) and
   decide whether `lib/fetch.js` should keep `LCCSCF_PIPELINE` on by default.
-- [ ] The installed `lws.so` (/usr/local/lib/x86_64-linux-gnu/quickjs/) predates
-  the fix for logging megabyte-sized websocket messages (lws.c, stack
-  overflow); reinstall it from `build/x86_64-linux-debug`.
 - [ ] Root-level `tests/test-{app,client,fetch,keepalive,middleware,serve,websocket}.js`
   are not wired into `DO_TESTS` (only `tests/unittests/test-*.js` are).
 - 17.4% of libwebsockets' public C API is bound (183/1054 symbols, measured
