@@ -81,6 +81,21 @@ lws_write()")` if `lws_partial_buffered()` is non-zero.
 
 Returns the number of bytes written.
 
+### `setSocketOption(name, value [, interface])`
+
+For a UDP socket. Throws `RangeError` for an unknown name and `InternalError`
+with the system's reason for a refused value.
+
+| Name | Value |
+|------|-------|
+| `broadcast`, `multicastLoopback` | boolean |
+| `ttl`, `multicastTTL` | number |
+| `multicastInterface` | IPv4 address, or interface name for IPv6 |
+| `addMembership`, `dropMembership` | group address, then `interface` as above (any by default) |
+
+The group's family picks the protocol level, so an IPv6 socket takes IPv4
+groups too.
+
 ### `respond(code [, length], [, body], [, headers])`
 
 HTTP response helper using `lws_add_http_common_headers` +

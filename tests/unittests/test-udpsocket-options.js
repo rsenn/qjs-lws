@@ -1,7 +1,6 @@
 /**
- * Tests for UDPSocket socket option methods (Node.js/Bun/Deno compatibility).
- * These are stub implementations - the methods exist and are callable but
- * don't actually configure the socket (pending native lws support).
+ * UDPSocket socket option methods (Node.js/Bun/Deno compatibility): without a
+ * socket they are only remembered, test-udp-multicast.js tries them on one.
  */
 import { tests, assert } from './tinytest.js';
 import { UDPSocket } from '../../lib/udpsocket.js';

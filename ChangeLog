@@ -1,5 +1,13 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-socket.c (socket_set_option, lwsjs_socket_set_option,
+	ipv6_interface): New, wsi.setSocketOption().
+	* lib/udpsocket.js (UDPSocket): The socket option and membership
+	methods set the options, they did nothing. Source-specific membership
+	is still missing.
+	* doc/native/LWSSocket.md, TODO.md, tests/unittests/test-udp-multicast.js,
+	tests/unittests/test-udpsocket-options.js: Them.
+
 	* lib/listen.js (listen): The listener is a vhost of its own, so that
 	port 0 gives the bound port. reload(): New.
 	* lib/connect.js (Socket): timeout(), _closed, _reload: New.

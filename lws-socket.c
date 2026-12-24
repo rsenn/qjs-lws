@@ -8,6 +8,9 @@
 #include <assert.h>
 #if !defined(_WIN32)
 #include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <net/if.h>
 #endif
 
 #include "libwebsockets/lib/core/private-lib-core.h"
@@ -2081,6 +2084,174 @@ lwsjs_socket_finalizer(JSRuntime* rt, JSValue val) {
     socket_free(s, rt);
 }
 
+enum {
+  SOCKOPT_BROADCAST = 0,
+  SOCKOPT_TTL,
+  SOCKOPT_MULTICAST_TTL,
+  SOCKOPT_MULTICAST_LOOPBACK,
+  SOCKOPT_MULTICAST_INTERFACE,
+  SOCKOPT_ADD_MEMBERSHIP,
+  SOCKOPT_DROP_MEMBERSHIP,
+};
+
+static const char* const socket_option_names[] = {
+    "broadcast",
+    "ttl",
+    "multicastTTL",
+    "multicastLoopback",
+    "multicastInterface",
+    "addMembership",
+    "dropMembership",
+};
+
+/* the interface of an IPv6 membership: a name, with or without '%' in front,
+   0 (any) without one */
+static int
+ipv6_interface(const char* iface, unsigned* index) {
+  const char* percent;
+
+  *index = 0;
+
+  if(!iface || !*iface)
+    return 0;
+
+  if((percent = strchr(iface, '%')))
+    iface = percent + 1;
+
+  if((*index = if_nametoindex(iface)))
+    return 0;
+
+  errno = ENODEV;
+  return -1;
+}
+
+/* one option on fd of the given address family, -1 and errno on failure.
+   value is the number or flag, addr and iface the strings of the multicast
+   options. */
+static int
+socket_set_option(int fd, int family, int option, int value, const char* addr, const char* iface) {
+  BOOL v6 = family == AF_INET6;
+
+  switch(option) {
+    case SOCKOPT_BROADCAST: return setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (const void*)&value, sizeof(value));
+
+    case SOCKOPT_TTL: return setsockopt(fd, v6 ? IPPROTO_IPV6 : IPPROTO_IP, v6 ? IPV6_UNICAST_HOPS : IP_TTL, (const void*)&value, sizeof(value));
+
+    case SOCKOPT_MULTICAST_TTL: return setsockopt(fd, v6 ? IPPROTO_IPV6 : IPPROTO_IP, v6 ? IPV6_MULTICAST_HOPS : IP_MULTICAST_TTL, (const void*)&value, sizeof(value));
+
+    case SOCKOPT_MULTICAST_LOOPBACK: return setsockopt(fd, v6 ? IPPROTO_IPV6 : IPPROTO_IP, v6 ? IPV6_MULTICAST_LOOP : IP_MULTICAST_LOOP, (const void*)&value, sizeof(value));
+
+    case SOCKOPT_MULTICAST_INTERFACE: {
+      struct in_addr in;
+      unsigned index;
+
+      if(inet_pton(AF_INET, addr, &in) == 1)
+        return setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, (const void*)&in, sizeof(in));
+
+      if(!v6) {
+        errno = EINVAL;
+        return -1;
+      }
+
+      if(ipv6_interface(addr, &index))
+        return -1;
+
+      return setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_IF, (const void*)&index, sizeof(index));
+    }
+
+    case SOCKOPT_ADD_MEMBERSHIP:
+    case SOCKOPT_DROP_MEMBERSHIP: {
+      struct ip_mreq mreq = {0};
+      struct ipv6_mreq mreq6 = {0};
+
+      /* the group's family decides, an IPv6 socket takes IPv4 groups too */
+      if(inet_pton(AF_INET, addr, &mreq.imr_multiaddr) == 1) {
+        if(iface && *iface && inet_pton(AF_INET, iface, &mreq.imr_interface) != 1) {
+          errno = EINVAL;
+          return -1;
+        }
+
+        return setsockopt(fd, IPPROTO_IP, option == SOCKOPT_ADD_MEMBERSHIP ? IP_ADD_MEMBERSHIP : IP_DROP_MEMBERSHIP, (const void*)&mreq, sizeof(mreq));
+      }
+
+      if(inet_pton(AF_INET6, addr, &mreq6.ipv6mr_multiaddr) != 1) {
+        errno = EINVAL;
+        return -1;
+      }
+
+      unsigned index;
+
+      if(ipv6_interface(iface, &index))
+        return -1;
+
+      mreq6.ipv6mr_interface = index;
+      return setsockopt(fd, IPPROTO_IPV6, option == SOCKOPT_ADD_MEMBERSHIP ? IPV6_JOIN_GROUP : IPV6_LEAVE_GROUP, (const void*)&mreq6, sizeof(mreq6));
+    }
+  }
+
+  errno = EINVAL;
+  return -1;
+}
+
+/* wsi.setSocketOption(name, value [, interface]) */
+static JSValue
+lwsjs_socket_set_option(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
+  LWSSocket* s;
+  struct sockaddr_storage local;
+  socklen_t len = sizeof(local);
+  const char *name, *addr = 0, *iface = 0;
+  int option = -1, value = 0, fd, ret = -1;
+
+  if(!(s = lwsjs_socket_data2(ctx, this_val)))
+    return JS_EXCEPTION;
+
+  if(!s->wsi)
+    return JS_ThrowInternalError(ctx, "socket is closed");
+
+  if(!(name = JS_ToCString(ctx, argv[0])))
+    return JS_EXCEPTION;
+
+  for(size_t i = 0; i < countof(socket_option_names); i++)
+    if(!strcmp(name, socket_option_names[i]))
+      option = i;
+
+  JS_FreeCString(ctx, name);
+
+  if(option == -1)
+    return JS_ThrowRangeError(ctx, "setSocketOption: unknown option");
+
+  if(option >= SOCKOPT_MULTICAST_INTERFACE) {
+    if(!(addr = JS_ToCString(ctx, argv[1])))
+      return JS_EXCEPTION;
+
+    if(argc > 2 && !is_nullish(argv[2]) && !(iface = JS_ToCString(ctx, argv[2]))) {
+      JS_FreeCString(ctx, addr);
+      return JS_EXCEPTION;
+    }
+  } else if(option == SOCKOPT_BROADCAST || option == SOCKOPT_MULTICAST_LOOPBACK) {
+    value = JS_ToBool(ctx, argv[1]);
+  } else if(JS_ToInt32(ctx, &value, argv[1])) {
+    return JS_EXCEPTION;
+  }
+
+  fd = lws_get_socket_fd(s->wsi);
+
+  if(!getsockname(fd, (struct sockaddr*)&local, &len))
+    ret = socket_set_option(fd, local.ss_family, option, value, addr, iface);
+
+  int err = errno;
+
+  if(addr)
+    JS_FreeCString(ctx, addr);
+  if(iface)
+    JS_FreeCString(ctx, iface);
+
+  if(ret)
+    return JS_ThrowInternalError(ctx, "setSocketOption(%s): %s", socket_option_names[option], strerror(err));
+
+  return JS_UNDEFINED;
+}
+
 static const JSClassDef lws_socket_class = {
     "LWSSocket",
     .finalizer = lwsjs_socket_finalizer,
@@ -2098,6 +2269,7 @@ static const JSCFunctionListEntry lws_socket_proto_funcs[] = {
     JS_CFUNC_DEF("addHeader", 4, lwsjs_socket_add_header),
     JS_CFUNC_DEF("clientHttpMultipart", 4, lwsjs_socket_client_http_multipart),
     JS_CFUNC_DEF("setTimeout", 1, lwsjs_socket_set_timeout),
+    JS_CFUNC_DEF("setSocketOption", 2, lwsjs_socket_set_option),
     JS_CGETSET_MAGIC_FLAGS_DEF("id", lwsjs_socket_get, 0, PROP_ID, 0),
     JS_CGETSET_MAGIC_FLAGS_DEF("tag", lwsjs_socket_get, 0, PROP_TAG, JS_PROP_CONFIGURABLE),
     JS_CGETSET_MAGIC_DEF("vhost", lwsjs_socket_get, 0, PROP_VHOST),

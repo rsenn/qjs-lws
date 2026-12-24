@@ -120,11 +120,9 @@ gaps.
   `maxPayloadLength` and `publishToSelf` are implemented.
 
 ### UDPSocket (`lib/udpsocket.js`)
-- [ ] All socket-option methods are no-ops that return `this`: `setBroadcast`,
-  `setTTL`, `setMulticastTTL`, `setMulticastLoopback`, `setMulticastInterface`,
-  `addMembership`, `dropMembership`. Needs the native module to expose
-  `setsockopt` (SO_BROADCAST, IP_TTL, IP_ADD/DROP_MEMBERSHIP,
-  IP_MULTICAST_TTL/LOOP/IF) on the wsi's socket; the JS side is then ~80 lines.
+- [ ] `addSourceSpecificMembership()` and `dropSourceSpecificMembership()` are
+  no-ops that return `this` (`setSocketOption()` has no source-specific
+  membership).
 
 ### Build system (`CMakeLists.txt`, `cmake/`)
 - [ ] The musl build (`build/x86_64-linux-musl/`) still links the host's
@@ -178,9 +176,6 @@ socket.bind(8080);
 ```
 
 ### Implementation Priority
-
-**Next** (needs native support): UDPSocket socket options and multicast (see
-Open Items).
 
 **Low priority, niche use cases:**
 1. TCPSocket pause/resume (Node.js streams compatibility)
