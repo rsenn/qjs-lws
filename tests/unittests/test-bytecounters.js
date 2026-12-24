@@ -5,6 +5,7 @@ import { connect } from '../../lib/connect.js';
 import { TCPSocket } from '../../lib/tcpsocket.js';
 import { setTimeout } from 'os';
 import { exit } from 'std';
+import { freePort } from './subprocess-utils.js';
 
 let failed = 0;
 const check = (name, ok, extra = '') => {
@@ -21,7 +22,7 @@ const until = async (fn, ms) => {
 };
 
 async function main() {
-  const port = 20000 + (Date.now() % 20000);
+  const port = freePort();
   let server;
   const l = listen({
     hostname: '127.0.0.1',

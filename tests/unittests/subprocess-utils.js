@@ -28,9 +28,10 @@ function portsInUse() {
 }
 
 /**
- * An unused port no concurrently running test of this suite takes: each
- * process has a block of 50 by its pid (19000..23999, below the reentrant
- * tests and the ephemeral range), so neighbouring pids do not overlap.
+ * A port nothing uses now. Each process has a block of 50 by its pid
+ * (19000..23999, below the reentrant tests and the ephemeral range), so
+ * tests running at the same time rarely pick the same one: pids 100 apart
+ * share a block.
  */
 export function freePort() {
   const base = 19000 + (os.getpid() % 100) * 50,

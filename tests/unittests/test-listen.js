@@ -4,6 +4,7 @@ import { listen } from '../../lib/listen.js';
 import { connect } from '../../lib/connect.js';
 import { setTimeout, stat } from 'os';
 import { exit } from 'std';
+import { freePort } from './subprocess-utils.js';
 
 const dec = { decode: b => decodeURIComponent(escape(String.fromCharCode(...new Uint8Array(b)))) };
 let failed = 0;
@@ -71,7 +72,7 @@ async function round(label, target) {
 }
 
 async function main() {
-  const port = 20000 + Math.floor(Math.random() * 30000);
+  const port = freePort();
   let l = await round('tcp', { hostname: '127.0.0.1', port });
 
   check('tcp: listener hostname/port', l.hostname === '127.0.0.1' && l.port === port);

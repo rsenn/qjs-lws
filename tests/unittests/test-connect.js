@@ -7,6 +7,7 @@ import { LWS_SERVER_OPTION_UNIX_SOCK, LWS_SERVER_OPTION_ONLY_RAW } from 'lws.so'
 import createContext from '../../lib/lws/context.js';
 import { raw } from '../../lib/lws/protocols.js';
 import { exit } from 'std';
+import { freePort } from './subprocess-utils.js';
 
 /* bare qjs has no TextEncoder/TextDecoder */
 const dec = { decode: b => decodeURIComponent(escape(String.fromCharCode(...new Uint8Array(b)))) };
@@ -95,7 +96,7 @@ async function roundTrip(label, target, srv) {
 
 async function main() {
   /* TCP */
-  const port = 20000 + Math.floor(Math.random() * 30000);
+  const port = freePort();
 
   let srv = server({ port });
   await roundTrip('tcp', { hostname: '127.0.0.1', port }, srv);
