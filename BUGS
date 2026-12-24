@@ -1,7 +1,3 @@
-- rawcolor-test-orphaned (tests/unittests/test-rawcolor.js:4): imports examples/ollama-repl/lib/tui/rawcolor.js, which moved to its own repository (commit 32f8bc0), so the test always fails.
-
-    // ctest -R test-rawcolor
-
 - crypto-test-needs-textencoder (tests/unittests/test-crypto.js:8): uses the TextEncoder global, which the bare qjs that ctest runs does not have.
 
     // ctest -R test-crypto

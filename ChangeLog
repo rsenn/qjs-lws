@@ -1,5 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* tests/unittests/test-rawcolor.js: Remove, rawcolor.js moved to the
+	ollama-repl repository with commit 32f8bc0.
+
 	* lib/connect.js (Socket.write): Do not return the drain handler's
 	result to lws, a true one closed the connection and dropped what was
 	still queued.
