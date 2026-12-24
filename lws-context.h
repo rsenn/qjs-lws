@@ -16,6 +16,7 @@ typedef struct LWSContext {
   LWSRuntime* runtime;
   lws_log_cx_t log_cx; /* routes the lines of ctx to runtime */
   struct list_head sockets; /* live LWSSockets of this context */
+  struct list_head vhosts;  /* the LWSVhosts made on this context */
   struct lws_context* ctx;
   struct lws_context_creation_info info;
   struct lws_context* alive; /* info.pcontext, cleared when lws has freed ctx */

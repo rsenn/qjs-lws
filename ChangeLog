@@ -1,5 +1,19 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-vhost.c (lwsjs_vhosts_detach, lwsjs_vhosts_release): New.
+	(lwsjs_vhost_finalizer): Free the creation info after the vhost is
+	destroyed.
+	* lws-context.c (context_teardown, lwsjs_context_methods), lws-context.h
+	(LWSContext), lws-vhost.h (LWSVhost): Keep a list of the LWSVhosts of a
+	context and detach them when it is destroyed, their methods used freed
+	memory afterwards.
+
+	* lws-vhost.c (lwsjs_vhost_constructor): Build the error of a failed
+	lws_create_vhost() before the vhost object is freed, it read freed memory.
+	Free the creation info when an argument is rejected.
+
+	* tests/unittests/test-vhost.js: New.
+
 	* lws.c (lwsjs_dispatch_log): Preserve errno. The ioctl() of the terminal
 	log handler set it to ENOTTY, so a failed listen had the wrong message and
 	no code.

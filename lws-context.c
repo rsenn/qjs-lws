@@ -727,6 +727,7 @@ context_new(JSContext* ctx) {
     init_list_head(&lws->handlers);
     init_list_head(&lws->timers);
     init_list_head(&lws->sockets);
+    init_list_head(&lws->vhosts);
     lws->runtime = lr;
     lwsjs_runtime_add(lr, &lws->link, &lws->log_cx);
 
@@ -781,6 +782,7 @@ context_teardown(JSRuntime* rt, LWSContext* lws) {
   memset(&lws->info, 0, sizeof(lws->info));
 
   sockets_detach(lws);
+  lwsjs_vhosts_release(rt, &lws->vhosts);
 
   if(lws->js) {
     JS_FreeContext(lws->js);
@@ -1095,6 +1097,7 @@ lwsjs_context_methods(JSContext* ctx, JSValueConst this_val, int argc, JSValueCo
         lws_context_destroy(lws->ctx);
         lws->ctx = NULL;
         sockets_detach(lws);
+        lwsjs_vhosts_detach(&lws->vhosts);
         /* lws sends no DEL_POLL_FD for a wsi it did not get to close before
          * the context went away: its fd handlers would stay in the event loop
          * and make it spin on an fd nobody services any more. */

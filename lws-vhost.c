@@ -153,12 +153,45 @@ lwsjs_vhost_create_error(JSContext* ctx, const struct lws_context_creation_info*
 
 JSClassID lwsjs_vhost_class_id;
 
+static void
+vhost_unlink(LWSVhost* vh) {
+  if(vh->link.next)
+    list_del(&vh->link);
+}
+
+/* Call when the context is destroyed: lws takes its vhosts with it. */
+void
+lwsjs_vhosts_detach(struct list_head* vhosts) {
+  struct list_head* el;
+
+  list_for_each(el, vhosts) list_entry(el, LWSVhost, link)->vho = NULL;
+}
+
+/* Call once lws has freed the context: drops the self-reference of the
+   vhosts, until then lws may still use their info. */
+void
+lwsjs_vhosts_release(JSRuntime* rt, struct list_head* vhosts) {
+  while(!list_empty(vhosts)) {
+    LWSVhost* vh = list_entry(vhosts->next, LWSVhost, link);
+    void* obj = vh->info.user;
+
+    vhost_unlink(vh);
+    vh->vho = NULL;
+    vh->info.user = NULL;
+
+    /* may run the finalizer of vh */
+    if(obj)
+      obj_free(rt, obj);
+  }
+}
+
 static JSValue
 lwsjs_vhost_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSValueConst argv[]) {
   LWSVhost* vh;
+  LWSContext* lc;
   struct lws_context* context;
 
-  if(!(context = lws_context_data(argv[0])))
+  if(!(lc = lwsjs_context_data(argv[0])) || !(context = lc->ctx))
     return JS_ThrowTypeError(ctx, "argument 1 must be of type LWSContext");
 
   if(!(vh = js_mallocz(ctx, sizeof(LWSVhost))))
@@ -210,9 +243,8 @@ lwsjs_vhost_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSVal
   if(!(vh->vho = lws_create_vhost(context, &vh->info))) {
     /* lws only reports why through its own log (silent at the default log
        level), so errno - left by the failing bind()/listen()/socket() -
-       is the one dependable clue; read it before the cleanup below can
-       clobber it. */
-    int err = errno;
+       is the one dependable clue. */
+    JSValue ret = lwsjs_vhost_create_error(ctx, &vh->info, errno);
 
     /* Undo the self-reference below by hand: the finalizer normally drops
        it, but the finalizer only runs once the last ref is gone, and
@@ -221,15 +253,23 @@ lwsjs_vhost_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSVal
     obj_free(JS_GetRuntime(ctx), vh->info.user);
     vh->info.user = NULL;
 
+    /* frees vh */
     JS_FreeValue(ctx, obj);
 
-    return lwsjs_vhost_create_error(ctx, &vh->info, err);
+    return ret;
   }
+
+  list_add_tail(&vh->link, &lc->vhosts);
+
+  /* a callback run by lws_create_vhost() destroyed the context */
+  if(!lc->ctx)
+    vh->vho = NULL;
 
   JS_DefinePropertyValueStr(ctx, obj, "info", JS_DupValue(ctx, argv[1]), JS_PROP_CONFIGURABLE);
   return obj;
 
 fail:
+  lwsjs_context_creation_info_free(JS_GetRuntime(ctx), &vh->info);
   js_free(ctx, vh);
   JS_FreeValue(ctx, obj);
   return JS_EXCEPTION;
@@ -256,18 +296,20 @@ lwsjs_vhost_methods(JSContext* ctx, JSValueConst this_val, int argc, JSValueCons
 
   switch(magic) {
     case METHOD_DESTROY: {
+      /* a vhost that went with its context is released along with it */
       if(vh->vho) {
         lws_vhost_destroy(vh->vho);
         vh->vho = NULL;
-      }
+        vhost_unlink(vh);
 
-      /* Drop the self-reference vh->info.user holds on this same object
-         (see the constructor's failure path and lwsjs_vhost_finalizer) -
-         without this, destroy() tears down the native vhost but the JS
-         wrapper still keeps itself alive forever. */
-      if(vh->info.user) {
-        obj_free(JS_GetRuntime(ctx), vh->info.user);
-        vh->info.user = NULL;
+        /* Drop the self-reference vh->info.user holds on this same object
+           (see the constructor's failure path and lwsjs_vhost_finalizer) -
+           without this, destroy() tears down the native vhost but the JS
+           wrapper still keeps itself alive forever. */
+        if(vh->info.user) {
+          obj_free(JS_GetRuntime(ctx), vh->info.user);
+          vh->info.user = NULL;
+        }
       }
 
       ret = JS_TRUE;
@@ -429,7 +471,6 @@ lwsjs_vhost_finalizer(JSRuntime* rt, JSValue val) {
   LWSVhost* vh;
 
   if((vh = lwsjs_vhost_data(val))) {
-    lwsjs_context_creation_info_free(rt, &vh->info);
 
     /* Both are normally already cleared by destroy() (see
        lwsjs_vhost_methods' METHOD_DESTROY) - guarded here for the case
@@ -445,6 +486,10 @@ lwsjs_vhost_finalizer(JSRuntime* rt, JSValue val) {
       vh->info.user = NULL;
     }
 
+    vhost_unlink(vh);
+
+    /* after the destroy above, which still runs protocol callbacks */
+    lwsjs_context_creation_info_free(rt, &vh->info);
     js_free_rt(rt, vh);
   }
 }

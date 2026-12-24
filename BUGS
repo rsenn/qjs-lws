@@ -1,13 +1,3 @@
 - ws-close-code-lost-without-epoll (lws-protocol.c:912): in a build with USE_EPOLL=OFF, the default, websocket close events carry no code or reason and the websocket tests fail; also so before the re-entrant state work. confirmed with ctest.
 
     // cmake without -DUSE_EPOLL=ON, then ctest -R websocket
-
-- vhost-outlives-context (lws-vhost.c:439): an LWSVhost keeps its lws_vhost pointer after its context is destroyed, so vhost.destroy() or its finalizer would touch freed memory. found by reading.
-
-    const vh = new LWSVhost(ctx, { vhostName: 'v' });
-    ctx.destroy();
-    vh.destroy();
-
-- vhost-create-error-use-after-free (lws-vhost.c:226): when lws_create_vhost() fails the constructor frees the vhost object and then reads vh->info to build the error. confirmed with valgrind on a busy port.
-
-    createServer({ port, protocols }); new LWSVhost(ctx, { port, protocols });
