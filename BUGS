@@ -6,12 +6,6 @@
 
     // ctest -R test-crypto
 
-- context-never-collected (lws-context.c:975): info.user holds a reference to the LWSContext object itself and destroy() keeps it, so every context stays allocated and listed in LWSContext.contexts until its runtime is freed.
-
-    for(let i = 0; i < 5; i++) new LWSContext({}).destroy();
-    std.gc();
-    LWSContext.contexts.length; // 5
-
 - log-line-without-colon-crashes (lws.c:1092): lwsjs_dispatch_log() adds 2 to strstr(line, ": ") unchecked, a segfault if lws emits a line without it, as a build without log timestamps may for lines without a function name. found by reading.
 
     // not reproduced, this build timestamps every line
@@ -19,3 +13,22 @@
 - ws-close-code-lost-without-epoll (lws-protocol.c:912): in a build with USE_EPOLL=OFF, the default, websocket close events carry no code or reason and the websocket tests fail; also so before the re-entrant state work. confirmed with ctest.
 
     // cmake without -DUSE_EPOLL=ON, then ctest -R websocket
+
+- timer-cancel-after-fire (lws-context.c:293): the cancel() of ctx.schedule() keeps a raw pointer to the timer, which firing and ctx.destroy() free, a segfault. confirmed with valgrind.
+
+    const h = ctx.schedule(() => {}, 1); // once it has fired:
+    h.cancel();
+
+- vhost-outlives-context (lws-vhost.c:439): an LWSVhost keeps its lws_vhost pointer after its context is destroyed, so vhost.destroy() or its finalizer would touch freed memory. found by reading.
+
+    const vh = new LWSVhost(ctx, { vhostName: 'v' });
+    ctx.destroy();
+    vh.destroy();
+
+- tx-log-reads-past-chunk (lws-socket.c:300): socket_flush() logs n bytes as returned by lws_write(), which can reach past the queued chunk, a heap over-read in the traffic log. seen once with valgrind in test-serve-ws-backpressure.js.
+
+    // valgrind qjs tests/unittests/test-serve-ws-backpressure.js
+
+- lwscontext-test-port-flake (tests/unittests/test-lwscontext.js:4): the random ports of its own freePort() collide, so a listen or source port bind fails now and then. also so before the re-entrant state work.
+
+    // run test-lwscontext.js 40 times in a row

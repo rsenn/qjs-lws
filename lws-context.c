@@ -746,8 +746,12 @@ sockets_detach(LWSContext* lws) {
   }
 }
 
+/* Releases everything a context holds but the struct itself, which lives as
+   long as its object. Safe to call again. */
 static void
-context_free(JSRuntime* rt, LWSContext* lws) {
+context_teardown(JSRuntime* rt, LWSContext* lws) {
+  void* obj = lws->info.user;
+
 #ifdef USE_EPOLL
   lws_epoll_destroy(lws);
 #endif
@@ -760,13 +764,6 @@ context_free(JSRuntime* rt, LWSContext* lws) {
     timers_cleanup(lws);
     JS_FreeValue(lws->js, lws->os);
     lws->os = JS_UNDEFINED;
-    JS_FreeContext(lws->js);
-    lws->js = NULL;
-  }
-
-  if(lws->info.user) {
-    obj_free(rt, lws->info.user);
-    lws->info.user = NULL;
   }
 
   if(lws->ctx) {
@@ -775,8 +772,59 @@ context_free(JSRuntime* rt, LWSContext* lws) {
   }
 
   lwsjs_context_creation_info_free(rt, &lws->info);
+  memset(&lws->info, 0, sizeof(lws->info));
 
   sockets_detach(lws);
+
+  if(lws->js) {
+    JS_FreeContext(lws->js);
+    lws->js = NULL;
+  }
+
+  if(obj)
+    obj_free(rt, obj);
+}
+
+static JSValue
+context_release(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[], int magic, JSValue* data) {
+  LWSContext* lws;
+
+  if((lws = lwsjs_context_data(data[0]))) {
+    /* lws defers a destroy called from inside its service, resume it */
+    if(lws->alive)
+      lws_context_destroy(lws->alive);
+
+    if(!lws->alive)
+      context_teardown(JS_GetRuntime(ctx), lws);
+  }
+
+  return JS_UNDEFINED;
+}
+
+/* Runs context_release() from the event loop, once no handler of the context
+   can be on the stack any more. */
+static void
+context_release_later(LWSContext* lws, JSValueConst obj) {
+  JSContext* ctx = lws->js;
+  JSValue os = js_module_namespace_sync(ctx, "os");
+  JSValue fn = JS_IsObject(os) ? JS_GetPropertyStr(ctx, os, "setTimeout") : JS_UNDEFINED;
+  JS_FreeValue(ctx, os);
+
+  /* without os.setTimeout() nothing services the context either, keep it */
+  if(JS_IsFunction(ctx, fn)) {
+    JSValue data = obj;
+    JSValue args[2] = {JS_NewCFunctionData(ctx, context_release, 0, 0, 1, &data), JS_NewInt32(ctx, 0)};
+
+    JS_FreeValue(ctx, JS_Call(ctx, fn, JS_NULL, 2, args));
+    JS_FreeValue(ctx, args[0]);
+  }
+
+  JS_FreeValue(ctx, fn);
+}
+
+static void
+context_free(JSRuntime* rt, LWSContext* lws) {
+  context_teardown(rt, lws);
 
   LWSRuntime* lr = lws->runtime;
 
@@ -867,7 +915,7 @@ lwsjs_context_contexts(JSContext* ctx, JSValueConst this_val) {
   list_for_each(c, &lr->contexts) {
     LWSContext* lws = list_entry(c, LWSContext, link);
 
-    if(lws->info.user)
+    if(lws->ctx && lws->info.user)
       JS_SetPropertyUint32(ctx, ret, i++, JS_DupValue(ctx, ptr_obj(ctx, lws->info.user)));
   }
 
@@ -979,7 +1027,9 @@ lwsjs_context_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSV
 
   /* This must be called last, because it can trigger callbacks already */
   lws->info.log_cx = &lws->log_cx;
+  lws->info.pcontext = &lws->alive;
   lws->ctx = lws_create_context(&lws->info);
+  lws->alive = lws->ctx;
 
   callback_patch_system_vhost(lws->ctx);
 
@@ -1045,6 +1095,10 @@ lwsjs_context_methods(JSContext* ctx, JSValueConst this_val, int argc, JSValueCo
         iohandler_cleanup(lws);
         ret = JS_TRUE;
       }
+
+      /* also when lws_create_context() failed, the self-reference is there */
+      if(lws->js && lws->info.user)
+        context_release_later(lws, this_val);
 
       break;
     }

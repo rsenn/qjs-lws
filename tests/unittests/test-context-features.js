@@ -7,6 +7,8 @@
 import { tests, eq, assert, assertStrictEquals, fail } from './tinytest.js';
 import { createServer, LWSContext, LWSMPRO_CALLBACK } from 'lws.so';
 import { freePort } from './subprocess-utils.js';
+import * as os from 'os';
+import * as std from 'std';
 
 function startCookieServer(port) {
   return createServer({
@@ -181,5 +183,31 @@ await tests({
 
     assertStrictEquals(false, fired);
     ctx.destroy();
+  },
+
+  async 'destroy() lets the context be collected, also from its own timer'() {
+    const sleep = ms => new Promise(resolve => os.setTimeout(resolve, ms));
+    /* the handler captures the context, a cycle the collector cannot see */
+    const make = () => {
+      const ctx = new LWSContext({ protocols: [{ name: 'http', onHttp: () => ctx }] });
+      return ctx;
+    };
+    const plain = () => {
+      const ctx = make();
+      ctx.destroy();
+      return new WeakRef(ctx);
+    };
+    const fromTimer = async () => {
+      const ctx = make();
+      await new Promise(done => ctx.schedule(() => (ctx.destroy(), done()), 10));
+      return new WeakRef(ctx);
+    };
+
+    const refs = [plain(), await fromTimer()];
+
+    await sleep(50);
+    std.gc();
+    eq(undefined, refs[0].deref());
+    eq(undefined, refs[1].deref());
   },
 });

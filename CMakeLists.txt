@@ -1006,7 +1006,7 @@ if(DO_TESTS)
     set_target_properties(reentrant-host PROPERTIES ENABLE_EXPORTS ON)
     target_link_libraries(reentrant-host ${QUICKJS_LIBRARY} m ${CMAKE_DL_LIBS} pthread)
 
-    set(PORT 17984)
+    set(PORT 24784) # outside the ranges the unit tests pick from
     foreach(MODE context runtime)
       add_test(
         NAME "reentrant-${MODE}"

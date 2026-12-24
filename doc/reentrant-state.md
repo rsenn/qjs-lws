@@ -160,9 +160,9 @@ contexts, in one runtime or in two, built and registered with ctest by CMake
   added and removed under the registry lock too, so that `logLevel()` can walk
   those of other runtimes to change their level.
 - The anchor is the class prototype slot of a private class, not a property.
-- A record is **not** always freed with its runtime: an `LWSContext` references
-  itself (`context-never-collected` in `BUGS`), so it and its record outlive
-  the runtime. The first import into a new runtime at the same address finds no
+- A record is **not** always freed with its runtime: an `LWSContext` that was
+  not destroyed references itself (see [DESIGN.md](DESIGN.md)), so it and its
+  record outlive the runtime. The first import into a new runtime at the same address finds no
   anchor class there and drops the old record from the registry.
 - Context finalizers run during garbage collection, so lines they cause go to
   `stderr`, not to the handler.

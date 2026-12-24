@@ -100,7 +100,7 @@ pollfd_handler(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* ar
 
 static JSValue
 callback_c(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[], int magic, void* closure) {
-  const struct lws_protocols* proto = closure;
+  lws_callback_function* callback = (lws_callback_function*)closure; /* not the protocol, which may be freed */
   struct lws* wsi = 0;
   int reason = -1;
   char* str = 0;
@@ -123,7 +123,7 @@ callback_c(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[],
   if(argc > 3)
     len = to_uint32(ctx, argv[3]);
 
-  JSValue ret = JS_NewInt32(ctx, proto->callback(wsi, reason, user, in, len));
+  JSValue ret = JS_NewInt32(ctx, callback(wsi, reason, user, in, len));
 
   if(str)
     js_free(ctx, str);
@@ -305,7 +305,7 @@ lwsjs_protocol_obj(JSContext* ctx, const struct lws_protocols* proto) {
   JSValue cb = JS_NULL;
 
   if(proto->callback)
-    cb = js_function_cclosure(ctx, callback_c, 4, 0, (void*)proto, 0);
+    cb = js_function_cclosure(ctx, callback_c, 4, 0, (void*)proto->callback, 0);
 
   JS_SetPropertyStr(ctx, ret, "callback", cb);
 
@@ -355,6 +355,9 @@ lwsjs_protocol_free(JSRuntime* rt, struct lws_protocols* pro) {
   if(handlers) {
     JS_FreeValueRT(rt, handlers->callback);
 
+    for(size_t i = 0; i < countof(handlers->callbacks); i++)
+      JS_FreeValueRT(rt, handlers->callbacks[i]);
+
     if(handlers->obj)
       obj_free(rt, handlers->obj);
 
@@ -382,7 +385,7 @@ lwsjs_protocols_fromarray(JSContext* ctx, JSValueConst value) {
 
   if(len == 0)
     pro[j++] = (struct lws_protocols){
-        "http-only",
+        js_strdup(ctx, "http-only"), /* lwsjs_protocol_free() frees it */
         lwsjs_callback_dummy,
         0,
         0,
@@ -1010,7 +1013,11 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
      * is JS_UNDEFINED when neither a per-reason nor a base callback exists.
      * skip the call then, JS_Call would throw "TypeError: not a function"
      * and the defaults below apply either way. */
-    JSValue result = JS_IsFunction(ctx, *cb) ? JS_Call(ctx, *cb, jsval ? *jsval : JS_NULL, i, argv) : JS_UNDEFINED;
+    /* the handler may destroy its own vhost and with it the protocol */
+    JSValue fn = JS_DupValue(ctx, *cb);
+    JSValue result = JS_IsFunction(ctx, fn) ? JS_Call(ctx, fn, jsval ? *jsval : JS_NULL, i, argv) : JS_UNDEFINED;
+
+    JS_FreeValue(ctx, fn);
 
     if(s) {
       s->dispatching = FALSE;

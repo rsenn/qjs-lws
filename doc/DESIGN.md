@@ -32,6 +32,19 @@ reference to the context or the socket, so a static entry point is needed.
 
 Open: a `{ vhost }` filter for `ctx.sockets()`.
 
+## LWSContext lifetime
+
+- A context keeps itself alive until `destroy()`: a server whose reference the
+  script dropped keeps serving, and native code holds pointers to it.
+- `destroy()` closes the lws context at once and releases everything else (the
+  handlers, the creation info, the self-reference) from a zero timeout, as it
+  may be called from a handler that is still running. Not from a job: helpers
+  in this module run pending jobs while they wait.
+- A destroyed context is not listed in `LWSContext.contexts`.
+- lws defers a destroy called from inside its service (any handler or timer).
+  The zero timeout calls `lws_context_destroy()` again. While `info.pcontext`
+  is still set nothing is released.
+
 ## Socket metering: `LWSSocket.tcpInfo`
 
 Rule (user decision 2026-12-08, "Option C"): per-socket byte counters, RTT

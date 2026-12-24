@@ -18,6 +18,7 @@ typedef struct LWSContext {
   struct list_head sockets; /* live LWSSockets of this context */
   struct lws_context* ctx;
   struct lws_context_creation_info info;
+  struct lws_context* alive; /* info.pcontext, cleared when lws has freed ctx */
   JSContext* js;
   struct list_head handlers;
   /* Live ctx.schedule() timers (lws-context.c: LWSTimer), so .cancel()

@@ -1,5 +1,27 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-context.c (context_teardown, context_release,
+	context_release_later): New. LWSContext.destroy() releases the
+	handlers, the creation info and the self-reference from a zero timeout,
+	so a destroyed context is collected. It is no longer listed in
+	LWSContext.contexts, and its epoll fd is closed. A destroy that lws
+	deferred because it came from inside its service is resumed there.
+
+	* lws-context.h (LWSContext): New member alive.
+
+	* lws-protocol.c (lwsjs_protocol_free): Free the on* handlers.
+	(lwsjs_protocols_fromarray): Copy the "http-only" name, it is freed.
+	(callback_c): Keep the C callback, not the protocol that holds it.
+	(lwsjs_callback_protocol): Hold the handler while it runs.
+
+	* doc/DESIGN.md: The lifetime of an LWSContext.
+
+	* CMakeLists.txt (reentrant-host): Use ports outside the ranges the unit
+	tests pick from.
+
+	* tests/unittests/test-context-features.js: Test that a destroyed context
+	is collected.
+
 	* lws-spa.c (lwsjs_spa_finalizer): Destroy the spa before freeing the
 	arena it lives in, and free the field and file name.
 	(lwsjs_callback_spa): Ignore the reports lws makes while destroying.
