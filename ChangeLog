@@ -1,5 +1,10 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/listen.js (listen): The listener is a vhost of its own, so that
+	port 0 gives the bound port. reload(): New.
+	* lib/connect.js (Socket): timeout(), _closed, _reload: New.
+	* doc/js/bun.md, TODO.md, tests/unittests/test-listen-options.js: Them.
+
 	* lws-protocol.c (utf8_incomplete, ws_text_chunk): New.
 	(lwsjs_callback_protocol), lws-socket.h (LWSSocket): Keep the first
 	bytes of a character a chunk of a websocket text message ends in, it

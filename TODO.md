@@ -2,8 +2,8 @@
 
 ## Open threads
 
-- [ ] `Bun.listen` gaps (`lib/listen.js`): `stop()` closes active connections, `port: 0` is not resolved to the bound
-      port, no tls/reload/timeout.
+- [ ] `Bun.listen` gaps (`lib/listen.js`): no `tls` (connect() has none either); `stop()` closes active connections,
+      keeping them needs a way to close only the listen socket (not in the binding yet).
 - [ ] socket registries (postponed): a `{ vhost }` filter.
 - [ ] `tcpInfo`: the phalanx side (`resources.js` drops `ownSockets`/`joinLws`); postponed: JS-counter fallback for wasm.
 - [ ] SSL (postponed): dietlibc OpenSSL build untested.

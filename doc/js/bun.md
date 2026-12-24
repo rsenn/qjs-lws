@@ -328,12 +328,20 @@ Design decisions (recorded before the implementation, 2026-12-08):
   context, which also closes its open connections (Bun keeps them unless
   `stop(true)`; lws has no way to detach one) - documented difference. The
   destroy is deferred to a microtask, so `stop()` is safe inside a handler.
-- Listener has `stop()`, `hostname`, `port` (as requested; `0` stays `0`,
-  lws reports no bound port - BUGS-worthy gap in TODO), `unix`, and no-op
+- Listener has `stop()`, `reload()`, `hostname`, `port`, `unix`, and no-op
   `ref()`/`unref()`.
+- `port` is the bound port: `port: 0` picks a free one (decided 2026-12-24;
+  the listener is a vhost of its own for that, lws reports the port of a
+  vhost only).
+- `listener.reload({ socket })` replaces the handlers, for open connections
+  too; `data` stays as each socket has it (decided 2026-12-24).
 - A UNIX path that already exists as a stale socket file is unlinked first;
   the file is removed again on `stop()`.
-- No `tls`, `reload`, `timeout`.
+- `socket.timeout(seconds)` (connect() and listen(), decided 2026-12-24):
+  after that long without a byte received or written the `timeout(socket)`
+  handler runs, once per idle period; the socket stays open, ending it is
+  the handler's choice (as in Bun). `0` turns it off.
+- No `tls`.
 
 ## Byte counters - `bytesRead`, `bytesWritten`, `writableLength`
 
