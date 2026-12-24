@@ -68,6 +68,9 @@ pre-connected to one peer it's unnecessary.
 For WebSocket roles the binding automatically prepends the
 `LWS_PRE` padding bytes — you don't need to reserve them yourself.
 
+A WebSocket message over 512 KiB goes out as several frames (fragments),
+one per writable callback: lws refuses to keep more than 2 MiB unsent.
+
 If the protocol is `LWS_WRITE_HTTP_FINAL` and the underlying write
 succeeded, `lws_http_transaction_completed()` is called and the
 socket is marked `completed` (the next return from the JS callback

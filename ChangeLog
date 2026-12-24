@@ -1,5 +1,11 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-socket.c (socket_flush): Send a websocket message over
+	WS_WRITE_FRAGMENT_MAX as fragments, lws refuses to buffer more than
+	2 MiB, a large message was dropped and the connection stalled.
+	* doc/native/LWSSocket.md, tests/unittests/test-ws-large-send.js: New
+	behaviour.
+
 	* lws-vhost.c (vhost_options_from_map, vhost_options_append): New.
 	(lwsjs_vhost_options_from, lwsjs_vhost_option_from): Accept a
 	{ name: value } object, leave an entry without a name out and take a

@@ -210,6 +210,11 @@ socket_write_queue_clear(LWSSocket* s) {
    check). */
 #define HTTP_WRITE_CHUNK_MAX 16384
 
+/* Largest websocket frame written at once, bigger messages go out as
+   fragments: lws keeps what the socket does not take and refuses to keep
+   more than LWS_BUFLIST_OOM_LIMIT (2 MiB), the message was lost then. */
+#define WS_WRITE_FRAGMENT_MAX (512 * 1024)
+
 /* enum lws_write_protocol's low nibble (LWS_WRITE_TEXT..LWS_WRITE_H2_STREAM_END)
    as names, for TX traffic logging (socket_flush(), lwsjs_socket_write()'s
    dispatching fast path below). */
@@ -276,6 +281,19 @@ socket_flush(LWSSocket* s) {
         wp = LWS_WRITE_HTTP;
     }
 
+    BOOL is_fragment = FALSE;
+
+    /* one message, several frames: the first has the opcode, all but the
+       last have no FIN */
+    if(is_ws_message && lwsi_role_ws(s->wsi) && (wc->proto & 0xf) <= LWS_WRITE_CONTINUATION && remaining > WS_WRITE_FRAGMENT_MAX) {
+      remaining = WS_WRITE_FRAGMENT_MAX;
+      is_fragment = TRUE;
+      wp |= LWS_WRITE_NO_FIN;
+    }
+
+    if(is_ws_message && wc->pos > 0)
+      wp = (wp & ~0xf) | LWS_WRITE_CONTINUATION;
+
     if(lws_wsi_is_udp(s->wsi)) {
       struct lws_udp* udp;
 
@@ -304,20 +322,15 @@ socket_flush(LWSSocket* s) {
       lwsjs_log_user_line(s->wsi, prefix, plen, wc->buf + LWS_PRE + wc->pos, (size_t)n);
     }
 
-    /* A single lws_write() call for a WS text/binary message IS the whole
-       message: if the OS can't take it all immediately, lws buffers the
-       remainder itself and flushes it autonomously (see the "Truncated
-       Writes" section in lws-write.h) - the caller isn't meant to retry.
-       Retrying here with wc->proto (always LWS_WRITE_TEXT/BINARY, never
-       LWS_WRITE_CONTINUATION) would send the leftover bytes as a brand-new,
-       separate WS frame, splitting one logical message into several the
-       receiver can't reassemble. HTTP body writes have no such
-       per-message-boundary concept, so those keep the retry loop, calling
-       lws_write() again with the remaining bytes and the same proto (or,
-       for a chunk bigger than HTTP_WRITE_CHUNK_MAX, the same wp - see
-       is_ws_message above) until the whole chunk is out. */
-    wc->pos = is_ws_message ? wc->len : wc->pos + (size_t)n;
-    s->write_buffered -= is_ws_message ? remaining : (size_t)n;
+    /* One lws_write() takes all of a WS frame: what the socket does not
+       accept, lws buffers and sends itself (see "Truncated Writes" in
+       lws-write.h), writing it again would send it twice. An HTTP body
+       write has no frames, the rest of it is written again, with the same
+       wp, until the chunk is out. */
+    size_t taken = is_ws_message ? remaining : (size_t)n;
+
+    wc->pos += taken;
+    s->write_buffered -= taken;
 
     if(wc->pos >= wc->len) {
       if(!s->client && wc->proto == LWS_WRITE_HTTP_FINAL && lws_http_transaction_completed(s->wsi))
@@ -329,8 +342,9 @@ socket_flush(LWSSocket* s) {
       continue;
     }
 
-    /* Chunk still has payload but this call made no progress — wait. */
-    if(n == 0)
+    /* the next fragment waits for the next writable callback, as does a
+       write that made no progress */
+    if(is_fragment || n == 0)
       break;
   }
 
