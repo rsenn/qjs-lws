@@ -59,11 +59,19 @@ await tests({
     assertEquals(differs(sent, received), -1);
   },
   async 'a text message of several fragments'() {
-    const sent = 'abcdefghij'.repeat(400000),
+    const sent = 'abcdefgh€ä😀'.repeat(150000),
       received = await echo(sent);
 
     assertEquals(received.length, sent.length);
     assertEquals(received === sent, true);
+  },
+  async 'multibyte characters split between receive chunks'() {
+    for(const char of ['ä', '€', '😀'])
+      for(const lead of ['', 'x', 'xx', 'xxx']) {
+        const sent = lead + char.repeat(5000);
+
+        assertEquals((await echo(sent)) === sent, true);
+      }
   },
   async 'a message of exactly one fragment'() {
     const sent = pattern(512 * 1024),

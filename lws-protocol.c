@@ -683,6 +683,52 @@ is_ws_closing_reason(enum lws_callback_reasons reason) {
   }
 }
 
+/* bytes at the end of buf that begin a UTF-8 character and do not finish it */
+static size_t
+utf8_incomplete(const uint8_t* buf, size_t len) {
+  for(size_t n = 1; n <= 3 && n <= len; n++) {
+    uint8_t c = buf[len - n];
+
+    if((c & 0xc0) != 0x80)
+      return c >= 0xf0 ? (n < 4 ? n : 0) : c >= 0xe0 ? (n < 3 ? n : 0) : c >= 0xc0 ? (n < 2 ? n : 0) : 0;
+  }
+
+  return 0;
+}
+
+/* The string for a chunk of a websocket text message. lws cuts a message
+   into chunks at any byte, so a character can start in one and end in the
+   next: its first bytes wait in s for the rest. *lenp becomes the length of
+   what the string was made of. */
+static JSValue
+ws_text_chunk(JSContext* ctx, LWSSocket* s, const uint8_t* in, size_t* lenp, BOOL final) {
+  size_t len = *lenp, have = s ? s->utf8_tail_len : 0, keep;
+  uint8_t* joined = 0;
+  JSValue ret;
+
+  if(have) {
+    if(!(joined = js_malloc(ctx, have + len)))
+      return JS_EXCEPTION;
+
+    memcpy(joined, s->utf8_tail, have);
+    memcpy(joined + have, in, len);
+    in = joined;
+    len += have;
+    s->utf8_tail_len = 0;
+  }
+
+  if(s && !final && (keep = utf8_incomplete(in, len))) {
+    len -= keep;
+    memcpy(s->utf8_tail, in + len, keep);
+    s->utf8_tail_len = keep;
+  }
+
+  ret = JS_NewStringLen(ctx, (const char*)in, len);
+  js_free(ctx, joined);
+  *lenp = len;
+  return ret;
+}
+
 int
 lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void* user, void* in, size_t len) {
   if(is_loadcerts_reason(reason))
@@ -999,8 +1045,14 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
           if(in && (len > 0) && reason != LWS_CALLBACK_FILTER_HTTP_CONNECTION && reason != LWS_CALLBACK_CLIENT_CONNECTION_ERROR) {
             BOOL is_ws = reason == LWS_CALLBACK_CLIENT_RECEIVE || reason == LWS_CALLBACK_RECEIVE;
 
-            argv[i++] = in ? ((!is_ws || lws_frame_is_binary(wsi))) ? JS_NewArrayBufferCopy(ctx, in, len) : JS_NewStringLen(ctx, in, len) : JS_NULL;
-            argv[i++] = JS_NewInt64(ctx, len);
+            size_t n = len;
+
+            if(is_ws && !lws_frame_is_binary(wsi))
+              argv[i++] = ws_text_chunk(ctx, s, in, &n, lws_is_final_fragment(wsi));
+            else
+              argv[i++] = JS_NewArrayBufferCopy(ctx, in, len);
+
+            argv[i++] = JS_NewInt64(ctx, n);
 
             /* lws_is_first_fragment() and lws_is_final_fragment() describe the
              * received message, lws_ws_sending_multifragment() our send state. a

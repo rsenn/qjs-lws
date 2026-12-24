@@ -43,6 +43,8 @@ typedef struct {
   struct lws_retry_bo* retry;
   struct list_head write_queue; /* pending WriteChunks, FIFO */
   size_t write_buffered;        /* bytes still queued at our layer */
+  uint8_t utf8_tail[3];         /* start of a character the next chunk ends */
+  uint8_t utf8_tail_len;
 } LWSSocket;
 
 struct LWSContext;

@@ -82,6 +82,10 @@ To intercept the upgrade itself:
 For frames larger than the configured `rx_buffer_size`, the
 fragment descriptor is appended as a third argument:
 
+A chunk of a text message ends on a character boundary, the first bytes of a
+character lws cut in two come with the next chunk (`len` counts what was
+delivered).
+
 ```js
 onReceive(wsi, data, len, frame) {
   if(frame?.multifragment) {

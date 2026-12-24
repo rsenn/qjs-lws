@@ -1,5 +1,11 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-protocol.c (utf8_incomplete, ws_text_chunk): New.
+	(lwsjs_callback_protocol), lws-socket.h (LWSSocket): Keep the first
+	bytes of a character a chunk of a websocket text message ends in, it
+	arrived as U+FFFD characters.
+	* tests/unittests/test-ws-large-send.js: Test it.
+
 	* lws-socket.c (socket_flush): Send a websocket message over
 	WS_WRITE_FRAGMENT_MAX as fragments, lws refuses to buffer more than
 	2 MiB, a large message was dropped and the connection stalled.
