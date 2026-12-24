@@ -1,5 +1,8 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws.c (lwsjs_dispatch_log): Keep a log line that has no ": " instead of
+	crashing on it, lws built without log timestamps can emit one.
+
 	* lws-socket.c (socket_flush, lwsjs_socket_write): Take no more bytes from
 	lws_write() than were given to it, the traffic log read past the chunk and
 	the count of buffered bytes could underflow.

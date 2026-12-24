@@ -1,7 +1,3 @@
-- log-line-without-colon-crashes (lws.c:1092): lwsjs_dispatch_log() adds 2 to strstr(line, ": ") unchecked, a segfault if lws emits a line without it, as a build without log timestamps may for lines without a function name. found by reading.
-
-    // not reproduced, this build timestamps every line
-
 - ws-close-code-lost-without-epoll (lws-protocol.c:912): in a build with USE_EPOLL=OFF, the default, websocket close events carry no code or reason and the websocket tests fail; also so before the re-entrant state work. confirmed with ctest.
 
     // cmake without -DUSE_EPOLL=ON, then ctest -R websocket

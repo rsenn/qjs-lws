@@ -1093,8 +1093,11 @@ lwsjs_callback_log_term(int level, const char* line) {
 
 static void
 lwsjs_dispatch_log(LWSRuntime* lr, int level, const char* line) {
-  line = strstr(line, ": ");
-  line += 2;
+  /* lws built without log timestamps may have no prefix to skip */
+  const char* prefix_end = strstr(line, ": ");
+
+  if(prefix_end)
+    line = prefix_end + 2;
 
   if(!strncmp(line, ": ", 2))
     line += 2;
