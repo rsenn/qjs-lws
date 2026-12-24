@@ -1,5 +1,12 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-vhost.c (vhost_options_from_map, vhost_options_append): New.
+	(lwsjs_vhost_options_from, lwsjs_vhost_option_from): Accept a
+	{ name: value } object, leave an entry without a name out and take a
+	missing value as empty, lws dereferenced NULL for such options and
+	createServer() crashed on the first request of the mount.
+	* doc/native/mounts.md, tests/unittests/test-vhost-options.js: New form.
+
 	* tests/unittests/test-vhost.js: Test rejected arguments and ctx.destroy()
 	inside a callback.
 

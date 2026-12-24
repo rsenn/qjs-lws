@@ -72,6 +72,10 @@ chains. Inputs accepted (see `lwsjs_vhost_options_from` /
 - An array of `{ name, value, options?, next? }` objects.
 - A single object — used as the head of the chain.
 - A tuple `[name, value, options]`.
+- A `{ name: value }` map: an object without a `name` property, e.g.
+  `{ '.wasm': 'application/wasm' }`.
+
+An entry without a name is left out, a missing value is the empty string.
 
 The `name`/`value` strings are duplicated into a private chain and
 freed on context destroy.

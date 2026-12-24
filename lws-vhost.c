@@ -6,9 +6,10 @@
 #include <errno.h>
 #include <string.h>
 
+/* one option, or NULL if obj has no name: lws dereferences name and value */
 struct lws_protocol_vhost_options*
 lwsjs_vhost_option_from(JSContext* ctx, JSValueConst obj) {
-  struct lws_protocol_vhost_options* vho;
+  struct lws_protocol_vhost_options* vho = 0;
   JSValue name = JS_UNDEFINED, value = JS_UNDEFINED, options = JS_UNDEFINED, next = JS_UNDEFINED;
 
   if(JS_IsArray(ctx, obj)) {
@@ -24,9 +25,9 @@ lwsjs_vhost_option_from(JSContext* ctx, JSValueConst obj) {
       next = JS_GetPropertyStr(ctx, obj, "next");
   }
 
-  if((vho = js_mallocz(ctx, sizeof(struct lws_protocol_vhost_options)))) {
+  if(!is_nullish(name) && (vho = js_mallocz(ctx, sizeof(struct lws_protocol_vhost_options)))) {
     vho->name = to_string(ctx, name);
-    vho->value = to_string(ctx, value);
+    vho->value = is_nullish(value) ? js_strdup(ctx, "") : to_string(ctx, value);
     vho->options = lwsjs_vhost_options_from(ctx, options);
     vho->next = JS_IsObject(next) ? lwsjs_vhost_option_from(ctx, next) : NULL;
   }
@@ -38,9 +39,50 @@ lwsjs_vhost_option_from(JSContext* ctx, JSValueConst obj) {
   return vho;
 }
 
+/* appends option to the chain at ptr, returns the new end of the chain */
+static struct lws_protocol_vhost_options**
+vhost_options_append(struct lws_protocol_vhost_options** ptr, struct lws_protocol_vhost_options* option) {
+  *ptr = option;
+
+  while(*ptr)
+    ptr = (struct lws_protocol_vhost_options**)&(*ptr)->next;
+
+  return ptr;
+}
+
+/* a chain from a { name: value } object */
+static struct lws_protocol_vhost_options*
+vhost_options_from_map(JSContext* ctx, JSValueConst obj) {
+  struct lws_protocol_vhost_options *vho = 0, **ptr = &vho, *tmp;
+  JSPropertyEnum* tab = 0;
+  uint32_t len = 0;
+
+  if(JS_GetOwnPropertyNames(ctx, &tab, &len, obj, JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY))
+    return NULL;
+
+  for(uint32_t i = 0; i < len; i++) {
+    JSValue value = JS_GetProperty(ctx, obj, tab[i].atom);
+
+    if((tmp = js_mallocz(ctx, sizeof(struct lws_protocol_vhost_options)))) {
+      const char* name = JS_AtomToCString(ctx, tab[i].atom);
+
+      tmp->name = js_strdup(ctx, name);
+      tmp->value = is_nullish(value) ? js_strdup(ctx, "") : to_string(ctx, value);
+      JS_FreeCString(ctx, name);
+      ptr = vhost_options_append(ptr, tmp);
+    }
+
+    JS_FreeValue(ctx, value);
+    JS_FreeAtom(ctx, tab[i].atom);
+  }
+
+  js_free(ctx, tab);
+  return vho;
+}
+
 struct lws_protocol_vhost_options*
 lwsjs_vhost_options_from(JSContext* ctx, JSValueConst value) {
-  struct lws_protocol_vhost_options *vho = 0, **ptr = &vho, *tmp;
+  struct lws_protocol_vhost_options *vho = 0, **ptr = &vho;
   JSValue first = JS_UNDEFINED;
   uint32_t len = 0;
 
@@ -48,18 +90,13 @@ lwsjs_vhost_options_from(JSContext* ctx, JSValueConst value) {
     for(uint32_t i = 0; i < len; i++) {
       JSValue option = JS_GetPropertyUint32(ctx, value, i);
 
-      if((*ptr = tmp = lwsjs_vhost_option_from(ctx, option)))
-        do
-          ptr = (struct lws_protocol_vhost_options**)&(*ptr)->next;
-        while(*ptr);
-
+      ptr = vhost_options_append(ptr, lwsjs_vhost_option_from(ctx, option));
       JS_FreeValue(ctx, option);
-
-      if(!tmp)
-        break;
     }
-  } else if(JS_IsObject(value)) {
+  } else if(JS_IsArray(ctx, value) || (JS_IsObject(value) && js_has_property(ctx, value, "name"))) {
     vho = lwsjs_vhost_option_from(ctx, value);
+  } else if(JS_IsObject(value)) {
+    vho = vhost_options_from_map(ctx, value);
   }
 
   JS_FreeValue(ctx, first);
