@@ -9,7 +9,6 @@
    View is the pure range (write, skip, avail, pointer, detach); Buffer extends it with the start
    it was made at (length, span, reset, toArrayBuffer, toString, readable, writable) */
 static JSClassID lwsjs_view_class_id, lwsjs_buffer_class_id;
-static JSValue lwsjs_view_ctor, lwsjs_view_proto, lwsjs_buffer_ctor, lwsjs_buffer_proto;
 
 typedef struct {
   void* data;  /* struct lwsjs_view* or struct lwsjs_buffer*, NULL once detached. points to own for
@@ -342,12 +341,12 @@ lwsjs_obj_mark(JSRuntime* rt, JSValueConst val, JS_MarkFunc* mark_func) {
     JS_MarkValue(rt, o->ref, mark_func);
 }
 
-static JSClassDef lwsjs_view_class = {
+static const JSClassDef lwsjs_view_class = {
     "View",
     .finalizer = lwsjs_obj_finalizer,
     .gc_mark = lwsjs_obj_mark,
 };
-static JSClassDef lwsjs_buffer_class = {
+static const JSClassDef lwsjs_buffer_class = {
     "Buffer",
     .finalizer = lwsjs_obj_finalizer,
     .gc_mark = lwsjs_obj_mark,
@@ -356,7 +355,7 @@ static JSClassDef lwsjs_buffer_class = {
 /* wraps an LWSObj as View or Buffer object, taking it over (freed with the object) */
 static JSValue
 lwsjs_obj_new(JSContext* ctx, LWSObj* o, BOOL is_buffer) {
-  JSValue obj = JS_NewObjectProtoClass(ctx, is_buffer ? lwsjs_buffer_proto : lwsjs_view_proto, is_buffer ? lwsjs_buffer_class_id : lwsjs_view_class_id);
+  JSValue obj = JS_NewObjectClass(ctx, is_buffer ? lwsjs_buffer_class_id : lwsjs_view_class_id);
 
   if(JS_IsException(obj)) {
     JS_FreeValue(ctx, o->ref);
@@ -499,21 +498,27 @@ lwsjs_buffer_init(JSContext* ctx, JSModuleDef* m) {
   JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_buffer_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_buffer_class_id, &lwsjs_buffer_class);
 
-  lwsjs_view_proto = JS_NewObjectProto(ctx, JS_NULL);
-  JS_SetPropertyFunctionList(ctx, lwsjs_view_proto, lwsjs_view_funcs, countof(lwsjs_view_funcs));
-  lwsjs_view_ctor = JS_NewCFunction2(ctx, lwsjs_view_constructor, "View", 3, JS_CFUNC_constructor_or_func, 0);
-  JS_SetConstructor(ctx, lwsjs_view_ctor, lwsjs_view_proto);
+  JSValue view_proto = JS_NewObjectProto(ctx, JS_NULL);
+  JS_SetPropertyFunctionList(ctx, view_proto, lwsjs_view_funcs, countof(lwsjs_view_funcs));
+  JSValue view_ctor = JS_NewCFunction2(ctx, lwsjs_view_constructor, "View", 3, JS_CFUNC_constructor_or_func, 0);
+  JS_SetConstructor(ctx, view_ctor, view_proto);
 
   /* a Buffer is a View that also knows where it started */
-  lwsjs_buffer_proto = JS_NewObjectProto(ctx, lwsjs_view_proto);
-  JS_SetPropertyFunctionList(ctx, lwsjs_buffer_proto, lwsjs_buffer_funcs, countof(lwsjs_buffer_funcs));
-  lwsjs_buffer_ctor = JS_NewCFunction2(ctx, lwsjs_buffer_constructor, "Buffer", 3, JS_CFUNC_constructor_or_func, 0);
-  JS_SetConstructor(ctx, lwsjs_buffer_ctor, lwsjs_buffer_proto);
-  JS_SetPrototype(ctx, lwsjs_buffer_ctor, lwsjs_view_ctor);
+  JSValue buffer_proto = JS_NewObjectProto(ctx, view_proto);
+  JS_SetPropertyFunctionList(ctx, buffer_proto, lwsjs_buffer_funcs, countof(lwsjs_buffer_funcs));
+  JSValue buffer_ctor = JS_NewCFunction2(ctx, lwsjs_buffer_constructor, "Buffer", 3, JS_CFUNC_constructor_or_func, 0);
+  JS_SetConstructor(ctx, buffer_ctor, buffer_proto);
+  JS_SetPrototype(ctx, buffer_ctor, view_ctor);
+
+  JS_SetClassProto(ctx, lwsjs_view_class_id, view_proto);
+  JS_SetClassProto(ctx, lwsjs_buffer_class_id, buffer_proto);
 
   if(m) {
-    JS_SetModuleExport(ctx, m, "View", JS_DupValue(ctx, lwsjs_view_ctor));
-    JS_SetModuleExport(ctx, m, "Buffer", JS_DupValue(ctx, lwsjs_buffer_ctor));
+    JS_SetModuleExport(ctx, m, "View", view_ctor);
+    JS_SetModuleExport(ctx, m, "Buffer", buffer_ctor);
+  } else {
+    JS_FreeValue(ctx, view_ctor);
+    JS_FreeValue(ctx, buffer_ctor);
   }
 
   return 0;

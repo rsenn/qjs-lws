@@ -152,7 +152,6 @@ lwsjs_vhost_create_error(JSContext* ctx, const struct lws_context_creation_info*
 }
 
 JSClassID lwsjs_vhost_class_id;
-static JSValue lwsjs_vhost_proto, lwsjs_vhost_ctor;
 
 static JSValue
 lwsjs_vhost_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSValueConst argv[]) {
@@ -168,7 +167,7 @@ lwsjs_vhost_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSVal
   /* using new_target to get the prototype is necessary when the class is extended. */
   JSValue proto = JS_GetPropertyStr(ctx, new_target, "prototype");
   if(JS_IsException(proto))
-    proto = JS_DupValue(ctx, lwsjs_vhost_proto);
+    proto = JS_GetClassProto(ctx, lwsjs_vhost_class_id);
 
   JSValue obj = JS_NewObjectProtoClass(ctx, proto, lwsjs_vhost_class_id);
   JS_FreeValue(ctx, proto);
@@ -474,16 +473,19 @@ lwsjs_vhost_init(JSContext* ctx, JSModuleDef* m) {
   JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_vhost_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_vhost_class_id, &lws_vhost_class);
 
-  lwsjs_vhost_proto = JS_NewObjectProto(ctx, JS_NULL);
+  JSValue proto = JS_NewObjectProto(ctx, JS_NULL);
 
-  JS_SetPropertyFunctionList(ctx, lwsjs_vhost_proto, lws_vhost_proto_funcs, countof(lws_vhost_proto_funcs));
+  JS_SetPropertyFunctionList(ctx, proto, lws_vhost_proto_funcs, countof(lws_vhost_proto_funcs));
 
-  lwsjs_vhost_ctor = JS_NewCFunction2(ctx, lwsjs_vhost_constructor, "LWSVhost", 0, JS_CFUNC_constructor, 0);
-  JS_SetConstructor(ctx, lwsjs_vhost_ctor, lwsjs_vhost_proto);
+  JSValue ctor = JS_NewCFunction2(ctx, lwsjs_vhost_constructor, "LWSVhost", 0, JS_CFUNC_constructor, 0);
+  JS_SetConstructor(ctx, ctor, proto);
 
-  if(m) {
-    JS_SetModuleExport(ctx, m, "LWSVhost", lwsjs_vhost_ctor);
-  }
+  JS_SetClassProto(ctx, lwsjs_vhost_class_id, proto);
+
+  if(m)
+    JS_SetModuleExport(ctx, m, "LWSVhost", ctor);
+  else
+    JS_FreeValue(ctx, ctor);
 
   return 0;
 }

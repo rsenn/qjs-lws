@@ -999,4 +999,21 @@ if(DO_TESTS)
         "QUICKJS_MODULE_PATH=${CMAKE_CURRENT_BINARY_DIR};${QUICKJS_C_MODULE_DIR};${QUICKJS_JS_MODULE_DIR}"
         "${QJS}" "${TEST}")
   endforeach(TEST ${TESTS})
+
+  # two JSContexts on one thread need a C host; it loads ./lws.so
+  if(BUILD_SHARED AND NOT WIN32 AND NOT WASI AND NOT EMSCRIPTEN AND NOT QUICKJS_ENGINE STREQUAL "ng")
+    add_executable(reentrant-host tests/reentrant/host.c)
+    set_target_properties(reentrant-host PROPERTIES ENABLE_EXPORTS ON)
+    target_link_libraries(reentrant-host ${QUICKJS_LIBRARY} m ${CMAKE_DL_LIBS} pthread)
+
+    set(PORT 17984)
+    foreach(MODE context runtime)
+      add_test(
+        NAME "reentrant-${MODE}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+        COMMAND reentrant-host ${MODE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/reentrant" ${PORT})
+      set_tests_properties("reentrant-${MODE}" PROPERTIES TIMEOUT 60)
+      math(EXPR PORT "${PORT} + 200")
+    endforeach()
+  endif()
 endif(DO_TESTS)

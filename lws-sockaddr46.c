@@ -5,7 +5,6 @@
 #include <assert.h>
 
 JSClassID lwsjs_sockaddr46_class_id;
-static JSValue lwsjs_sockaddr46_proto, lwsjs_sockaddr46_ctor;
 
 #ifndef HAVE_LWS_SA46_IS_IPV4_MAPPED
 /* lws_sa46_is_ipv4_mapped() only exists since libwebsockets' ipv4-dns-over-
@@ -24,8 +23,9 @@ lws_sa46_is_ipv4_mapped_fallback(const lws_sockaddr46* sa46) {
 #define lws_sa46_is_ipv4_mapped lws_sa46_is_ipv4_mapped_fallback
 #endif
 
+/* builds a LWSSockAddr46 with prototype proto, from the constructor arguments */
 static JSValue
-lwsjs_sockaddr46_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSValueConst argv[]) {
+lwsjs_sockaddr46_create(JSContext* ctx, JSValueConst proto, int argc, JSValueConst argv[]) {
   lws_sockaddr46 sa = {0};
   int i = 0;
 
@@ -103,20 +103,26 @@ lwsjs_sockaddr46_constructor(JSContext* ctx, JSValueConst new_target, int argc, 
   if(JS_IsException(obj))
     goto fail;
 
-  /* using new_target to get the prototype is necessary when the class is extended. */
-  JSValue proto = JS_GetPropertyStr(ctx, new_target, "prototype");
-  if(JS_IsException(proto))
-    proto = JS_DupValue(ctx, lwsjs_sockaddr46_proto);
-
   JS_SetPrototype(ctx, obj, proto);
-
-  JS_FreeValue(ctx, proto);
 
   return obj;
 
 fail:
   JS_FreeValue(ctx, obj);
   return JS_EXCEPTION;
+}
+
+static JSValue
+lwsjs_sockaddr46_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSValueConst argv[]) {
+  /* using new_target to get the prototype is necessary when the class is extended. */
+  JSValue proto = JS_GetPropertyStr(ctx, new_target, "prototype");
+  if(JS_IsException(proto))
+    proto = JS_GetClassProto(ctx, lwsjs_sockaddr46_class_id);
+
+  JSValue obj = lwsjs_sockaddr46_create(ctx, proto, argc, argv);
+  JS_FreeValue(ctx, proto);
+
+  return obj;
 }
 
 enum {
@@ -358,27 +364,51 @@ lwsjs_sockaddr46_init(JSContext* ctx, JSModuleDef* m) {
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_sockaddr46_class_id, &lws_sockaddr46_class);
 
   JSValue proto = js_arraybuffer_prototype(ctx);
-  lwsjs_sockaddr46_proto = JS_NewObjectProto(ctx, proto);
+  JSValue sockaddr_proto = JS_NewObjectProto(ctx, proto);
   JS_FreeValue(ctx, proto);
 
-  JS_SetPropertyFunctionList(ctx, lwsjs_sockaddr46_proto, lws_sockaddr46_proto_funcs, countof(lws_sockaddr46_proto_funcs));
+  JS_SetPropertyFunctionList(ctx, sockaddr_proto, lws_sockaddr46_proto_funcs, countof(lws_sockaddr46_proto_funcs));
 
-  lwsjs_sockaddr46_ctor = JS_NewCFunction2(ctx, lwsjs_sockaddr46_constructor, "LWSSockAddr46", 0, JS_CFUNC_constructor, 0);
-  JS_SetConstructor(ctx, lwsjs_sockaddr46_ctor, lwsjs_sockaddr46_proto);
+  JSValue ctor = JS_NewCFunction2(ctx, lwsjs_sockaddr46_constructor, "LWSSockAddr46", 0, JS_CFUNC_constructor, 0);
+  JS_SetConstructor(ctx, ctor, sockaddr_proto);
+  JS_SetClassProto(ctx, lwsjs_sockaddr46_class_id, sockaddr_proto);
 
-  if(m) {
-    JS_SetModuleExport(ctx, m, "LWSSockAddr46", lwsjs_sockaddr46_ctor);
-  }
+  if(m)
+    JS_SetModuleExport(ctx, m, "LWSSockAddr46", ctor);
+  else
+    JS_FreeValue(ctx, ctor);
 
   return 0;
 }
 
+/* a LWSSockAddr46 is an ArrayBuffer, so only its prototype chain tells */
+static BOOL
+is_sockaddr46(JSContext* ctx, JSValueConst value) {
+  JSValue proto = JS_GetClassProto(ctx, lwsjs_sockaddr46_class_id);
+  JSValue ctor = JS_GetPropertyStr(ctx, proto, "constructor");
+  BOOL ret = JS_IsInstanceOf(ctx, value, ctor) > 0;
+
+  JS_FreeValue(ctx, ctor);
+  JS_FreeValue(ctx, proto);
+  return ret;
+}
+
+/* lwsjs_sockaddr46_create() with the prototype of this context */
+static JSValue
+lwsjs_sockaddr46_make(JSContext* ctx, int argc, JSValueConst argv[]) {
+  JSValue proto = JS_GetClassProto(ctx, lwsjs_sockaddr46_class_id);
+  JSValue obj = lwsjs_sockaddr46_create(ctx, proto, argc, argv);
+
+  JS_FreeValue(ctx, proto);
+  return obj;
+}
+
 JSValue
 lwsjs_sockaddr46_value(JSContext* ctx, JSValueConst value) {
-  if(JS_IsInstanceOf(ctx, value, lwsjs_sockaddr46_ctor))
+  if(is_sockaddr46(ctx, value))
     return JS_DupValue(ctx, value);
 
-  return lwsjs_sockaddr46_constructor(ctx, lwsjs_sockaddr46_ctor, 1, &value);
+  return lwsjs_sockaddr46_make(ctx, 1, &value);
 }
 
 lws_sockaddr46*
@@ -386,7 +416,7 @@ lwsjs_sockaddr46_data(JSContext* ctx, JSValueConst value) {
   size_t len;
   lws_sockaddr46* sa;
 
-  if(!JS_IsInstanceOf(ctx, value, lwsjs_sockaddr46_ctor))
+  if(!is_sockaddr46(ctx, value))
     return 0;
 
   if((sa = (lws_sockaddr46*)JS_GetArrayBuffer(ctx, &len, value)) && len < sizeof(*sa)) {
@@ -399,7 +429,7 @@ lwsjs_sockaddr46_data(JSContext* ctx, JSValueConst value) {
 
 JSValue
 lwsjs_sockaddr46_new(JSContext* ctx) {
-  return lwsjs_sockaddr46_constructor(ctx, lwsjs_sockaddr46_ctor, 0, 0);
+  return lwsjs_sockaddr46_make(ctx, 0, 0);
 }
 
 JSValue

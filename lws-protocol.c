@@ -131,7 +131,7 @@ callback_c(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[],
   return ret;
 }
 
-static const char* callback_names[] = {
+static const char* const callback_names[] = {
     [LWS_CALLBACK_ESTABLISHED] = "ESTABLISHED",
     [LWS_CALLBACK_CLIENT_CONNECTION_ERROR] = "CLIENT_CONNECTION_ERROR",
     [LWS_CALLBACK_CLIENT_FILTER_PRE_ESTABLISH] = "CLIENT_FILTER_PRE_ESTABLISH",

@@ -621,7 +621,7 @@ js_cclosure_finalizer(JSRuntime* rt, JSValue val) {
   }
 }
 
-static JSClassDef js_cclosure_class = {
+static const JSClassDef js_cclosure_class = {
     .class_name = "JSCClosure",
     .finalizer = js_cclosure_finalizer,
     .call = js_cclosure_call,
@@ -631,10 +631,13 @@ JSValue
 js_function_cclosure(JSContext* ctx, CClosureFunc* func, int length, int magic, void* opaque, void (*opaque_finalize)(void*)) {
   JSCClosureRecord* ccr;
 
-  if(js_cclosure_class_id == 0) {
-    JS_NewClassID(JS_GetRuntime(ctx), &js_cclosure_class_id);
-    JS_NewClass(JS_GetRuntime(ctx), js_cclosure_class_id, &js_cclosure_class);
-  }
+  JSRuntime* rt = JS_GetRuntime(ctx);
+
+  /* the id is process wide, the class has to be registered in every runtime */
+  JS_NewClassID(rt, &js_cclosure_class_id);
+
+  if(!JS_IsRegisteredClass(rt, js_cclosure_class_id) && JS_NewClass(rt, js_cclosure_class_id, &js_cclosure_class))
+    return JS_EXCEPTION;
 
   JSValue func_proto = js_function_prototype(ctx);
   JSValue func_obj = JS_NewObjectProtoClass(ctx, func_proto, js_cclosure_class_id);

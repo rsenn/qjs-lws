@@ -287,7 +287,6 @@ lwsjs_generate_self_signed_cert(JSContext* ctx, JSValueConst this_val, int argc,
    authorityKeyId/subjectKeyId as properties, fingerprint()/checkIssued()/
    toString() as methods. */
 JSClassID lwsjs_x509_class_id;
-static JSValue lwsjs_x509_proto, lwsjs_x509_ctor;
 
 typedef struct lws_x509_cert LWSX509Cert;
 
@@ -528,7 +527,7 @@ lwsjs_x509_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSValu
 
   proto = JS_GetPropertyStr(ctx, new_target, "prototype");
   if(JS_IsException(proto))
-    proto = JS_DupValue(ctx, lwsjs_x509_proto);
+    proto = JS_GetClassProto(ctx, lwsjs_x509_class_id);
 
   obj = JS_NewObjectProtoClass(ctx, proto, lwsjs_x509_class_id);
   JS_FreeValue(ctx, proto);
@@ -566,14 +565,18 @@ int
 lwsjs_tls_certverify_init(JSContext* ctx, JSModuleDef* m) {
   JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_x509_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_x509_class_id, &lws_x509_class);
-  lwsjs_x509_proto = JS_NewObjectProto(ctx, JS_NULL);
-  JS_SetPropertyFunctionList(ctx, lwsjs_x509_proto, lws_x509_proto_funcs, countof(lws_x509_proto_funcs));
+  JSValue proto = JS_NewObjectProto(ctx, JS_NULL);
+  JS_SetPropertyFunctionList(ctx, proto, lws_x509_proto_funcs, countof(lws_x509_proto_funcs));
 
-  lwsjs_x509_ctor = JS_NewCFunction2(ctx, lwsjs_x509_constructor, "X509Certificate", 1, JS_CFUNC_constructor, 0);
-  JS_SetConstructor(ctx, lwsjs_x509_ctor, lwsjs_x509_proto);
+  JSValue ctor = JS_NewCFunction2(ctx, lwsjs_x509_constructor, "X509Certificate", 1, JS_CFUNC_constructor, 0);
+  JS_SetConstructor(ctx, ctor, proto);
+
+  JS_SetClassProto(ctx, lwsjs_x509_class_id, proto);
 
   if(m)
-    JS_SetModuleExport(ctx, m, "X509Certificate", lwsjs_x509_ctor);
+    JS_SetModuleExport(ctx, m, "X509Certificate", ctor);
+  else
+    JS_FreeValue(ctx, ctor);
 
   return 0;
 }

@@ -6,7 +6,6 @@
 #include <assert.h>
 
 JSClassID lwsjs_spa_class_id;
-static JSValue lwsjs_spa_proto, lwsjs_spa_ctor;
 
 typedef struct {
   struct {
@@ -88,7 +87,7 @@ lwsjs_spa_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSValue
   /* using new_target to get the prototype is necessary when the class is extended. */
   JSValue proto = JS_GetPropertyStr(ctx, new_target, "prototype");
   if(JS_IsException(proto))
-    proto = JS_DupValue(ctx, lwsjs_spa_proto);
+    proto = JS_GetClassProto(ctx, lwsjs_spa_class_id);
 
   JSValue obj = JS_NewObjectProtoClass(ctx, proto, lwsjs_spa_class_id);
   JS_FreeValue(ctx, proto);
@@ -311,7 +310,7 @@ lwsjs_spa_get_property(JSContext* ctx, JSValueConst this_val, JSAtom prop, JSVal
       JSValue proto = JS_GetPrototype(ctx, this_val);
 
       if(!JS_IsObject(proto))
-        proto = JS_DupValue(ctx, lwsjs_spa_proto);
+        proto = JS_GetClassProto(ctx, lwsjs_spa_class_id);
 
       value = JS_GetPropertyInternal(ctx, proto, prop, this_val, 0);
 
@@ -367,15 +366,18 @@ lwsjs_spa_init(JSContext* ctx, JSModuleDef* m) {
   JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_spa_class_id);
   JS_NewClass(JS_GetRuntime(ctx), lwsjs_spa_class_id, &lws_spa_class);
 
-  lwsjs_spa_proto = JS_NewObjectProto(ctx, JS_NULL);
-  JS_SetPropertyFunctionList(ctx, lwsjs_spa_proto, lws_spa_proto_funcs, countof(lws_spa_proto_funcs));
+  JSValue proto = JS_NewObjectProto(ctx, JS_NULL);
+  JS_SetPropertyFunctionList(ctx, proto, lws_spa_proto_funcs, countof(lws_spa_proto_funcs));
 
-  lwsjs_spa_ctor = JS_NewCFunction2(ctx, lwsjs_spa_constructor, "LWSSPA", 1, JS_CFUNC_constructor, 0);
-  JS_SetConstructor(ctx, lwsjs_spa_ctor, lwsjs_spa_proto);
+  JSValue ctor = JS_NewCFunction2(ctx, lwsjs_spa_constructor, "LWSSPA", 1, JS_CFUNC_constructor, 0);
+  JS_SetConstructor(ctx, ctor, proto);
 
-  if(m) {
-    JS_SetModuleExport(ctx, m, "LWSSPA", lwsjs_spa_ctor);
-  }
+  JS_SetClassProto(ctx, lwsjs_spa_class_id, proto);
+
+  if(m)
+    JS_SetModuleExport(ctx, m, "LWSSPA", ctor);
+  else
+    JS_FreeValue(ctx, ctor);
 
   return 0;
 }

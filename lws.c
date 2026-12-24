@@ -26,7 +26,7 @@ JSValue lwsjs_log_fn;
 
 static void lwsjs_callback_log(int, const char*);
 
-static const char* lwsjs_log_levels[] = {
+static const char* const lwsjs_log_levels[] = {
     "ERR",
     "WARN",
     "NOTICE",

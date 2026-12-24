@@ -1,3 +1,37 @@
+2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
+
+	* js-utils.c (js_function_cclosure): Register the closure class in
+	every runtime, not only while its id is 0. A second runtime got
+	non-callable timer, pollfd and service functions, so its servers never
+	accepted a connection.
+
+	* lws-buffer.c, lws-sockaddr46.c, lws-spa.c, lws-tls.c, lws-vhost.c:
+	Keep the View, Buffer, LWSSockAddr46, LWSSPA, X509Certificate and
+	LWSVhost prototypes as class prototypes of each context instead of
+	static values, which the last context to import replaced and nothing
+	freed.
+
+	* js-utils.c, lws-buffer.c, lws.c, lws-protocol.c: const for class
+	definitions and name tables that are never written.
+
+	* tests/unittests/test-worker-reentrant.js,
+	tests/unittests/fixtures/lws-reentrant-worker.js: New.
+
+	* tests/reentrant/host.c, tests/reentrant/check.js,
+	tests/reentrant/cert.pem: New. Two contexts on one thread, in one
+	runtime and in two.
+
+	* CMakeLists.txt (reentrant-host): Build it and register both cases
+	with ctest.
+
+	* doc/reentrant-state.md: New. Inventory of the static state that
+	breaks a second context or runtime, and the plan to remove it.
+
+	* doc/README.md: Link it.
+
+	* BUGS: Add the open bugs found by that investigation, two failing
+	tests and a use after free in the LWSSPA finalizer.
+
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lws.c (lwsjs_log_fn): Zero-initialize instead of JS_UNDEFINED.
