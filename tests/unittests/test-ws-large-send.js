@@ -81,5 +81,36 @@ await tests({
   },
 });
 
+await tests({
+  async 'close() right after send() sends the message first'() {
+    for(const [size, later] of [
+      [1000, false],
+      [500000, false],
+      [1900000, false],
+      [1900000, true],
+      [5 * 1048576, true],
+    ]) {
+      let received, code;
+      const serverClosed = new Promise(resolve => (code = resolve));
+      const arrived = new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`timeout, ${size} bytes`)), 10000);
+
+        received = data => (clearTimeout(timer), resolve(data.byteLength));
+      });
+      const sink = serve({ port: 0, hostname: '127.0.0.1', fetch: (req, s) => (s.upgrade(req) ? undefined : new Response('x')), websocket: { maxPayloadLength: 64 * 1048576, message: (ws, data) => received(data), close: (ws, c) => code(c) } });
+      const ws = new WebSocket(`ws://127.0.0.1:${sink.port}/`);
+      ws.addEventListener('open', () => {
+        ws.send(new Uint8Array(size).buffer);
+        if(later) setTimeout(() => ws.close(), 1);
+        else ws.close();
+      });
+
+      assertEquals(await arrived, size);
+      assertEquals(await serverClosed, 1000);
+      sink.stop();
+    }
+  },
+});
+
 server.stop(true);
 exit(0);

@@ -1,5 +1,18 @@
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-socket.c (lwsjs_socket_close, socket_write_pending,
+	socket_send_close_reason), lws-protocol.c (lwsjs_callback_protocol),
+	lws-socket.h (LWSSocket): Close a websocket after its queued messages,
+	they were dropped. An undefined code is 1000 and an undefined reason
+	none, close() sent code 0.
+	* lib/listen.js (listen): 'localhost' is 127.0.0.1, port was 0.
+	Destroy the context if the vhost fails, the process did not exit.
+	* lib/serve.js (serve): Do not overwrite a ws.onmessage or ws.onclose
+	set in open().
+	* BUGS, tests/unittests/test-listen-options.js,
+	tests/unittests/test-serve-reload.js,
+	tests/unittests/test-ws-large-send.js: Them.
+
 	* TODO.md: The installed lws.so is current again.
 
 	* lib/serve.js (serve): server.reload() replaces fetch, routes and the

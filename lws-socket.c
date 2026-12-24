@@ -357,6 +357,22 @@ socket_flush(LWSSocket* s) {
   return n_written;
 }
 
+/* TRUE while data given to wsi.write() waits in s->write_queue */
+BOOL
+socket_write_pending(LWSSocket* s) {
+  struct list_head* el;
+
+  list_for_each(el, &s->write_queue) if(list_entry(el, WriteChunk, link)->buf) return TRUE;
+
+  return FALSE;
+}
+
+/* hands lws the code and reason of wsi.close() for its close frame */
+void
+socket_send_close_reason(LWSSocket* s) {
+  lws_close_reason(s->wsi, s->close_code, (unsigned char*)s->close_reason, s->close_reason_len);
+}
+
 /* TRUE if s->write_queue is non-empty and its front entry is a pending
    wsi.wantWrite(fn) callback (buf == NULL) rather than data - i.e. the
    caller (lwsjs_callback_protocol(), lws-protocol.c) should invoke it via
@@ -842,6 +858,14 @@ lwsjs_socket_write(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst
 
   len = size;
   i++;
+
+  /* nothing follows a close() */
+  if(s->close_pending) {
+    if(text)
+      JS_FreeCString(ctx, (const char*)buf);
+
+    return JS_NewInt32(ctx, 0);
+  }
 
   while(i < argc) {
     if(!have_len && i + 1 < argc && JS_IsNumber(argv[i])) {
@@ -1386,7 +1410,7 @@ lwsjs_socket_close(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst
   if(s->wsi == NULL)
     return JS_UNDEFINED;
 
-  if(argc > 0)
+  if(argc > 0 && !JS_IsUndefined(argv[0]))
     reason = to_uint32(ctx, argv[0]);
 
   /* A synchronous close() from inside one of these client "connection
@@ -1429,7 +1453,7 @@ lwsjs_socket_close(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst
     uint8_t* p = NULL;
     const char* str = 0;
 
-    if(argc > 1) {
+    if(argc > 1 && !JS_IsUndefined(argv[1])) {
       if(!(p = get_buffer(ctx, argc - 1, argv + 1, &n)))
         p = (uint8_t*)(str = JS_ToCStringLen(ctx, &n, argv[1]));
     }
@@ -1453,10 +1477,19 @@ lwsjs_socket_close(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst
     else
       s->close_reason_len = 0;
 
-    lws_close_reason(s->wsi, reason, p, n);
-
     if(str)
       JS_FreeCString(ctx, str);
+
+    /* messages still queued go out first, lwsjs_callback_protocol() closes
+       once they did; the timeout covers a peer that takes nothing */
+    if(socket_write_pending(s) && reason != LWS_CLOSE_STATUS_ABNORMAL_CLOSE) {
+      s->close_pending = TRUE;
+      lws_set_timeout(s->wsi, PENDING_TIMEOUT_USER_REASON_BASE, 30);
+      lws_callback_on_writable(s->wsi);
+      return JS_UNDEFINED;
+    }
+
+    socket_send_close_reason(s);
   }
 
   /* Freeing the wsi here is only safe when we're not still inside the

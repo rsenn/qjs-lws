@@ -59,4 +59,29 @@ await tests({
 });
 
 server.stop();
+
+/* a handler an open() callback sets itself is not overwritten */
+const own = serve({
+  port: 0,
+  hostname: '127.0.0.1',
+  fetch: (req, s) => (s.upgrade(req) ? undefined : new Response('x')),
+  websocket: { open: ws => (ws.onmessage = e => ws.send('own ' + e.data)) },
+});
+
+await tests({
+  async 'open() may set ws.onmessage'() {
+    const ws = new WebSocket(`ws://127.0.0.1:${own.port}/`);
+    const reply = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('timeout')), 3000);
+
+      ws.onopen = () => ws.send('a');
+      ws.onmessage = e => resolve(e.data);
+    });
+
+    assertEquals(reply, 'own a');
+    ws.close();
+  },
+});
+
+own.stop();
 exit(0);

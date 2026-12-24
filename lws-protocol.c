@@ -814,6 +814,17 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
      * wsi.wantWrite(fn) entry, see socket_flush() in lws-socket.c */
     int n_flushed = s ? socket_flush(s) : 0;
 
+    /* wsi.close() waited for the queue to drain */
+    if(s && s->close_pending && !socket_write_pending(s) && !lws_partial_buffered(wsi)) {
+      s->close_pending = FALSE;
+      socket_send_close_reason(s);
+      ret = -1;
+      goto end;
+    }
+
+    if(s && s->close_pending)
+      lws_callback_on_writable(wsi);
+
     /* fire a queued wantWrite() callback only after a round that drained no
      * data, so it runs once earlier writes went out. socket_flush() re-arms
      * for a remaining backlog, this is revisited on the next WRITEABLE. */

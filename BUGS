@@ -1,0 +1,6 @@
+- ws-client-close-event-without-code (lib/lws/protocols.js:561): after a close() of its own a WebSocket gets a close event whose code and reason are undefined, only a close started by the peer is recorded.
+
+        ws.onclose = e => console.log(e.code); ws.close(); // undefined, expected 1000
+- ws-ready-state-after-close (lib/websocket.js:120): close() leaves readyState at OPEN until the connection is gone, WHATWG sets CLOSING at once.
+
+        ws.close(); ws.readyState; // 1, expected 2

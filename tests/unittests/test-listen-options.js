@@ -5,6 +5,7 @@ import { tests, assert, assertEquals } from './tinytest.js';
 import { listen } from '../../lib/listen.js';
 import { connect } from '../../lib/connect.js';
 import { toString } from 'lws.so';
+import { freePort } from './subprocess-utils.js';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const hostname = '127.0.0.1';
@@ -27,6 +28,31 @@ await tests({
     await until(() => opened);
     client.end();
     listener.stop();
+  },
+
+  async 'localhost has a port too'() {
+    const a = listen({ hostname: 'localhost', port: 0, socket: {} }),
+      port = freePort(),
+      b = listen({ hostname: 'localhost', port, socket: {} });
+
+    assert(a.port > 0, `port ${a.port}`);
+    assertEquals(b.port, port);
+    a.stop();
+    b.stop();
+  },
+
+  async 'a busy port throws'() {
+    const a = listen({ hostname, port: 0, socket: {} });
+    let code;
+
+    try {
+      listen({ hostname, port: a.port, socket: {} });
+    } catch(e) {
+      code = e.code;
+    }
+
+    assertEquals(code, 'EADDRINUSE');
+    a.stop();
   },
 
   async 'reload() replaces the handlers of open connections too'() {
