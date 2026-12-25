@@ -197,15 +197,10 @@ a `ServerWebSocket` feature.
 
 ## Idle timeout, backpressure, TLS peer info
 
-- `server.timeout(seconds)` - server-wide idle timeout, matching Bun's
-  semantics: applied (and re-armed on every request/WS message) via the
-  native `wsi.setTimeout()` binding (`lws_set_timeout()`,
-  `doc/native/LWSSocket.md`), which force-closes an idle connection - `0`
-  disables it.
-- `server.timeout(request, seconds)` - that request's timeout, see "Stopping
-  and timeouts".
-- `idleTimeout` (serve option) - same as `server.timeout()`, set at start;
-  without it lws's 15 s default applies to a response that has not started.
+- `server.timeout(seconds)`, `server.timeout(request, seconds)` and the
+  `idleTimeout` serve option - limits on a handler, none by default, `0` for
+  none, see "Stopping and timeouts". The server-wide one is also re-armed on
+  every WebSocket message.
 - `maxRequestBodySize` (serve option) - bytes; a request whose
   Content-Length exceeds it is answered `413` without calling the handler.
   A chunked body that grows past it fails the request body stream with a
@@ -455,16 +450,20 @@ close, then the server is destroyed and the promise resolves.
 - `stop()` itself has no deadline: an open WebSocket or an endless response keeps the
   server up, `stop(true)` ends it. No GOAWAY is sent
 
-`server.timeout(request, seconds)` sets the timeout of that one request, `0`
-lifts it. Over HTTP/1.x that is its connection; over HTTP/2 only its stream,
-where Bun takes the whole connection: our timer is a deadline, on the
-connection it would cut the other requests. It counts while the response has
-not started, again from the end of a request body; a response being streamed
-is not cut (Bun's is an idle timeout). `server.timeout(seconds)` stays the
-server-wide one.
+How long a handler may take (decided 2026-12-25):
 
-Without either, lws's default applies: a request whose response has not
-started after 15 s is cut (Bun: 10 s idle), during a drain too.
+- by default there is no limit once the whole request has arrived; slow
+  request headers and bodies are still cut by lws (15 s). Bun closes after
+  10 s of silence, also while the handler works; Node, like us, does not
+- `idleTimeout` (serve option) and `server.timeout(seconds)` set a server-wide
+  limit, `server.timeout(request, seconds)` one for that request, which wins.
+  It counts while the response has not started, again from the end of a
+  request body; a response being streamed is not cut
+- `0` means no limit, in all three
+
+Over HTTP/1.x a request's limit is on its connection, over HTTP/2 only on its
+stream, where Bun takes the whole connection: our timer is a deadline, on the
+connection it would cut the other requests.
 
 `server.closeIdleConnections()` also closes HTTP/2 connections without a
 stream.
@@ -483,7 +482,7 @@ sent). `WebSocket` itself connects with HTTP/1.1, so not to a
 - a client that pauses a large response can get it reset, see `BUGS`
 - the headers of a streamed response go out with its first chunk that has
   bytes: a silent event stream should send a comment line at once, else it
-  does not open and is cut after 15 s
+  does not open
 - no `http2: false` to switch HTTP/2 off
 - no GOAWAY: lws sends it only for a connection error and closes right after
   (`lws_h2_goaway()`, internal). Streams finishing after a GOAWAY needs a new

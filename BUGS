@@ -13,7 +13,3 @@
 - client-host-header-ipv6 (lws-context.c:429): the Host header of a client connection to an IPv6 literal is built without brackets, ::1:9222 instead of [::1]:9222. Seen with chrome on [::1], whose webSocketDebuggerUrl then came back as ws://[::1:9222]/...
 
         await fetch('http://[::1]:9222/json/version');
-
-- serve-slow-handler-cut-after-15s (lib/serve.js:715): a request whose response has not started after 15 s is cut by the lws default timeout, also with server.timeout(0), only server.timeout(request, seconds) or a longer server.timeout(seconds) lifts it.
-
-        serve({ fetch: () => new Promise(r => setTimeout(() => r(new Response('late')), 20000)) });

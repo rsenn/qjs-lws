@@ -285,7 +285,7 @@ The Bun.js API compatibility is **partial**, with significant gaps in:
 - `server.port` - actual bound port (uses `vhost.listenPort`)
 - `server.hostname`
 - `server.stop(closeActiveConnections?)` - drains, `true` closes at once; no GOAWAY
-- `server.timeout(request, seconds)` - until the response starts, per stream over HTTP/2
+- `server.timeout(request, seconds)`, `idleTimeout` - limit until the response starts, `0` and the default are none (Bun: 10 s idle), per stream over HTTP/2
 - `server.closeIdleConnections()` - HTTP/1.x and HTTP/2
 - `server.upgrade(request, options?)` - complete
 - `server.publish(topic, message)` - complete

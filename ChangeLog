@@ -1,5 +1,16 @@
 2026-12-25  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/serve.js (serve, Server): a handler has no time limit by default,
+	lws's 15 s cut requests without a body. idleTimeout and
+	server.timeout() limit requests with a body too, and 0 is no limit.
+	lib/lws/protocols.js (hasBody): export.
+
+	* tests/unittests/test-serve-timeout.js: New.
+	tests/unittests/test-serve-drain.js: drop the case of the 15 s default.
+
+	* doc/js/bun.md, doc/api-compatibility.md, BUGS: the limits of a
+	handler, remove serve-slow-handler-cut-after-15s.
+
 	* lws-socket.c (lwsjs_socket_respond): copy no more than the body holds
 	when the length given is larger, over HTTP/2 a response with a too large
 	content-length sent memory of the process to the client.

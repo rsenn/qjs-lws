@@ -77,7 +77,6 @@ function start(tls) {
       if(pathname == '/post') return req.text().then(body => after(2500, body));
       if(pathname == '/slow') return after(1000, 'slow');
       if(pathname == '/slower') return after(2500, 'slower');
-      if(pathname == '/slowest') return after(17000, 'slowest');
       if(pathname == '/big') return new Response(big);
       if(pathname == '/idle') return new Response(String(s.closeIdleConnections()));
       return new Response('ok');
@@ -223,16 +222,6 @@ for(const tls of [undefined, true]) {
 
       eq(await result, String(big.length));
       await state.promise;
-    },
-
-    async [`${name}: a handler slower than lws's 15 s default needs server.timeout()`]() {
-      const { server } = start(tls);
-      const url = `${tls ? 'https' : 'http'}://127.0.0.1:${server.port}/slowest`;
-      const curl = query => run(['curl', '-sk', '-m30', '-o', '/dev/null', '-w', '%{http_code}', url + query]);
-      const got = await Promise.all([curl('?timeout=0'), curl('?timeout=30'), curl('')]);
-
-      eq(got.join(), '200,200,000');
-      await server.stop(true);
     },
 
     async [`${name}: closeIdleConnections()`]() {
