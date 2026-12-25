@@ -237,6 +237,23 @@ static const char* const lwsjs_write_proto_names[] = {
     "H2_STREAM_END",
 };
 
+/* ends the transaction of a server connection: TRUE when it closes now,
+   otherwise it is kept and idle until the next request */
+BOOL
+socket_transaction_completed(LWSSocket* s) {
+  /* set first: a next request dispatched inside the call clears it again */
+  if(!s->client)
+    s->http_idle = TRUE;
+
+  if(lws_http_transaction_completed(s->wsi)) {
+    s->completed = TRUE;
+    s->http_idle = FALSE;
+    return TRUE;
+  }
+
+  return FALSE;
+}
+
 /* Drain as many queued data chunks as libwebsockets is willing to accept,
    stopping (without consuming it) at a queued callback entry (buf == NULL,
    from wsi.wantWrite(fn) - see the WriteChunk comment above) rather than
@@ -336,8 +353,8 @@ socket_flush(LWSSocket* s) {
     s->write_buffered -= taken;
 
     if(wc->pos >= wc->len) {
-      if(!s->client && wc->proto == LWS_WRITE_HTTP_FINAL && lws_http_transaction_completed(s->wsi))
-        s->completed = TRUE;
+      if(!s->client && wc->proto == LWS_WRITE_HTTP_FINAL)
+        socket_transaction_completed(s);
 
       list_del(&wc->link);
       write_chunk_free(wc);
@@ -942,8 +959,8 @@ lwsjs_socket_write(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst
     if(n >= 0 && !is_ws_message && (size_t)n < len) {
       if(socket_queue_write(s, stackbuf + LWS_PRE + n, len - (size_t)n, proto, NULL))
         lws_callback_on_writable(s->wsi);
-    } else if(n >= 0 && !s->client && proto == LWS_WRITE_HTTP_FINAL && lws_http_transaction_completed(s->wsi)) {
-      s->completed = TRUE;
+    } else if(n >= 0 && !s->client && proto == LWS_WRITE_HTTP_FINAL) {
+      socket_transaction_completed(s);
     }
 
     DEBUG_WSI(s->wsi, "direct-wrote %d/%d bytes (dispatching, proto=%d)", n, (int)len, proto);
@@ -1344,7 +1361,6 @@ lwsjs_socket_respond(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
 static JSValue
 lwsjs_socket_transaction_completed(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
   LWSSocket* s;
-  BOOL close_now;
 
   if(!(s = lwsjs_socket_data2(ctx, this_val)))
     return JS_EXCEPTION;
@@ -1353,10 +1369,7 @@ lwsjs_socket_transaction_completed(JSContext* ctx, JSValueConst this_val, int ar
   if(!s->wsi)
     return JS_ThrowInternalError(ctx, "socket is closed");
 
-  if((close_now = lws_http_transaction_completed(s->wsi) ? TRUE : FALSE))
-    s->completed = TRUE;
-
-  return JS_NewBool(ctx, close_now);
+  return JS_NewBool(ctx, socket_transaction_completed(s));
 }
 
 /* wsi.longPollRxOnly() - h2 client stream only: half-closes the stream
@@ -1412,6 +1425,9 @@ lwsjs_socket_close(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst
 
   if(argc > 0 && !JS_IsUndefined(argv[0]))
     reason = to_uint32(ctx, argv[0]);
+
+  /* a wsi still shutting down is not idle any more */
+  s->http_idle = FALSE;
 
   /* A synchronous close() from inside one of these client "connection
      established" callbacks would force this dispatch's return value to
@@ -1691,6 +1707,7 @@ enum {
   PROP_NETWORK,
   PROP_EXTENSIONS,
   PROP_H2,
+  PROP_HTTP_IDLE,
   PROP_PIPELINE_LEADER,
   PROP_IS_PIPELINE_LEADER,
   PROP_PIPELINE_QUEUE_DEPTH,
@@ -1865,7 +1882,8 @@ lwsjs_socket_get(JSContext* ctx, JSValueConst this_val, int magic) {
     }
 
     case PROP_PEER: {
-      lws_sockfd_type fd = lws_get_socket_fd(s->wsi);
+      /* an h2 stream has no fd, its peer is the one of the connection */
+      lws_sockfd_type fd = lws_get_socket_fd(lws_get_network_wsi(s->wsi));
 
       if(fd == -1) {
         ret = JS_NULL;
@@ -1889,7 +1907,7 @@ lwsjs_socket_get(JSContext* ctx, JSValueConst this_val, int magic) {
     }
 
     case PROP_LOCAL: {
-      lws_sockfd_type fd = lws_get_socket_fd(s->wsi);
+      lws_sockfd_type fd = lws_get_socket_fd(lws_get_network_wsi(s->wsi));
 
       if(fd == -1) {
         ret = JS_NULL;
@@ -2014,6 +2032,13 @@ lwsjs_socket_get(JSContext* ctx, JSValueConst this_val, int magic) {
       break;
     }
 
+    case PROP_HTTP_IDLE: {
+      /* lws defers a completion while part of the answer or of the request body is left,
+         only these two states follow a completed one */
+      ret = JS_NewBool(ctx, s->http_idle && s->wsi && !socket_write_pending(s) && (lwsi_state(s->wsi) == LRS_HEADERS || lwsi_state(s->wsi) == LRS_TXN_COMPLETED));
+      break;
+    }
+
     case PROP_H2: {
       if(s->wsi)
         ret = JS_NewBool(ctx, lws_wsi_is_h2(s->wsi));
@@ -2125,6 +2150,8 @@ enum {
   SOCKOPT_MULTICAST_INTERFACE,
   SOCKOPT_ADD_MEMBERSHIP,
   SOCKOPT_DROP_MEMBERSHIP,
+  SOCKOPT_ADD_SOURCE_MEMBERSHIP,
+  SOCKOPT_DROP_SOURCE_MEMBERSHIP,
 };
 
 static const char* const socket_option_names[] = {
@@ -2135,6 +2162,8 @@ static const char* const socket_option_names[] = {
     "multicastInterface",
     "addMembership",
     "dropMembership",
+    "addSourceSpecificMembership",
+    "dropSourceSpecificMembership",
 };
 
 /* the interface of an IPv6 membership: a name, with or without '%' in front,
@@ -2156,6 +2185,44 @@ ipv6_interface(const char* iface, unsigned* index) {
 
   errno = ENODEV;
   return -1;
+}
+
+/* joins or leaves (join) the multicast group for datagrams of one source,
+   iface as for the plain membership */
+static int
+source_membership(int fd, BOOL join, const char* source, const char* group, const char* iface) {
+#if defined(IP_ADD_SOURCE_MEMBERSHIP) && defined(MCAST_JOIN_SOURCE_GROUP)
+  struct ip_mreq_source mreq = {0};
+
+  if(inet_pton(AF_INET, group, &mreq.imr_multiaddr) == 1) {
+    if(inet_pton(AF_INET, source, &mreq.imr_sourceaddr) != 1 || (iface && *iface && inet_pton(AF_INET, iface, &mreq.imr_interface) != 1)) {
+      errno = EINVAL;
+      return -1;
+    }
+
+    return setsockopt(fd, IPPROTO_IP, join ? IP_ADD_SOURCE_MEMBERSHIP : IP_DROP_SOURCE_MEMBERSHIP, (const void*)&mreq, sizeof(mreq));
+  }
+
+  struct group_source_req req = {0};
+  struct sockaddr_in6 *g = (struct sockaddr_in6*)&req.gsr_group, *s = (struct sockaddr_in6*)&req.gsr_source;
+  unsigned index;
+
+  if(inet_pton(AF_INET6, group, &g->sin6_addr) != 1 || inet_pton(AF_INET6, source, &s->sin6_addr) != 1) {
+    errno = EINVAL;
+    return -1;
+  }
+
+  if(ipv6_interface(iface, &index))
+    return -1;
+
+  g->sin6_family = s->sin6_family = AF_INET6;
+  req.gsr_interface = index;
+
+  return setsockopt(fd, IPPROTO_IPV6, join ? MCAST_JOIN_SOURCE_GROUP : MCAST_LEAVE_SOURCE_GROUP, (const void*)&req, sizeof(req));
+#else
+  errno = ENOSYS;
+  return -1;
+#endif
 }
 
 /* one option on fd of the given address family, -1 and errno on failure.
@@ -2226,13 +2293,14 @@ socket_set_option(int fd, int family, int option, int value, const char* addr, c
   return -1;
 }
 
-/* wsi.setSocketOption(name, value [, interface]) */
+/* wsi.setSocketOption(name, value [, interface]), for source membership
+   (name, source, group [, interface]) */
 static JSValue
 lwsjs_socket_set_option(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
   LWSSocket* s;
   struct sockaddr_storage local;
   socklen_t len = sizeof(local);
-  const char *name, *addr = 0, *iface = 0;
+  const char *name, *addr = 0, *group = 0, *iface = 0;
   int option = -1, value = 0, fd, ret = -1;
 
   if(!(s = lwsjs_socket_data2(ctx, this_val)))
@@ -2254,11 +2322,24 @@ lwsjs_socket_set_option(JSContext* ctx, JSValueConst this_val, int argc, JSValue
     return JS_ThrowRangeError(ctx, "setSocketOption: unknown option");
 
   if(option >= SOCKOPT_MULTICAST_INTERFACE) {
+    BOOL with_source = option >= SOCKOPT_ADD_SOURCE_MEMBERSHIP;
+    int i = with_source ? 3 : 2;
+
+    if(argc < (with_source ? 3 : 2))
+      return JS_ThrowTypeError(ctx, "setSocketOption(%s): missing argument", socket_option_names[option]);
+
     if(!(addr = JS_ToCString(ctx, argv[1])))
       return JS_EXCEPTION;
 
-    if(argc > 2 && !is_nullish(argv[2]) && !(iface = JS_ToCString(ctx, argv[2]))) {
+    if(with_source && !(group = JS_ToCString(ctx, argv[2]))) {
       JS_FreeCString(ctx, addr);
+      return JS_EXCEPTION;
+    }
+
+    if(argc > i && !is_nullish(argv[i]) && !(iface = JS_ToCString(ctx, argv[i]))) {
+      JS_FreeCString(ctx, addr);
+      if(group)
+        JS_FreeCString(ctx, group);
       return JS_EXCEPTION;
     }
   } else if(option == SOCKOPT_BROADCAST || option == SOCKOPT_MULTICAST_LOOPBACK) {
@@ -2270,12 +2351,14 @@ lwsjs_socket_set_option(JSContext* ctx, JSValueConst this_val, int argc, JSValue
   fd = lws_get_socket_fd(s->wsi);
 
   if(!getsockname(fd, (struct sockaddr*)&local, &len))
-    ret = socket_set_option(fd, local.ss_family, option, value, addr, iface);
+    ret = group ? source_membership(fd, option == SOCKOPT_ADD_SOURCE_MEMBERSHIP, addr, group, iface) : socket_set_option(fd, local.ss_family, option, value, addr, iface);
 
   int err = errno;
 
   if(addr)
     JS_FreeCString(ctx, addr);
+  if(group)
+    JS_FreeCString(ctx, group);
   if(iface)
     JS_FreeCString(ctx, iface);
 
@@ -2328,6 +2411,7 @@ static const JSCFunctionListEntry lws_socket_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("redirectedToGet", lwsjs_socket_get, 0, PROP_REDIRECTED_TO_GET),
     JS_CGETSET_MAGIC_DEF("extensions", lwsjs_socket_get, 0, PROP_EXTENSIONS),
     JS_CGETSET_MAGIC_DEF("h2", lwsjs_socket_get, 0, PROP_H2),
+    JS_CGETSET_MAGIC_DEF("httpIdle", lwsjs_socket_get, 0, PROP_HTTP_IDLE),
     JS_CGETSET_MAGIC_DEF("bufferedAmount", lwsjs_socket_get, 0, PROP_BUFFERED_AMOUNT),
     JS_CGETSET_MAGIC_DEF("pipelineLeader", lwsjs_socket_get, 0, PROP_PIPELINE_LEADER),
     JS_CGETSET_MAGIC_DEF("isPipelineLeader", lwsjs_socket_get, 0, PROP_IS_PIPELINE_LEADER),

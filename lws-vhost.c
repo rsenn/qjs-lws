@@ -6,6 +6,8 @@
 #include <errno.h>
 #include <string.h>
 
+#include "libwebsockets/lib/core/private-lib-core.h"
+
 /* one option, or NULL if obj has no name: lws dereferences name and value */
 struct lws_protocol_vhost_options*
 lwsjs_vhost_option_from(JSContext* ctx, JSValueConst obj) {
@@ -318,6 +320,7 @@ enum {
   METHOD_ADOPT_SOCKET_READBUF,
   METHOD_ADOPT_DESCRIPTOR,
   METHOD_NAME_TO_PROTOCOL,
+  METHOD_CLOSE_LISTEN,
 };
 
 static JSValue
@@ -350,6 +353,15 @@ lwsjs_vhost_methods(JSContext* ctx, JSValueConst this_val, int argc, JSValueCons
       }
 
       ret = JS_TRUE;
+      break;
+    }
+
+    /* closes the listen sockets only, accepted connections stay */
+    case METHOD_CLOSE_LISTEN: {
+      lws_start_foreach_dll_safe(struct lws_dll2*, d, d1, lws_dll2_get_head(&vh->vho->listen_wsi)) {
+        lws_close_free_wsi(lws_container_of(d, struct lws, listen_list), LWS_CLOSE_STATUS_NOSTATUS, __func__);
+      }
+      lws_end_foreach_dll_safe(d, d1);
       break;
     }
 
@@ -543,6 +555,7 @@ static const JSCFunctionListEntry lws_vhost_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("listenPort", lwsjs_vhost_get, 0, PROP_LISTEN_PORT),
     JS_CGETSET_MAGIC_DEF("iface", lwsjs_vhost_get, 0, PROP_IFACE),
     JS_CFUNC_MAGIC_DEF("destroy", 0, lwsjs_vhost_methods, METHOD_DESTROY),
+    JS_CFUNC_MAGIC_DEF("closeListen", 0, lwsjs_vhost_methods, METHOD_CLOSE_LISTEN),
     JS_CFUNC_MAGIC_DEF("adoptSocket", 1, lwsjs_vhost_methods, METHOD_ADOPT_SOCKET),
     JS_CFUNC_MAGIC_DEF("adoptSocketReadbuf", 2, lwsjs_vhost_methods, METHOD_ADOPT_SOCKET_READBUF),
     JS_CFUNC_MAGIC_DEF("adoptDescriptor", 1, lwsjs_vhost_methods, METHOD_ADOPT_DESCRIPTOR),

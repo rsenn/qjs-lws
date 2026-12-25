@@ -1,3 +1,87 @@
+2026-12-25  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lws-context.c (client_connect_info_from_uri), lws-tls.c
+	(tls_connect_info_fromobj): an https or wss url and ssl: true verify
+	the server certificate and host name, any certificate was accepted.
+
+	* lib/lws/protocols.js (HttpClientProtocol): a followed redirect keeps
+	the sslConnection flags of the request.
+
+	* lib/websocket.js (WebSocket), lib/websocketstream.js
+	(WebSocketStream): new option tls (rejectUnauthorized, ca, cert, key).
+	wss: failed with "bio_create failed", the context had no client TLS;
+	ALPN is http/1.1.
+
+	* lib/lws/tls.js (tlsClientOptions): New. lib/connect.js (connect):
+	use it.
+
+	* lws-context.c (lwsjs_context_creation_info_fromobj): read alpn, a
+	listener can choose what it offers.
+
+	* tests/test-fetch.js: the certificate names the address it connects
+	to. BUGS: self-signed-cert-alt-names-ignored.
+
+	* lib/serve.js (serve): a WebSocket over HTTP/2 goes through fetch()
+	and server.upgrade(), it was accepted without asking them.
+
+	* lib/serve.js (serve), lib/fetch.js (fetchOnce), lib/lws/protocols.js
+	(HttpClientProtocol): new option http1: false, HTTP/2 over TLS only.
+
+	* doc/js/bun.md, doc/native/tls.md, doc/native/LWSContext.md:
+	certificate verification, http1: false and HTTP/2 findings. BUGS:
+	remove fetch-accepts-any-certificate, find the cause of the h2c hang.
+
+	* tests/unittests/test-tls-verify.js: New.
+	tests/unittests/test-serve-http2.js: WebSocket and http1: false tests.
+
+	* lib/websocket.js (WebSocket): close() sets readyState to CLOSING at
+	once and does nothing on a closing socket. The close event has code
+	and reason also after a close() of its own, 1006 without a close
+	frame, and the reason is a string.
+	* lib/lws/protocols.js (WsCloseTracker): a close frame of the peer
+	without a code is reported as 1005.
+
+	* lib/tcpsocket.js (TCPSocket): with tls, a listener announces a
+	connection after its handshake, not when it is accepted, and takes
+	no plaintext with rejectUnauthorized: false.
+
+	* lws-socket.c (lwsjs_socket_get): peer and local of an HTTP/2 stream
+	are those of its connection, requestIP() returned null over HTTP/2.
+
+	* lib/connect.js (connect): New tls option, verifying the server
+	certificate unless rejectUnauthorized is false.
+	* lib/tcpsocket.js (TCPSocket.protocol): a tls connection is handed to
+	the callback after its handshake.
+	* lib/websocket.js (WebSocket): a connection that fails gets a close
+	event with code 1006 after the error event.
+	* lws-socket.c (lwsjs_socket_get, socket_transaction_completed):
+	httpIdle is true only in the states that follow a completed
+	transaction, a connection still owing its request body counted as idle.
+	* doc/js/bun.md, BUGS: connect() tls, HTTP/2, open bugs.
+
+	* tests/unittests/test-websocket-close.js,
+	tests/unittests/test-tcpsocket-listen-tls.js,
+	tests/unittests/test-serve-http2.js: New.
+
+	* lib/listen.js (listen): stop() closes only the listener, open
+	connections stay, stop(true) closes them too, as in Bun. tls: New, open
+	fires after the handshake.
+	* lws-vhost.c (lwsjs_vhost_methods): New, vhost.closeListen().
+	* lib/serve.js (closeIdleConnections): Close the idle keep-alive
+	connections, it returned 0.
+	* lws-socket.c (socket_transaction_completed): New. (PROP_HTTP_IDLE):
+	New, wsi.httpIdle. (lwsjs_socket_close): Clear it.
+	* lws-protocol.c (lwsjs_callback_protocol), lws-socket.h (LWSSocket): Set
+	and clear http_idle.
+	* lib/udpsocket.js (addSourceSpecificMembership,
+	dropSourceSpecificMembership): Join and leave, they did nothing.
+	* lws-socket.c (source_membership): New.
+	* tests/unittests/test-listen-stop-tls.js,
+	tests/unittests/test-serve-close-idle.js: New.
+	* tests/unittests/test-udp-multicast.js: Test source membership.
+	* doc/js/bun.md, doc/native/LWSSocket.md, doc/native/LWSVhost.md,
+	doc/api-compatibility.md, TODO.md, BUGS: Them.
+
 2026-12-24  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lws-socket.c (lwsjs_socket_close, socket_write_pending,

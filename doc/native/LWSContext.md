@@ -33,6 +33,7 @@ context is created with `port = CONTEXT_PORT_NO_LISTEN` (no listener
 | `port`               | `port`               | TCP port to listen on (`CONTEXT_PORT_NO_LISTEN` to disable) |
 | `iface`              | `iface`              | Interface address or name to bind |
 | `vhostName` / `vhost_name` | `vhost_name`   | Default vhost name |
+| `alpn`               | `alpn`               | Protocols a TLS listener offers, e.g. `'h2'` (also for a vhost) |
 | `protocols`          | `protocols`          | Array of protocol handler objects, see [protocols.md](protocols.md) |
 | `mounts`             | `mounts`             | HTTP mount points (array or `{ '/path': mount }` object) |
 | `headers`            | `headers`            | `lws_protocol_vhost_options` — default response headers |
@@ -143,7 +144,7 @@ Recognised properties on the info object:
 | `address`            | `address` |
 | `port`               | `port` |
 | `sslConnection` / `ssl_connection` | `ssl_connection` (OR'd) |
-| `ssl`                | shortcut: `true` → standard insecure SSL flags; number → OR'd into `ssl_connection` |
+| `ssl`                | shortcut: `true` → `LCCSCF_USE_SSL`, the certificate is verified; number → OR'd into `ssl_connection` |
 | `path`               | `path` |
 | `host`               | `host` |
 | `origin`             | `origin` |
@@ -158,9 +159,8 @@ Recognised properties on the info object:
 | `authPassword` / `auth_password` | `auth_password` |
 
 When a URI string is passed, the scheme decides:
-`http*` → `method = 'GET'`; `https`/`wss` → `ssl_connection` is set
-to a permissive default (`USE_SSL | ALLOW_SELFSIGNED | ALLOW_EXPIRED
-| SKIP_SERVER_CERT_HOSTNAME_CHECK | ALLOW_INSECURE`).
+`http*` → `method = 'GET'`; `https`/`wss` → `ssl_connection` gets
+`LCCSCF_USE_SSL`, the certificate is verified.
 
 Returns the freshly created `LWSSocket`. Even on failure the socket
 object exists; you observe failures via the protocol's

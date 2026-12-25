@@ -95,16 +95,14 @@ or `ssl` info property. All `LCCSCF_*` constants are exported:
 | `LCCSCF_ACCEPT_TLS_DOWNGRADE_REDIRECTS`       | Allow https→http redirect |
 | `LCCSCF_IP_LOW_LATENCY` / `_HIGH_THROUGHPUT` / `_HIGH_RELIABILITY` / `_LOW_COST` | DSCP hint |
 
-Quick form: supplying `ssl: true` in `clientConnect()` is shorthand
-for `LCCSCF_USE_SSL | LCCSCF_ALLOW_SELFSIGNED | LCCSCF_ALLOW_INSECURE
-| LCCSCF_ALLOW_EXPIRED | LCCSCF_SKIP_SERVER_CERT_HOSTNAME_CHECK`
-(see `client_connect_info_fromobj`).
+Quick form: `ssl: true` in `clientConnect()` is shorthand for
+`LCCSCF_USE_SSL`. The server certificate and host name are verified; add the
+`LCCSCF_ALLOW_*` and `LCCSCF_SKIP_SERVER_CERT_HOSTNAME_CHECK` flags to accept
+a certificate that does not verify.
 
 ```js
 ctx.clientConnect('https://self-signed.example/', {
-  ssl: true,                            // permissive
-  // or:
-  // sslConnection: LCCSCF_USE_SSL,    // strict
+  sslConnection: LCCSCF_ALLOW_SELFSIGNED | LCCSCF_ALLOW_INSECURE | LCCSCF_SKIP_SERVER_CERT_HOSTNAME_CHECK,
 });
 ```
 

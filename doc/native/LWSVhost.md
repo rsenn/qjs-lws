@@ -26,6 +26,7 @@ vhost as a configurable `info` property, mirroring `LWSContext`.
 | Method | Description |
 |--------|-------------|
 | `destroy()`                 | `lws_vhost_destroy()`; safe to call early. Returns `true`. Subsequent calls to other methods throw `InternalError("LWSVhost has been destroyed")`. |
+| `closeListen()`             | closes the listen sockets of the vhost; accepted connections stay. |
 | `adoptSocket(fd)`           | `lws_adopt_socket_vhost()`; returns `LWSSocket`. |
 | `adoptSocketReadbuf(fd, buf)` | `lws_adopt_socket_vhost_readbuf()` with pre-buffered bytes. |
 | `adoptDescriptor(fd [, type [, protocolName [, parentWsi]]])` | `lws_adopt_descriptor_vhost()` — like `adoptSocket()` but lets you pick the adoption `type` (`LWS_ADOPT_*` flags, default `LWS_ADOPT_SOCKET`) and bind straight to a named vhost protocol instead of starting in HTTP mode. `parentWsi` (an `LWSSocket`) links the new wsi under an existing one (e.g. muxed/proxied children). Returns `LWSSocket`. |

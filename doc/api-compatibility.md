@@ -297,10 +297,9 @@ The Bun.js API compatibility is **partial**, with significant gaps in:
 6. `server.timeout(request, seconds)` - per-request idle timeout
 7. `server.pendingRequests` - in-flight request counter
 8. `server.pendingWebSockets` - active WebSocket counter
-9. `server.closeIdleConnections()` - close idle connections
-10. `server.development` - development mode flag
-11. `server.id` - server instance identifier
-12. `server.fetch(request)` - internal request to running server
+9. `server.development` - development mode flag
+10. `server.id` - server instance identifier
+11. `server.fetch(request)` - internal request to running server
 
 **Impact**: Many Bun.js server management patterns won't work. Users can't implement graceful shutdown, health checks, or request metrics.
 
@@ -398,9 +397,8 @@ The Bun.js API compatibility is **partial**, with significant gaps in:
 
 `listen({ hostname, port } | { unix }, socket: {...}, data)` returns
 `{ stop(), hostname, port, unix, ref(), unref() }`; accepted sockets are the
-same class as `connect()`'s. Differences: `stop()` also closes open
-connections (no `stop(true)` distinction), `port: 0` is not resolved to the
-bound port, no `tls`/`reload`/`timeout`. Design in `doc/js/bun.md`.
+same class as `connect()`'s, `stop(closeActiveConnections)`, `reload()` and
+`tls` are there. `ref()`/`unref()` do nothing. Design in `doc/js/bun.md`.
 
 ### TCP Listener
 
@@ -450,8 +448,6 @@ bound port, no `tls`/`reload`/`timeout`. Design in `doc/js/bun.md`.
 6. `socket.setMulticastTTL(ttl)` - multicast TTL
 7. `socket.setMulticastLoopback(enable)` - multicast loopback
 8. `socket.setMulticastInterface(address)` - multicast interface
-9. `socket.addSourceSpecificMembership(source, group)` - SSM join
-10. `socket.dropSourceSpecificMembership(source, group)` - SSM leave
 
 **Handler Callbacks**:
 - Implemented: `open`, `close`, `error`
@@ -602,7 +598,7 @@ See `CLAUDE.md` for full architectural assessment and historical context.
 ### Low Priority
 
 16. **Add UDP multicast methods**: `setBroadcast()`, `setTTL()`, `addMembership()`, etc.
-17. **Implement Server lifecycle methods**: `reload()`, `ref()`/`unref()`, `closeIdleConnections()`
+17. **Implement Server lifecycle methods**: `reload()`, `ref()`/`unref()`
 18. **Add File.size property** (requires buffering or lws API support)
 19. **Implement Request missing properties**: `destination`, `referrerPolicy`, `cache`, `integrity`, etc.
 

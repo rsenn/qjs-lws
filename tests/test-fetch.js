@@ -259,7 +259,7 @@ writeFixture();
 // presents it, the client trusts that exact cert as its CA (a
 // self-signed cert verifies fine against itself as a degenerate,
 // one-node trust chain) rather than disabling verification.
-const { cert, key } = generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] });
+const { cert, key } = generateSelfSignedCert({ commonName: '127.0.0.1' }); // one name only, the address connected to
 const tls = { server: { cert, key }, client: { ca: cert } };
 
 await tests({

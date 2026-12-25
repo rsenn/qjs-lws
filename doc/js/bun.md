@@ -293,8 +293,13 @@ Design decisions (recorded before the implementation, 2026-12-08):
   over `+path` now (its 'open' is delivered on a microtask, since lws
   opens a UNIX connection inside the constructor).
 - Not wired (documented gaps): `end` handler, `timeout`, `reload`, `ref`/
-  `unref`, `tls`. No listening side: `Bun.listen({ unix })` is still
-  unsupported (the raw listen path has no UNIX wiring).
+  `unref`.
+- `tls` (2026-12-25): `true` or `{ ca, cert, key, rejectUnauthorized,
+  serverName }`. The server certificate and its name are verified unless
+  `rejectUnauthorized` is false; `serverName` defaults to `hostname`
+  (`localhost` for a UNIX path). No client certificate is made up. Each TLS
+  connection has its own `LWSContext`, since `ca` belongs to a context.
+  `open` and the resolve come after the handshake, a failed one rejects.
 
 ## `server.reload(options)`
 
@@ -332,10 +337,21 @@ Design decisions (recorded before the implementation, 2026-12-08):
   `close` once per socket; `error` for errors after open; `drain` as in
   connect().
 - One private `LWSContext` per listener (like `TCPSocket.listen()`): it is
-  the only way to stop just this listener. `listener.stop()` destroys that
-  context, which also closes its open connections (Bun keeps them unless
-  `stop(true)`; lws has no way to detach one) - documented difference. The
-  destroy is deferred to a microtask, so `stop()` is safe inside a handler.
+  the only way to stop just this listener.
+- `listener.stop(closeActiveConnections = false)` (decided 2026-12-25, Bun's
+  behaviour; before, `stop()` always closed everything): the listen socket is
+  closed and a UNIX socket file removed, accepted sockets stay open and the
+  context is destroyed once the last one closes. `stop(true)` closes them too,
+  also when called after a `stop()`. Both are deferred to a microtask, so
+  they are safe inside a handler. The listen socket is closed with the
+  native `vhost.closeListen()`.
+- `tls` (decided 2026-12-25): the same shape as `serve()`'s (`true`, or
+  `{ cert, key, ca, dir, ... }`, `lib/lws/tls.js`), for TCP and UNIX. A raw
+  listener never takes plaintext on a TLS port: `rejectUnauthorized: false`
+  does not add lws's allow-non-SSL and redirect-to-HTTPS option bits here.
+  lws reports a connection before its
+  handshake, so with `tls` `open` fires once the handshake is done, and a
+  connection that fails it gets neither `open` nor `close`.
 - Listener has `stop()`, `reload()`, `hostname`, `port`, `unix`, and no-op
   `ref()`/`unref()`.
 - `port` is the bound port: `port: 0` picks a free one (decided 2026-12-24;
@@ -350,6 +366,22 @@ Design decisions (recorded before the implementation, 2026-12-08):
   handler runs, once per idle period; the socket stays open, ending it is
   the handler's choice (as in Bun). `0` turns it off.
 - No `tls`.
+
+## `server.closeIdleConnections()` (decided 2026-12-25)
+
+Closes the HTTP/1 connections of the server that have answered their request
+and wait for the next one, and returns how many. "Idle" is `wsi.httpIdle`,
+set natively where `lws_http_transaction_completed()` keeps the connection
+(and after a served file), cleared by the next request or an upgrade, so the
+JS side tracks nothing. A request being handled, a response still being
+written and a WebSocket are not idle. HTTP/2 connections are left alone
+(their streams share one connection).
+
+## UDP source-specific membership (decided 2026-12-25)
+
+`addSourceSpecificMembership(source, group, iface?)` and
+`drop...()` take Node's argument order, IPv4 and IPv6, with the interface
+given as for `addMembership()`. A system without these socket options throws.
 
 ## Byte counters - `bytesRead`, `bytesWritten`, `writableLength`
 
@@ -381,3 +413,57 @@ file convenience (drop to `options.mounts` by hand for now), and
 `HttpClientProtocol.connect()` (the client side, `fetch()`) always
 buffers the whole request body up front rather than streaming an
 unknown-length one.
+
+## Certificate verification (decided 2026-12-25)
+
+Clients verify the server certificate and host name unless told not to:
+`fetch()`, `WebSocket`, `WebSocketStream` and a native `clientConnect()` of an
+`https`/`wss` url or with `ssl: true`. A client that accepts anything hands
+its requests and credentials to whoever answers.
+
+- opt out per call with `tls: { rejectUnauthorized: false }` (native code:
+  the `LCCSCF_ALLOW_*` and `LCCSCF_SKIP_SERVER_CERT_HOSTNAME_CHECK` flags)
+- `tls: { ca }` trusts a private CA
+- a redirect keeps the options of the request
+
+## `http1: false` (decided 2026-12-25)
+
+HTTP/2 only, over TLS.
+
+- `serve({ tls, http1: false })` offers only `h2` and answers no HTTP/1.x
+  request or upgrade (the connection is closed); without `tls` it throws a
+  `TypeError`
+- `fetch(url, { http1: false })` offers only `h2`; it rejects with a
+  `TypeError` for an `http:` url, and when the server does not negotiate
+  `h2`, before the request is sent
+
+## HTTP/2 in serve()
+
+With `tls`, lws offers `h2` by ALPN and `serve()` answers HTTP/2 without
+being asked (Bun needs `http2: true`). `fetch`, request and response bodies,
+concurrent streams, `requestIP()` and WebSockets (RFC 8441, through `fetch()`
+and `server.upgrade()` like over HTTP/1.1; a refused upgrade is a reset
+stream, the handler's response is not sent) work there. `WebSocket` itself
+connects with HTTP/1.1, so not to a `serve({ http1: false })` server. Not the same as Bun,
+or open:
+
+- no cleartext HTTP/2 (h2c), see `BUGS`
+- no `http2: false` to switch HTTP/2 off
+- `closeIdleConnections()` skips HTTP/2 connections
+- `stop()` cuts connections, there is no GOAWAY and drain
+
+What it would take (looked into 2026-12-25, not implemented, open):
+
+- **GOAWAY, streams finish**: lws sends GOAWAY only for a connection error and
+  closes right after it (`lws_h2_goaway()`, internal). It needs a new call in
+  libwebsockets.
+- **Drain without GOAWAY** (not tried): close the listener, wait for the
+  pending requests, then destroy. An open HTTP/2 connection could still start
+  streams meanwhile, they would have to be reset.
+- **`server.timeout(request, seconds)`**: a timer on a stream ends that one
+  request, Bun's is per connection. The connection is in `ctx.sockets()`, `h2`
+  without a `method` and with the `peer.port` of its streams, and a timer on
+  it fires. Not known: whether lws replaces that timer when streams come and go.
+- **`closeIdleConnections()` over HTTP/2**: possible. The connection is in
+  `ctx.sockets()` and `close()` on it works, without GOAWAY. It is idle when
+  it has no stream.

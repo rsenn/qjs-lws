@@ -410,7 +410,7 @@ client_connect_info_from_uri(JSContext* ctx, char* uri, struct lws_client_connec
       str_replace(ctx, &info->method, js_strdup(ctx, "GET"));
 
     if(ssl)
-      info->ssl_connection |= LCCSCF_USE_SSL | LCCSCF_ALLOW_SELFSIGNED | LCCSCF_ALLOW_EXPIRED | LCCSCF_SKIP_SERVER_CERT_HOSTNAME_CHECK | LCCSCF_ALLOW_INSECURE;
+      info->ssl_connection |= LCCSCF_USE_SSL;
     else
       info->ssl_connection &= ~(LCCSCF_USE_SSL | LCCSCF_ALLOW_SELFSIGNED | LCCSCF_ALLOW_EXPIRED | LCCSCF_SKIP_SERVER_CERT_HOSTNAME_CHECK | LCCSCF_ALLOW_INSECURE);
   }
@@ -503,6 +503,7 @@ void
 lwsjs_context_creation_info_fromobj(JSContext* ctx, JSValueConst obj, struct lws_context_creation_info* ci) {
   str_property(&ci->iface, ctx, obj, "iface");
   str_property(&ci->vhost_name, ctx, obj, "vhost_name");
+  str_property(&ci->alpn, ctx, obj, "alpn"); /* lws keeps the pointer */
 
   JSValue value = JS_GetPropertyStr(ctx, obj, "protocols");
   ci->protocols = lwsjs_protocols_fromarray(ctx, value);
@@ -655,6 +656,9 @@ void
 lwsjs_context_creation_info_free(JSRuntime* rt, struct lws_context_creation_info* ci) {
   if(ci->iface)
     js_free_rt(rt, (char*)ci->iface);
+
+  if(ci->alpn)
+    js_free_rt(rt, (char*)ci->alpn);
 
   if(ci->protocols)
     lwsjs_protocols_free(rt, (struct lws_protocols*)ci->protocols);

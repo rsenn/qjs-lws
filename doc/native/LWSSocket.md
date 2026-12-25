@@ -96,6 +96,9 @@ with the system's reason for a refused value.
 The group's family picks the protocol level, so an IPv6 socket takes IPv4
 groups too.
 
+`addSourceSpecificMembership` and `dropSourceSpecificMembership` take
+`(source, group [, interface])`, for datagrams of one source only.
+
 ### `respond(code [, length], [, body], [, headers])`
 
 HTTP response helper using `lws_add_http_common_headers` +
@@ -218,6 +221,7 @@ Throws `RangeError` when the buffer is too small.
 | `client`       | Boolean — `true` for outbound (client) connections |
 | `response`     | HTTP response code (set in `onEstablishedClientHttp`) |
 | `extensions`   | Array of extension names registered on the context |
+| `httpIdle`     | Boolean: an HTTP server connection that answered its request and waits for the next one |
 | `h2`           | Boolean — `lws_wsi_is_h2()` |
 | `redirectedToGet` | `true` if a client redirect downgraded POST to GET |
 | `bodyPending`  | Get/set; setter calls `lws_client_http_body_pending(n)` — used to drive client POST body writes |

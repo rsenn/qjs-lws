@@ -1,0 +1,162 @@
+/* serve() over HTTP/2 (tls, ALPN): what the fetch handler sees there. curl is the client.
+   Run: qjsm tests/unittests/test-serve-http2.js */
+import { tests, assert, eq } from './tinytest.js';
+import { fetch } from '../../lib/fetch.js';
+import { generateSelfSignedCert } from '../../lib/lws/tls.js';
+import { toString } from 'lws.so';
+import { serve, Response } from '../../lib/serve.js';
+import { URL } from '../../lib/lws/url.js';
+import * as os from 'os';
+import * as std from 'std';
+
+const sleep = ms => new Promise(r => os.setTimeout(r, ms));
+
+const seen = [];
+
+const options = {
+  hostname: '127.0.0.1',
+  port: 0,
+  tls: true,
+  websocket: { open: ws => ws.send('tag ' + ws.data?.tag), message() {} },
+  fetch: async (req, s) => {
+    const { pathname } = new URL(req.url);
+
+    if(pathname == '/ws' || pathname == '/deny') {
+      seen.push(req.method + ' ' + pathname);
+      if(pathname == '/ws' && s.upgrade(req, { data: { tag: 'mine' } })) return;
+      return new Response('denied', { status: 403 });
+    }
+
+    return new Response(JSON.stringify({ ip: s.requestIP(req)?.address ?? null, length: (await req.arrayBuffer()).byteLength }));
+  },
+};
+
+const server = serve(options);
+const h2only = serve({ ...options, http1: false });
+
+/* RFC 8441: a websocket as an extended CONNECT stream. Neither curl nor this
+   library has a client for it, node does */
+async function h2websocket(path, protocol) {
+  const script = `
+    const c = require('http2').connect('https://127.0.0.1:${server.port}', { rejectUnauthorized: false });
+    const done = text => { process.stdout.write(text); process.exit(0); };
+    c.on('remoteSettings', () => {
+      const r = c.request({ ':method': 'CONNECT', ':protocol': 'websocket', ':path': '${path}', 'sec-websocket-version': '13'${protocol ? `, 'sec-websocket-protocol': '${protocol}'` : ''} });
+      let status, data = '';
+      r.on('response', h => (status = h[':status']));
+      r.on('data', d => { data += d.subarray(2).toString(); done(status + ' ' + data); });
+      r.on('error', () => {});
+      r.on('close', () => done('refused'));
+    });
+    setTimeout(() => done('timeout'), 4000);`;
+
+  return run(`node -e "${script}"`);
+}
+
+/* the output of a shell command, without blocking the event loop */
+async function run(command) {
+  const [outr, outw] = os.pipe();
+  const pid = os.exec(['sh', '-c', command], { block: false, stdout: outw });
+  const buf = new ArrayBuffer(4096);
+  let got = '',
+    open = true;
+
+  os.close(outw);
+  os.setReadHandler(outr, () => {
+    const n = os.read(outr, buf, 0, buf.byteLength);
+
+    if(n > 0) got += String.fromCharCode(...new Uint8Array(buf, 0, n));
+    else os.setReadHandler(outr, (open = null));
+  });
+
+  for(let t = 0; t < 12000 && open !== null; t += 20) await sleep(20);
+  os.waitpid(pid, 0);
+  os.close(outr);
+  return got;
+}
+
+const curl = args => run(`curl -sk -m10 ${args}`);
+const node = (await run('command -v node')) != '';
+
+await tests({
+  async 'requestIP() and a request body over HTTP/2'() {
+    const out = await curl(`--http2 -d hello -w ' %{http_version}' https://127.0.0.1:${server.port}/`);
+
+    eq(out, '{"ip":"127.0.0.1","length":5} 2');
+  },
+
+  async 'a WebSocket over HTTP/2 goes through fetch() and server.upgrade()'() {
+    if(!node) return console.log('skipped: no node');
+
+    eq(await h2websocket('/ws'), '200 tag mine');
+    eq(await h2websocket('/deny'), 'refused');
+    /* naming another protocol must not get around fetch() */
+    for(const protocol of ['ws', 'http', 'raw']) assert(!(await h2websocket('/deny', protocol)).startsWith('200'), protocol);
+    assert(seen.length >= 3 && seen.every(line => line.startsWith('GET ')), seen.join());
+  },
+
+  async 'http1: false refuses HTTP/1.x requests and upgrades'() {
+    const url = `https://127.0.0.1:${h2only.port}/`;
+
+    eq(await curl(`-d hi -w ' %{http_version}' ${url}`), '{"ip":"127.0.0.1","length":2} 2');
+    eq(await curl(`--http1.1 -w '%{http_code}' ${url}`), '000');
+    eq(await curl(`--http1.1 --no-alpn -w '%{http_code}' ${url}`), '000');
+    eq(await curl(`--http1.1 -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' ${url}ws`), '000');
+  },
+
+  async 'http1: false offers only h2 by ALPN'() {
+    const alpn = port => run(`openssl s_client -connect 127.0.0.1:${port} -alpn http/1.1 </dev/null 2>&1 | grep -c 'ALPN protocol: http/1.1'`);
+
+    eq(await alpn(server.port), '1\n');
+    eq(await alpn(h2only.port), '0\n');
+  },
+
+  async 'http1: false needs tls, in serve() and in fetch()'() {
+    let thrown;
+
+    try {
+      serve({ port: 0, http1: false, fetch: () => new Response() });
+    } catch(e) {
+      thrown = e;
+    }
+
+    assert(thrown instanceof TypeError, String(thrown));
+
+    const error = await fetch(`http://127.0.0.1:${h2only.port}/`, { http1: false }).then(
+      () => null,
+      e => e,
+    );
+
+    assert(error instanceof TypeError, String(error));
+  },
+
+  async 'fetch() with http1: false takes HTTP/2 or nothing'() {
+    const init = { http1: false, method: 'POST', body: 'abc', tls: { rejectUnauthorized: false } };
+    const res = await fetch(`https://127.0.0.1:${h2only.port}/`, init);
+
+    eq(await res.text(), '{"ip":"127.0.0.1","length":3}');
+
+    if(!node) return console.log('skipped: no node');
+
+    /* an HTTP/1.1 only server, it must not see the request */
+    const port = 18000 + (server.port % 2000);
+    const script = `
+      const fs = require('fs');
+      const s = require('tls').createServer({ cert: process.env.CERT, key: process.env.KEY }, c => c.on('data', () => { process.stdout.write('request'); process.exit(0); }));
+      s.listen(${port}, () => setTimeout(() => process.exit(0), 3000));`;
+    const { cert, key } = generateSelfSignedCert({ commonName: 'localhost' });
+    const got = run(`CERT="${toString(cert)}" KEY="${toString(key)}" node -e "${script}"`);
+
+    await sleep(1000);
+
+    const error = await fetch(`https://127.0.0.1:${port}/`, init).then(
+      () => null,
+      e => e,
+    );
+
+    assert(error instanceof TypeError && /negotiate HTTP\/2|alert|SSL routines/.test(error.message), String(error));
+    eq(await got, '');
+  },
+});
+
+std.exit(0);

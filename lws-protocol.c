@@ -780,8 +780,15 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
    * next response on the same connection was cut short: its headers were
    * counted as body, so the file had no room and the connection was closed
    * after the headers. a JS handler for it stays in charge. */
-  if(wsi && reason == LWS_CALLBACK_HTTP_FILE_COMPLETION && (!cb || is_nullish(*cb)))
-    return lws_callback_http_dummy(wsi, reason, user, in, len);
+  if(wsi && reason == LWS_CALLBACK_HTTP_FILE_COMPLETION && (!cb || is_nullish(*cb))) {
+    int n = lws_callback_http_dummy(wsi, reason, user, in, len);
+    LWSSocket* idle = n ? NULL : socket_get(wsi);
+
+    if(idle)
+      idle->http_idle = TRUE;
+
+    return n;
+  }
 
   /* lws parks the response body of an http client and waits for the handler
    * of this callback to drain it with lws_http_client_read(), which is also
@@ -799,6 +806,10 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
 
   JSValue sock = wsi && reason != LWS_CALLBACK_CLIENT_HTTP_BIND_PROTOCOL && reason != LWS_CALLBACK_PROTOCOL_INIT ? lwsjs_socket_get_or_create(ctx, wsi) : JS_UNDEFINED;
   LWSSocket* s = lwsjs_socket_data(sock);
+
+  /* the next request, or an upgrade, ends the idle time of a kept connection */
+  if(s && (reason == LWS_CALLBACK_FILTER_HTTP_CONNECTION || reason == LWS_CALLBACK_HTTP || reason == LWS_CALLBACK_HTTP_CONFIRM_UPGRADE))
+    s->http_idle = FALSE;
 
   /* the JS closed handler runs once per connection, see the end of this
    * function for the one case where we call it ourselves */

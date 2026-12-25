@@ -2,8 +2,6 @@
 
 ## Open threads
 
-- [ ] `Bun.listen` gaps (`lib/listen.js`): no `tls` (connect() has none either); `stop()` closes active connections,
-      keeping them needs a way to close only the listen socket (not in the binding yet).
 - [ ] socket registries (postponed): a `{ vhost }` filter.
 - [ ] `tcpInfo`: the phalanx side (`resources.js` drops `ownSockets`/`joinLws`); postponed: JS-counter fallback for wasm.
 - [ ] SSL (postponed): dietlibc OpenSSL build untested.
@@ -111,18 +109,17 @@ Spec violations are tracked individually in `BUGS`; this lists the larger
 gaps.
 
 ### Bun.serve() (`lib/serve.js`)
-- [ ] `server.closeIdleConnections()` returns 0 (lws does not tell which
-  connections are idle) and `server.fetch()` answers 501: admitted stubs.
+- [ ] `server.fetch()` answers 501 (admitted stub). `server.stop()` ignores
+  `closeActiveConnections` and always closes everything.
+  `server.closeIdleConnections()` leaves HTTP/2 connections alone.
+  HTTP/2 gaps to Bun, and what GOAWAY on stop(), timeout(request, n) and
+  closeIdleConnections() over HTTP/2 would take: doc/js/bun.md, "HTTP/2 in
+  serve()". Not decided which to build.
 - [ ] `websocket.backpressureLimit` has no default (Bun: 16 MiB) and
   `websocket.sendPings` pings only when set to `true` (Bun: default true), so
   existing servers keep their wire behaviour; make both Bun's defaults once
   that is acceptable. `closeOnBackpressureLimit`, `perMessageDeflate`,
   `maxPayloadLength` and `publishToSelf` are implemented.
-
-### UDPSocket (`lib/udpsocket.js`)
-- [ ] `addSourceSpecificMembership()` and `dropSourceSpecificMembership()` are
-  no-ops that return `this` (`setSocketOption()` has no source-specific
-  membership).
 
 ### Build system (`CMakeLists.txt`, `cmake/`)
 - [ ] The musl build (`build/x86_64-linux-musl/`) still links the host's
