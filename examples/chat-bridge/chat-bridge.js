@@ -65,12 +65,12 @@ const SITES = {
   deepseek: { name: 'DeepSeek', rank: 1, rename: true, host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', input: 'textarea', reply: '.ds-markdown', user: '.ds-message:not(:has(.ds-markdown))', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   qwen: { name: 'Qwen', rank: 2, rename: true, host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   gemini: { name: 'Gemini', rank: 3, rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', host: 'gemini.google.com', home: 'https://gemini.google.com/app', input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
-  kimi: { name: 'Kimi', rank: 4, rename: true, host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', input: 'div[contenteditable="true"], textarea', reply: '.markdown', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  kimi: { name: 'Kimi', rank: 4, rename: true, host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', input: 'div[contenteditable="true"], textarea', reply: '.markdown', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   mistral: { name: 'Mistral', rank: 5, host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   chatgpt: { name: 'ChatGPT', rank: 6, host: 'chatgpt.com', home: 'https://chatgpt.com/', input: '#prompt-textarea, #mobile-composer-prompt, div.ProseMirror[contenteditable="true"]', reply: '[data-message-author-role="assistant"], li[data-message-role="assistant"], [data-markdown-text-style="assistant-message"]', user: '[data-user-message-bubble="true"]', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
   venice: { host: 'venice.ai', home: 'https://venice.ai/chat', input: 'textarea', reply: '.prose', skip: 'no reply read in a test (anonymous use is rate-limited and gated), so not worth the fragility' },
   duck: { name: 'Duck', rank: 8, host: 'duck.ai', home: 'https://duck.ai/chat', maxPrompt: 16000, input: 'textarea', reply: 'div.space-y-4.whitespace-normal', context: Math.floor(16000/3.5), capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
-  deepai: { name: 'DeepAI', rank: 9, host: 'deepai.org', home: 'https://deepai.org/chat', input: '#persistentChatbox', reply: '.markdownContainer', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
+  deepai: { name: 'DeepAI', rank: 9, host: 'deepai.org', home: 'https://deepai.org/chat', input: '#persistentChatbox', reply: '.markdownContainer', user: '.chatbox-wrapper textarea.chatbox', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
   openrouter: { name: 'OpenRouter', rank: 7, host: 'openrouter.ai', home: 'https://openrouter.ai/chat', input: 'textarea', reply: '[data-message-bubble="assistant"]', billing: 'metered', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   aistudio: { host: 'aistudio.google.com', home: 'https://aistudio.google.com/prompts/new_chat', input: 'textarea', reply: 'ms-text-chunk', billing: 'metered', skip: 'free Gemini API key exists, and gemini is already covered by the gemini site' },
   groq: { host: 'console.groq.com', home: 'https://console.groq.com/playground', input: 'textarea', reply: '.prose', billing: 'metered', skip: 'API playground behind a login, not a chat, and groq has an OpenAI-compatible API' },
@@ -248,7 +248,7 @@ class CDP {
    labels of a code block): put the fences back from the <pre> elements */
 const PAGE_TEXT = `(el, drop) => { const hidden = drop ? [...el.querySelectorAll(drop)].map(e => [e, e.style.display]) : [];
   for(const [e] of hidden) e.style.display = 'none';
-  let text = el.innerText;
+  let text = el.tagName == 'TEXTAREA' ? el.value : el.innerText; /* deepai keeps a sent prompt in one */
   for(const pre of el.querySelectorAll('pre')) {
     const code = pre.querySelector('code'), raw = pre.innerText, at = text.indexOf(raw);
     if(at < 0) continue;
@@ -795,7 +795,10 @@ function refusedTurn(chat, e, url) {
 
 /* true for the address of a chat, not the site's home or a login page */
 function isChatUrl(site, href) {
-  return !!href && href.replace(/\/$/, '') != site.home.replace(/\/$/, '') && !LOGIN_RE.test(new URL(href).pathname);
+  if(!href || href.replace(/\/$/, '') == site.home.replace(/\/$/, '')) return false;
+  const u = new URL(href);
+  /* kimi sends its home to the bare root */
+  return !LOGIN_RE.test(u.pathname) && !(u.pathname == '/' && !u.search && !u.hash);
 }
 
 /* the { id, url } a client may name the chat with, null while the site gives it no address */

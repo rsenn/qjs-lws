@@ -272,8 +272,10 @@ Items are cached in `~/.cache/chat-bridge/items/`, one file per conversation, in
 | gemini | tested | tested | tested | menu item seen, not run |
 | chatgpt | tested | tested | no menu button found | no |
 | mistral | tested | tested | no menu button found | no |
-| qwen | bound a new chat | not tested | fails: its entries have no address | not tested |
-| kimi, duck, deepai | not tested | none | not tested | not tested |
+| qwen | tested | none | fails: its entries have no address | not tested |
+| kimi | tested | tested | worked once, failed once (no text field) | not tested |
+| deepai | tested | tested | no | no |
+| duck | not tested | none | not tested | not tested |
 
 With two browsers on one port (one on `127.0.0.1`, one on `::1`) use `--host '[::1]'` for the second.
 
