@@ -101,6 +101,9 @@ groups too.
 
 ### `respond(code [, length], [, body], [, headers])`
 
+`length` becomes the `content-length` header. No more than the body holds is
+sent, whatever `length` says.
+
 HTTP response helper using `lws_add_http_common_headers` +
 `lws_add_http_header_by_name` + `lws_finalize_write_http_header`.
 Arguments are scanned positionally by type:

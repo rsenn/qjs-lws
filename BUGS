@@ -6,10 +6,6 @@
 
         generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] }); // no 127.0.0.1 in it
 
-- serve-h2-streamed-response-cut (lib/serve.js:416): over http/2 a response with a ReadableStream body ends after its first chunk, over http/1.1 it arrives whole.
-
-        serve({ tls: true, fetch: () => new Response(new ReadableStream({ start(c) { c.enqueue(one); setTimeout(() => (c.enqueue(two), c.close()), 300); } })) });
-
 - serve-h2-paused-reader-reset (libwebsockets/lib/sansio/h2/http2.c:653, cause not looked into): a node http2 client that pauses an 8 MiB response gets the stream reset with FLOW_CONTROL_ERROR, curl reads the same response.
 
         client.request({ ':path': '/big' }).on('response', function () { this.pause(); });

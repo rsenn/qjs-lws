@@ -473,15 +473,17 @@ stream.
 
 With `tls`, lws offers `h2` by ALPN and `serve()` answers HTTP/2 without
 being asked (Bun needs `http2: true`). These work there: `fetch`, request
-bodies, buffered response bodies, concurrent streams, `requestIP()` and
+bodies, response bodies (buffered and streamed), concurrent streams, `requestIP()` and
 WebSockets (RFC 8441, through `fetch()` and `server.upgrade()` like over
 HTTP/1.1; a refused upgrade is a reset stream, the handler's response is not
 sent). `WebSocket` itself connects with HTTP/1.1, so not to a
 `serve({ http1: false })` server. Not the same as Bun, or open:
 
 - no cleartext HTTP/2 (h2c), see `BUGS`
-- a streamed (`ReadableStream`) response is cut after its first chunk, and a
-  client that pauses a large one can get it reset, see `BUGS`
+- a client that pauses a large response can get it reset, see `BUGS`
+- the headers of a streamed response go out with its first chunk that has
+  bytes: a silent event stream should send a comment line at once, else it
+  does not open and is cut after 15 s
 - no `http2: false` to switch HTTP/2 off
 - no GOAWAY: lws sends it only for a connection error and closes right after
   (`lws_h2_goaway()`, internal). Streams finishing after a GOAWAY needs a new

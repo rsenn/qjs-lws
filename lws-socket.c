@@ -1058,7 +1058,7 @@ static JSValue
 lwsjs_socket_respond(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
   LWSSocket* s;
   uint8_t* ptr = NULL;
-  size_t tmp_len, written = 0;
+  size_t tmp_len, body_size = 0, written = 0;
   int64_t len = -1;
   int code = -1, header_arg = -1;
   BOOL is_str = FALSE;
@@ -1089,11 +1089,13 @@ lwsjs_socket_respond(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
     if(!ptr && header_arg == -1) {
       if(JS_IsObject(argv[i]) && (ptr = get_buffer(ctx, 1, &argv[i], &tmp_len))) {
         len = len == -1 ? (int64_t)tmp_len : len;
+        body_size = tmp_len;
         continue;
       }
 
       if(JS_IsString(argv[i]) && (ptr = (uint8_t*)JS_ToCStringLen(ctx, &tmp_len, argv[i]))) {
         len = len == -1 ? (int64_t)tmp_len : len;
+        body_size = tmp_len;
         is_str = TRUE;
         continue;
       }
@@ -1299,11 +1301,15 @@ lwsjs_socket_respond(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
      the transaction itself. */
 
   if(ptr && len > 0) {
+    /* the length given is the content-length of the headers, the body may be
+       shorter: nothing past its end goes out */
+    int64_t copy = MIN(len, (int64_t)body_size);
+
     if(view) {
-      if((len = MIN(len, lws_ptr_diff_size_t(end, p))) > 0) {
-        memcpy(p, ptr, len);
-        p += len;
-        written += len;
+      if((copy = MIN(copy, (int64_t)lws_ptr_diff_size_t(end, p))) > 0) {
+        memcpy(p, ptr, copy);
+        p += copy;
+        written += copy;
       }
     } else {
       /* Queued rather than lws_write()'d directly: this must not jump ahead
@@ -1316,7 +1322,7 @@ lwsjs_socket_respond(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
          instead of this one single unbounded, unretried lws_write() call.
          socket_flush() does its own TX traffic logging for whatever it
          actually sends, so there's nothing to log here directly. */
-      WriteChunk* wc = socket_queue_write(s, ptr, (size_t)len, LWS_WRITE_HTTP_FINAL, NULL);
+      WriteChunk* wc = socket_queue_write(s, ptr, (size_t)copy, LWS_WRITE_HTTP_FINAL, NULL);
 
       if(is_str) {
         JS_FreeCString(ctx, (const char*)ptr);
@@ -1326,7 +1332,7 @@ lwsjs_socket_respond(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
       if(!wc)
         RESPOND_RETURN(JS_ThrowOutOfMemory(ctx));
 
-      written += (size_t)len;
+      written += (size_t)copy;
 
       /* flush now only when lws just invited a write, else wait for WRITEABLE */
       if(s->dispatching && is_writeable_reason(s->dispatch_reason))

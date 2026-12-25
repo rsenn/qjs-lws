@@ -1,5 +1,19 @@
 2026-12-25  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-socket.c (lwsjs_socket_respond): copy no more than the body holds
+	when the length given is larger, over HTTP/2 a response with a too large
+	content-length sent memory of the process to the client.
+
+	* lib/lws/response.js (ServerResponse.write): over HTTP/2 a streamed
+	response ended after its first chunk, respond() sends a body it is
+	given as the last one: queue the chunk before the headers, and send
+	them with the first chunk that has bytes.
+
+	* tests/unittests/test-serve-stream.js: New.
+
+	* doc/js/bun.md, doc/native/LWSSocket.md, BUGS: remove
+	serve-h2-streamed-response-cut.
+
 	* CMakeLists.txt (install_example): install chats.js with chat-bridge,
 	which needs it to find and pin chats in a site's sidebar.
 

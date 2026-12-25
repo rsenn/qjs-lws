@@ -110,8 +110,8 @@ gaps.
 
 ### Bun.serve() (`lib/serve.js`)
 - [ ] `server.fetch()` answers 501 (admitted stub).
-- [ ] postponed: a GOAWAY that lets streams finish (needs a libwebsockets patch), the h2c fix, the two
-      HTTP/2 transfer bugs (see `BUGS`), `WebSocket` over HTTP/2.
+- [ ] postponed: a GOAWAY that lets streams finish (needs a libwebsockets patch), the h2c fix, the
+      HTTP/2 paused reader reset (see `BUGS`), `WebSocket` over HTTP/2.
 - [ ] `websocket.backpressureLimit` has no default (Bun: 16 MiB) and
   `websocket.sendPings` pings only when set to `true` (Bun: default true), so
   existing servers keep their wire behaviour; make both Bun's defaults once
