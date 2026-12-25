@@ -1,5 +1,5 @@
 /**
- * chats: list, create, select, rename and delete the chats of a chatbot site over CDP. See README.md, "Managing
+ * chats: list, create, select, rename, pin and delete the chats of a chatbot site over CDP. See README.md, "Managing
  * chats". Imports only chat-name.js; takes any CDP session with send(method, params) and eval(expression).
  */
 import { chatId, idIn, newId } from './chat-name.js';
@@ -10,6 +10,8 @@ const ITEM = {
   rename: '^(rename|edit chat name|edit name|edit title|rename chat|umbenennen|name bearbeiten)$',
   delete: '^(delete|delete chat|remove|löschen|chat löschen|entfernen)$',
   confirm: '^(delete|delete chat|confirm|yes|ok|löschen|bestätigen|ja)$',
+  pin: '^(pin|pin chat|anheften|oben anheften|fixieren)$',
+  unpin: '^(unpin|unpin chat|loslösen|lösen)$',
 };
 
 /* the path of a chat URL per site name, lowercase (RegExp source), unverified menus fall back to the generic ITEM patterns */
@@ -19,7 +21,7 @@ export const PATHS = {
   kimi: '^/chat/',
   gemini: '^/app/',
   chatgpt: '^/c/',
-  mistral: '^/chat/',
+  mistral: '^/(chat|work)/',
 };
 
 /* sidebar entry selector per site name where it is not a plain a[href] (qwen's entries have no href) */
@@ -138,7 +140,7 @@ export class Chats {
   }
 
   /* hover the entry of chat `c`, open its "..." menu and click the item matching `re`; returns { ok } or why */
-  async #menu(c, re) {
+  async #menu(c, re, done = null) {
     const rect = await this.#entryRect(c);
     if(!rect) return { ok: false, why: 'the sidebar entry of the chat is not on the page (sidebar closed?)' };
     const entry = `${this.#entries}.find(e => ${c.href ? `e.href == ${JSON.stringify(c.href)}` : `e.innerText.includes(${JSON.stringify(c.designator ?? c.title)})`})`;
@@ -158,7 +160,10 @@ export class Chats {
     await sleep(400);
     const at = await this.#find(re, '[role=menuitem], [class*=menu-item], [class*=menuitem], li, div, span, button');
     if(!at) {
+      /* `done` is the item the menu shows when there is nothing left to do */
+      const already = done && (await this.#find(done, '[role=menuitem], [class*=menu-item], [class*=menuitem], li, div, span, button'));
       await this.#key('Escape', 'Escape', 27).catch(() => {});
+      if(already) return { ok: true };
       return { ok: false, why: `the menu has no item matching ${re}` };
     }
     await this.#click(at);
@@ -198,6 +203,15 @@ export class Chats {
     await sleep(800);
     const now = await read();
     return now !== null && now.startsWith(title.slice(0, 24)) ? { ok: true } : { ok: false, why: `the sidebar shows "${String(now).slice(0, 40)}" after the rename` };
+  }
+
+  /** pin (on) or unpin chat `ref`; already being so is ok */
+  async pin(ref, on = true) {
+    const c = await this.find(ref);
+    if(!c) return { ok: false, why: `no chat "${ref}" in the sidebar` };
+    const [want, other] = on ? [this.item.pin, this.item.unpin] : [this.item.unpin, this.item.pin];
+    const m = await this.#menu(c, want, other);
+    return m.ok ? { ok: true } : m;
   }
 
   /** give the open chat a new designator (plus `session`) and return { ok, id (the designator), title } */

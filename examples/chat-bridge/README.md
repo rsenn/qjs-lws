@@ -222,6 +222,84 @@ after its first reply, so two chats look alike):
 - Not done: opening a recorded chat again after a restart of the bridge (its history is not kept, so the next request
   would not continue it), and renaming chats of the other sites.
 
+### Binding a chat (decided 2026-12-25)
+
+A client names the chat it wants with the request header `x-chat-bridge-chat: new | ID | URL`. Without the header
+nothing below applies. ID is the id in the chat's address or its `cb-xxxxxx` designator. `auto` models, and a URL of
+another site, are refused (400 `invalid_chat`).
+
+- `new` starts a chat and types the whole request, once. ID or URL opens that chat: its address, else (ID) the
+  sidebar. A named chat is never replaced by a new one and the history is never typed again
+- the new turn is every message after the last assistant message of the request; only that is typed
+- before typing, the last reply on the page must be that assistant message. A reply found earlier on the page means
+  newer turns (`chat_ahead`, they are in `error.turns`, assistant turns only), else `chat_mismatch`
+- a turn that was sent but never delivered (timeout, client gone, bridge restarted) is read from the page when the
+  same turn is asked again, not typed again. A client that closes a bound request does not stop the site
+- the answer names the chat: headers `x-chat-bridge-chat-id` and `-url`; a streamed answer also carries
+  `chat_bridge: { chat: { id, url }, warning }` in its last data chunk, since the address may not exist yet when the
+  headers go out. A failed rename or record is a warning (`x-chat-bridge-warning`), not an error
+- saved per chat in `chats.json`: address, site model, and the last turn with the reply before and after it
+  (plain text)
+- a prompt the site refused (`prompt_not_accepted`, `rate_limit_exceeded`, login) is reported with `prompt_sent:
+  false` and typed again when asked again
+- deepseek keeps only the messages near the scroll position on the page: they are placed by the site's own key, and
+  the bridge scrolls back before it decides that a reply is not there
+- a chat the bridge did not create (bound by id or address without a record) is never renamed
+
+### Cached chats and conversations (decided 2026-12-25)
+
+`GET /v1/chats[?model=]` lists the recorded chats: `{ object: "list", data: [{ id, conversation, model, site, title,
+url, created, session, renamed, why? }] }`. `id`, `url` and `conversation` are all accepted by
+`x-chat-bridge-chat`. Records saved without ids get ids derived from the address.
+
+The same records in the shape of OpenAI's Conversations API (`id`, `object`, `created_at`, `metadata` of strings):
+
+| request | does |
+|---|---|
+| `POST /v1/conversations` | a record without a chat; its first request starts one. `items` are refused: they would have to be typed into a site |
+| `GET /v1/conversations/{id}` | metadata `model`, `title`, `url`, `session` and the client's own keys |
+| `POST /v1/conversations/{id}` | stores metadata; a new `title` renames the chat on the site, `pinned: "true"/"false"` pins it. A failure there is `x-chat-bridge-warning` |
+| `DELETE /v1/conversations/{id}` | drops the record and its cached turns only; the chat stays on the site |
+| `GET /v1/conversations/{id}/items` | `limit`, `order` (desc), `after`; only turns the bridge typed and read, none typed by hand |
+
+Items are cached in `~/.cache/chat-bridge/items/`, one file per conversation, in plain text.
+
+### What works per site (live, 2026-12-25)
+
+| site | bind, continue, `chat_ahead` | user turns | rename | pin |
+|---|---|---|---|---|
+| deepseek | tested | tested | tested | menu item seen, not run |
+| gemini | tested | tested | tested | menu item seen, not run |
+| chatgpt | tested | tested | no menu button found | no |
+| mistral | tested | tested | no menu button found | no |
+| qwen | bound a new chat | not tested | fails: its entries have no address | not tested |
+| kimi, duck, deepai | not tested | none | not tested | not tested |
+
+With two browsers on one port (one on `127.0.0.1`, one on `::1`) use `--host '[::1]'` for the second.
+
+### Errors (decided 2026-12-25)
+
+Every failure has `error.code`, `error.phase` (`browser|login|find|verify|send|reply`), `error.prompt_sent` (true: the
+prompt reached the site, do not type it again, ask the same turn on the same chat to read the reply),
+`error.retry_after` (seconds, when known) and `error.chat` (`{ id, url }` or null). In a stream that already began it
+is an `error` data event.
+
+| code | status | meaning |
+|---|---|---|
+| `browser_unreachable` | 503 | nothing answers on the CDP port, or the connection dropped |
+| `login_required` | 401 | the site wants a login |
+| `page_changed` | 502 | prompt box not found, or an opened chat shows no reply |
+| `chat_not_found` | 404 | not at its address nor in the sidebar |
+| `chat_mismatch` | 409 | the chat's replies do not contain the client's last one |
+| `chat_ahead` | 409 | the chat has newer turns (`error.turns`) |
+| `invalid_chat` | 400 | unusable header value |
+| `context_length_exceeded` | 400 | prompt too long for the site |
+| `rate_limit_exceeded` | 429 | quota |
+| `reply_timeout` | 504 | no reply in time |
+| `reply_truncated` | 502 | bound requests only: still growing at the timeout |
+| `prompt_not_accepted`, `paid_site_blocked`, `payment_page_reached` | 502, 402, 402 | as before |
+| `bridge_error` | 502 | anything else |
+
 ### Managing chats: `chats.js` (decided 2026-12-05)
 
 A JS API over CDP to list, create, select, rename and delete the chats of a site, the same calls for every site that

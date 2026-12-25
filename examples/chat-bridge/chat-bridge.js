@@ -52,7 +52,7 @@ import { formatCall, heldPrefix, line, strip } from './history.js';
 import { chatId, idIn, newId, titleFor } from './chat-name.js';
 import { attachmentParts, loadAttachments } from './attachments.js';
 import { TextDecoder } from 'textcode';
-import { setTimeout, signal, SIGINT, SIGTERM, mkdir, rename } from 'os';
+import { setTimeout, signal, SIGINT, SIGTERM, mkdir, remove, rename } from 'os';
 import { getenv, exit, loadFile, open as fopen } from 'std';
 
 /* selectors verified live (2026-11) for deepseek, qwen, gemini, kimi,
@@ -62,12 +62,12 @@ import { getenv, exit, loadFile, open as fopen } from 'std';
    adopted (see ACTIVE below). input = prompt box, reply = assistant messages (the
    last one is read) */
 const SITES = {
-  deepseek: { name: 'DeepSeek', rank: 1, rename: true, host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', input: 'textarea', reply: '.ds-markdown', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  qwen: { name: 'Qwen', rank: 2, rename: true, host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', reply: '.qwen-markdown', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  gemini: { name: 'Gemini', rank: 3, host: 'gemini.google.com', home: 'https://gemini.google.com/app', input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
+  deepseek: { name: 'DeepSeek', rank: 1, rename: true, host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', input: 'textarea', reply: '.ds-markdown', user: '.ds-message:not(:has(.ds-markdown))', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  qwen: { name: 'Qwen', rank: 2, rename: true, host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  gemini: { name: 'Gemini', rank: 3, rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', host: 'gemini.google.com', home: 'https://gemini.google.com/app', input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
   kimi: { name: 'Kimi', rank: 4, rename: true, host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', input: 'div[contenteditable="true"], textarea', reply: '.markdown', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  mistral: { name: 'Mistral', rank: 5, host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  chatgpt: { name: 'ChatGPT', rank: 6, host: 'chatgpt.com', home: 'https://chatgpt.com/', input: '#prompt-textarea, #mobile-composer-prompt, div.ProseMirror[contenteditable="true"]', reply: '[data-message-author-role="assistant"], li[data-message-role="assistant"], [data-markdown-text-style="assistant-message"]', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
+  mistral: { name: 'Mistral', rank: 5, host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  chatgpt: { name: 'ChatGPT', rank: 6, host: 'chatgpt.com', home: 'https://chatgpt.com/', input: '#prompt-textarea, #mobile-composer-prompt, div.ProseMirror[contenteditable="true"]', reply: '[data-message-author-role="assistant"], li[data-message-role="assistant"], [data-markdown-text-style="assistant-message"]', user: '[data-user-message-bubble="true"]', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
   venice: { host: 'venice.ai', home: 'https://venice.ai/chat', input: 'textarea', reply: '.prose', skip: 'no reply read in a test (anonymous use is rate-limited and gated), so not worth the fragility' },
   duck: { name: 'Duck', rank: 8, host: 'duck.ai', home: 'https://duck.ai/chat', maxPrompt: 16000, input: 'textarea', reply: 'div.space-y-4.whitespace-normal', context: Math.floor(16000/3.5), capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
   deepai: { name: 'DeepAI', rank: 9, host: 'deepai.org', home: 'https://deepai.org/chat', input: '#persistentChatbox', reply: '.markdownContainer', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
@@ -129,12 +129,50 @@ const REFUSALS = {
   payment_page: { status: 402, type: 'billing_error', code: 'payment_page_reached' },
 };
 
+/* error codes of the bridge itself, see README.md, "Errors" */
+const ERRORS = {
+  browser_unreachable: { status: 503, phase: 'browser' },
+  page_changed: { status: 502, phase: 'find' },
+  chat_not_found: { status: 404, phase: 'find' },
+  chat_mismatch: { status: 409, phase: 'verify' },
+  chat_ahead: { status: 409, phase: 'verify' },
+  invalid_chat: { status: 400, phase: 'find', type: 'invalid_request_error' },
+  context_length_exceeded: { status: 400, phase: 'send', type: 'invalid_request_error' },
+  attachments_not_supported: { status: 400, phase: 'send', type: 'invalid_request_error' },
+  reply_timeout: { status: 504, phase: 'reply' },
+  reply_truncated: { status: 502, phase: 'reply' },
+  bridge_error: { status: 502, phase: null },
+};
+
+/* a failure that is not the site refusing; extra = { phase, turns } */
+class BridgeError extends Error {
+  constructor(code, message, extra = {}) {
+    super(message);
+    this.code = code;
+    Object.assign(this, extra);
+  }
+}
+
+const unreachable = what => new BridgeError('browser_unreachable', `nothing answers on the browser's debugging port (${what})`);
+
+/* any failure as { status, retry, body } of the OpenAI error shape. ctx = { chat (the tab), ref ({ id, url }) } */
+function failure(e, ctx = {}) {
+  if(ctx.chat?.cdp.closed && !(e instanceof SiteRefusal)) e = unreachable(e.message);
+  const refusal = e instanceof SiteRefusal ? (REFUSALS[e.kind] ?? REFUSALS.not_accepted) : null;
+  const code = refusal?.code ?? (ERRORS[e.code] ? e.code : 'bridge_error');
+  const d = refusal ?? ERRORS[code];
+  const sent = !!ctx.chat?.sent;
+  const phase = e.phase ?? (refusal ? (e.kind == 'login' ? 'login' : sent ? 'reply' : 'send') : (ERRORS[code].phase ?? ctx.chat?.phase ?? 'send'));
+  const error = { message: e.message, type: d.type ?? 'api_error', code, param: null, phase, prompt_sent: sent, ...(e.retry ? { retry_after: Math.ceil(e.retry) } : {}), chat: ctx.ref ?? null, ...(e.turns ? { turns: e.turns } : {}) };
+  return { status: d.status, retry: e.retry, body: { error } };
+}
+
 /* a path the site would only send a tab to for a purchase */
 const PAY_RE = /\/(checkout|billing|pricing|subscribe|subscription|upgrade|payment|purchase|plans?)(\/|$|\?)/i;
 
 /* new page text that says the quota is used up (de/en) */
 const LIMIT_RE = /(message|nachrichten|usage|request|anfrage|daily|tages|free)[\s-]*(limit|quota|kontingent)|limit[\s\w]{0,20}(reached|erreicht|exceeded|überschritten)|(reached|erreicht|exceeded)[\s\w]{0,30}limit|too many (requests|messages)|zu viele (anfragen|nachrichten)|rate[\s-]?limit|quota (exceeded|exhausted)|out of (free )?(messages|credits)/i;
-const LOGIN_RE = /\/(log-?in|sign-?in|sign-?up|auth|authenticate|authorize)\b/i;
+const LOGIN_RE = /\/(log[-_]?in|sign[-_]?in|sign[-_]?up|auth|authenticate|authorize)\b/i;
 
 /* "in 3 Stunden", "in 45 minutes", "after 2 days" -> seconds, else undefined */
 function parseReset(text) {
@@ -183,15 +221,19 @@ class CDP {
       if(msg.error) p.reject(new Error(`CDP ${msg.error.code}: ${msg.error.message}`));
       else p.resolve(msg.result);
     }
-    for(const p of this.#pending.values()) p.reject(new Error('CDP connection closed'));
+    for(const p of this.#pending.values()) p.reject(unreachable('the connection dropped'));
     this.closed = true;
   }
 
   send(method, params = {}) {
     const id = ++this.#id;
     return new Promise((resolve, reject) => {
+      if(this.closed) return reject(unreachable('the connection is closed'));
       this.#pending.set(id, { resolve, reject });
-      this.#writer.write(JSON.stringify({ id, method, params }));
+      Promise.resolve(this.#writer.write(JSON.stringify({ id, method, params }))).catch(e => {
+        this.#pending.delete(id);
+        reject(unreachable(e.message));
+      });
     });
   }
 
@@ -202,6 +244,27 @@ class CDP {
   }
 }
 
+/* page-side function: the text of a message element, without the elements the site's `drop` selects. innerText loses the code fences (and keeps the copy-button
+   labels of a code block): put the fences back from the <pre> elements */
+const PAGE_TEXT = `(el, drop) => { const hidden = drop ? [...el.querySelectorAll(drop)].map(e => [e, e.style.display]) : [];
+  for(const [e] of hidden) e.style.display = 'none';
+  let text = el.innerText;
+  for(const pre of el.querySelectorAll('pre')) {
+    const code = pre.querySelector('code'), raw = pre.innerText, at = text.indexOf(raw);
+    if(at < 0) continue;
+    const lang = ((code ?? pre).className.match(/language-([\\w+-]+)/) ?? [])[1] ?? '';
+    text = text.slice(0, at) + '\\x60\\x60\\x60' + lang + '\\n' + (code ?? pre).innerText.replace(/\\n$/, '') + '\\n\\x60\\x60\\x60' + text.slice(at + raw.length);
+  }
+  for(const [e, display] of hidden) e.style.display = display;
+  return text.trim(); }`;
+
+/* page-side function: the matches of a selector that are not inside another match (one element per message) */
+const OUTERMOST = `sel => { const n = [...document.querySelectorAll(sel)]; return n.filter(e => !n.some(o => o != e && o.contains(e))); }`;
+
+/* page-side function: the position of a message in a list the site keeps only partly on the page (deepseek),
+   null where all of it is there */
+const KEY = `e => { const k = e.closest('[data-virtual-list-item-key]')?.getAttribute('data-virtual-list-item-key'); return k == null || +k < 0 ? null : +k; }`;
+
 /* one Chat per browser tab: owns the CDP session and serializes asks */
 class Chat {
   history = []; /* messages known to be in the open chat */
@@ -209,6 +272,9 @@ class Chat {
   model = null; /* the model picked on the site (site/model), null = the site's default */
   stopped = false; /* set by interrupt(): the running ask() returns at its next poll */
   busy = false;
+  sent = false; /* the current prompt reached the page */
+  phase = 'send'; /* where the current ask() is */
+  boundUrl = null; /* the chat a client named, while the tab holds it */
   #tail = Promise.resolve();
 
   constructor(site, cdp, opts) {
@@ -217,26 +283,44 @@ class Chat {
     this.opts = opts;
   }
 
+  /* every turn on the page, oldest first: [{ role, content }]. User turns only where the site names them (`user`) */
+  async readTurns() {
+    const { reply, user, drop } = this.site;
+    const turns = await this.cdp.eval(`(() => { const text = ${PAGE_TEXT}; const user = ${JSON.stringify(user ?? null)}, drop = ${JSON.stringify(drop ?? null)};
+      return (${OUTERMOST})(${JSON.stringify(user ? `${reply}, ${user}` : reply)}).map(e => ({ role: user && e.matches(user) ? 'user' : 'assistant', content: text(e, drop), key: (${KEY})(e) })); })()`);
+    /* a message just sent has no key yet: its neighbours' places give its own */
+    let prev = null;
+    for(const t of turns) prev = t.key ??= prev == null ? null : prev + 1;
+    let next = null;
+    for(let i = turns.length; i-- > 0; ) next = turns[i].key ??= next == null ? null : next - 1;
+    return turns;
+  }
+
   readReply() {
-    return this.cdp.eval(`(() => { const n = [...document.querySelectorAll(${JSON.stringify(this.site.reply)})];
+    return this.cdp.eval(`(() => { const n = (${OUTERMOST})(${JSON.stringify(this.site.reply)});
       const last = n[n.length - 1]; if(!last) return { count: 0, text: '' };
-      /* innerText loses the code fences (and keeps the copy-button labels
-         of a code block): put the fences back from the <pre> elements */
-      let text = last.innerText;
-      for(const pre of last.querySelectorAll('pre')) {
-        const code = pre.querySelector('code'), raw = pre.innerText, at = text.indexOf(raw);
-        if(at < 0) continue;
-        const lang = ((code ?? pre).className.match(/language-([\\w+-]+)/) ?? [])[1] ?? '';
-        text = text.slice(0, at) + '\\x60\\x60\\x60' + lang + '\\n' + (code ?? pre).innerText.replace(/\\n$/, '') + '\\n\\x60\\x60\\x60' + text.slice(at + raw.length);
-      }
-      return { count: n.length, text }; })()`);
+      return { count: (${KEY})(last) ?? n.length, text: (${PAGE_TEXT})(last, ${JSON.stringify(this.site.drop ?? null)}) }; })()`);
+  }
+
+  /* scrolls the conversation to its newest turn (up = false) or a page towards the older ones; false at the top */
+  scroll(up) {
+    return this.cdp.eval(`(() => { let e = (${OUTERMOST})(${JSON.stringify(this.site.reply)})[0];
+      while(e && !(e.scrollHeight > e.clientHeight + 5 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement;
+      if(!e) return false;
+      const at = e.scrollTop;
+      e.scrollTop = ${up} ? Math.max(0, at - e.clientHeight * 0.8) : e.scrollHeight;
+      return e.scrollTop != at; })()`);
   }
 
   /* a page in the middle of a navigation has no body (or no execution
      context yet): that is an empty state, not an error */
   pageState() {
     return this.cdp
-      .eval(`({ href: location.href, lines: (document.body?.innerText ?? '').split('\\n').map(l => l.trim()).filter(Boolean) })`)
+      .eval(`(() => { const split = t => (t ?? '').split('\\n').map(l => l.trim()).filter(Boolean);
+        /* chat titles in a sidebar that loads late are no notice of the site */
+        const chat = ${JSON.stringify(`${this.site.input}, ${this.site.reply}`)};
+        const side = new Set([...document.querySelectorAll('nav, aside, [class*=sidebar i], [class*=chat-item i]')].filter(e => !e.querySelector(chat)).flatMap(e => split(e.innerText)));
+        return { href: location.href, lines: split(document.body?.innerText).filter(l => !side.has(l)) }; })()`)
       .catch(() => ({ href: '', lines: [] }));
   }
 
@@ -248,9 +332,17 @@ class Chat {
 
   async waitInput(ms = 20000) {
     const sel = JSON.stringify(this.site.input);
-    for(const end = Date.now() + ms; Date.now() < end; await sleep(300))
+    for(const end = Date.now() + ms; Date.now() < end; await sleep(300)) {
       if(await this.cdp.eval(`!![...document.querySelectorAll(${sel})].find(e => e.offsetParent)`).catch(() => false)) return; /* false while navigating */
-    throw new Error('input field not found, selector outdated? (try: eval)');
+      if(this.cdp.closed) throw unreachable('the connection dropped');
+      this.checkLogin((await this.pageState()).href);
+    }
+    throw new BridgeError('page_changed', 'input field not found, selector outdated? (try: eval)');
+  }
+
+  /* throws when the tab is on a login page */
+  checkLogin(href) {
+    if(href && LOGIN_RE.test(new URL(href).pathname)) throw new SiteRefusal('login', `${this.site.host} wants a login (${href})`, 30);
   }
 
   inputEmpty() {
@@ -278,6 +370,39 @@ class Chat {
     }
     this.model = model;
     this.history = [];
+    this.boundUrl = null;
+  }
+
+  /* opens the chat at `url` (null: find `ref` in the sidebar) unless the tab already shows it; the chat is never
+     replaced by a new one. Returns its URL */
+  async openChat(url, ref, model = null) {
+    this.history = [];
+    this.model = model;
+    this.dirty = true;
+    const want = url ? chatId(url) : null;
+    let { href } = await this.pageState();
+
+    if(!want || chatId(href) != want) {
+      await this.cdp.send('Page.navigate', { url: url ?? this.site.home });
+      await sleep(800);
+      await this.waitInput();
+      ({ href } = await this.pageState());
+      this.checkLogin(href);
+    }
+
+    if(!want || chatId(href) != want) {
+      /* not at its address: the sidebar, which may load late */
+      const { Chats } = await import('./chats.js').catch(e => {
+        throw new BridgeError('chat_not_found', `"${ref}" is not at its address and the sidebar cannot be searched (${e.message})`);
+      });
+      const chats = new Chats(this.cdp, this.site);
+      let found = { ok: false, why: 'the sidebar lists no such chat' };
+      for(let i = 0; i < 10 && !found.ok; i++, await sleep(500)) found = await chats.select(ref).catch(e => ({ ok: false, why: e.message }));
+      if(!found.ok) throw new BridgeError('chat_not_found', `chat "${ref}" not found on ${this.site.host}: ${found.why}`);
+      ({ href } = await this.pageState());
+    }
+
+    return (this.boundUrl = href);
   }
 
   /* open the site's model menu and click the entry whose text contains the model (case-insensitive) */
@@ -351,7 +476,8 @@ class Chat {
       const rect = await at(`(() => { const a = [...document.querySelectorAll(${JSON.stringify(entry)})].find(e => e.offsetParent);
         if(!a) return null; a.scrollIntoView({ block: 'nearest' }); const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       if(!rect) return { ok: false, why: 'the sidebar entry of the chat is not on the page (sidebar closed?)' };
-      if(idIn(await read()) === idIn(title)) return { ok: true };
+      const named = text => (idIn(title) ? idIn(text) === idIn(title) : String(text ?? '').trim().split('\n')[0] === title);
+      if(named(await read())) return { ok: true };
 
       await this.mouse('mouseMoved', rect.x, rect.y);
       await sleep(300);
@@ -391,7 +517,7 @@ class Chat {
       await sleep(150);
       for(const type of ['keyDown', 'keyUp']) await this.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
       await sleep(800);
-      return idIn(await read()) === idIn(title) ? { ok: true } : { ok: false, why: `the sidebar shows "${String(await read()).slice(0, 40)}" after the rename` };
+      return named(await read()) ? { ok: true } : { ok: false, why: `the sidebar shows "${String(await read()).slice(0, 40)}" after the rename` };
     } catch(e) {
       return { ok: false, why: e.message };
     }
@@ -428,7 +554,10 @@ class Chat {
   async *#ask(prompt, o = {}) {
     this.stopped = false;
     this.dirty = true;
+    this.phase = 'send';
+    this.sent = this.resumed = !!o.resume;
     await this.waitInput();
+    if(o.resume) return yield* this.#reply(o.resume, await this.pageState(), prompt, o);
     if(o.files?.length) await this.attach(o.files);
     const before = await this.readReply();
     const start = await this.pageState();
@@ -445,7 +574,12 @@ class Chat {
         if(!e) return false; e.focus(); return e === document.activeElement || e.contains(document.activeElement); })()`);
       if(!focused) {
         await this.clearInput();
+        this.sent = false;
         throw new SiteRefusal('not_accepted', 'the prompt box does not have the focus, not pressing Enter');
+      }
+      if(!tries) {
+        this.sent = true;
+        o.onSend?.(before);
       }
       for(const type of ['keyDown', 'keyUp'])
         await this.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
@@ -458,9 +592,19 @@ class Chat {
 
     if(!(await this.inputEmpty())) {
       await this.clearInput();
+      this.sent = false;
       const st = await this.pageState();
       throw this.refusal(st, seen, prompt, startPath) ?? new SiteRefusal('not_accepted', 'the page did not take the prompt (a dialog in the way? try: eval)');
     }
+
+    yield* this.#reply(before, start, prompt, o);
+  }
+
+  /* the reply that follows `before` = { count, text }, as it grows */
+  async *#reply(before, start, prompt, o) {
+    const seen = new Set(start.lines);
+    const startPath = start.href ? new URL(start.href).pathname : '';
+    this.phase = 'reply';
 
     /* the request's override, else the site's own expected latency, else the bridge's option */
     const timeout = o.timeout ?? this.site.timeout ?? this.opts.timeout;
@@ -471,7 +615,9 @@ class Chat {
       await sleep(400);
       if(this.stopped) return;
       const cur = await this.readReply();
-      if(cur.count <= before.count && cur.text == before.text) {
+      if(this.cdp.closed) throw unreachable('the connection dropped');
+      /* a reopened page may still be loading its older replies */
+      if((o.resume && cur.count < before.count) || (cur.count <= before.count && cur.text == before.text)) {
         const why = this.refusal(await this.pageState(), seen, prompt, startPath);
         if(why) throw why;
         continue;
@@ -482,7 +628,8 @@ class Chat {
         yield last;
       } else if(last && Date.now() - changed >= idle * 1000) return;
     }
-    if(last === null) throw new Error('no reply seen before timeout');
+    if(last === null) throw new BridgeError('reply_timeout', 'no reply seen before timeout');
+    if(o.strict) throw new BridgeError('reply_truncated', 'the reply was still growing at the timeout');
   }
 
   /* a SiteRefusal if the page now says it will not answer, else undefined.
@@ -573,9 +720,33 @@ function planPrompt(messages, chat, model = null, format = 'json') {
   return { prompt: body, fresh: true, sent: messages };
 }
 
+/* what a request adds to a named chat: the messages after its last assistant one (all of them if there is none) */
+function newTurn(messages, format = 'json') {
+  let i = messages.length;
+  while(i-- > 0) if(messages[i].role == 'assistant') break;
+  const sent = messages.slice(i + 1);
+  const prompt = i < 0 ? planPrompt(messages, { held: () => -1 }, null, format).prompt : sent.map(m => line(m, format)).join('\n\n');
+  return { prompt, sent, expected: i < 0 ? null : messages[i] };
+}
+
 /* chats the bridge created, so they can be listed and cleaned up later:
-   ~/.cache/chat-bridge/chats.json, [{ site, url, created }] */
-const CHATS_FILE = `${getenv('HOME') ?? '.'}/.cache/chat-bridge/chats.json`;
+   ~/.cache/chat-bridge/chats.json, [{ site, url, created, id (cb-xxxxxx), session, title, renamed, tries, why,
+   conv (only if made by POST /v1/conversations), metadata, model, and of the last turn of a named chat:
+   turn, prev, before, count, reply, given, delivered }] */
+const CHATS_DIR = `${getenv('HOME') ?? '.'}/.cache/chat-bridge`;
+const CHATS_FILE = `${CHATS_DIR}/chats.json`;
+
+/* a file's content is replaced at once, never half written */
+function replaceFile(path, text) {
+  mkdir(`${getenv('HOME') ?? '.'}/.cache`, 0o755);
+  mkdir(CHATS_DIR, 0o755);
+  mkdir(`${CHATS_DIR}/items`, 0o700);
+  const f = fopen(`${path}.tmp`, 'w');
+  if(!f) throw new Error(`cannot write ${path}`);
+  f.puts(text);
+  f.close();
+  if(rename(`${path}.tmp`, path)) throw new Error(`cannot write ${path}`);
+}
 
 function loadChats() {
   try {
@@ -585,34 +756,189 @@ function loadChats() {
   }
 }
 
-function saveChats(list) {
-  mkdir(`${getenv('HOME') ?? '.'}/.cache`, 0o755);
-  mkdir(`${getenv('HOME') ?? '.'}/.cache/chat-bridge`, 0o755);
-  const f = fopen(CHATS_FILE, 'w');
-  f.puts(JSON.stringify(list, null, 1));
-  f.close();
+const saveChats = list => replaceFile(CHATS_FILE, JSON.stringify(list, null, 1));
+
+/* 16 hex digits of a string (two FNV-1a passes): the ids of a record that was saved without any */
+function hash(text) {
+  const pass = h => {
+    for(let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    return h.toString(16).padStart(8, '0');
+  };
+  return pass(0x811c9dc5) + pass(0x050c5d1f);
+}
+
+/* the ids of a record: its designator and its conversation id, derived from the URL where none is stored */
+const recordId = r => r.id ?? `cb-${hash(r.url ?? '').slice(0, 6)}`;
+const convId = r => r.conv ?? `conv_${hash(r.url ?? '')}`;
+
+/* merges `patch` into the record that `match` finds, or adds one. No await in here, so writers cannot interleave */
+function upsert(match, patch, fresh = {}) {
+  const list = loadChats();
+  let rec = list.find(match);
+  if(!rec) list.push((rec = { created: new Date().toISOString(), id: newId(), ...fresh }));
+  Object.assign(rec, patch);
+  saveChats(list);
+  return rec;
+}
+
+/* a turn the site refused was not answered and will not be: it is typed again when asked again */
+function refusedTurn(chat, e, url) {
+  if(!(e instanceof SiteRefusal) || chat.resumed) return;
+  chat.sent = false;
+  const list = loadChats();
+  const rec = url && list.find(c => c.url == url);
+  if(rec?.turn) {
+    rec.turn = null;
+    saveChats(list);
+  }
+}
+
+/* true for the address of a chat, not the site's home or a login page */
+function isChatUrl(site, href) {
+  return !!href && href.replace(/\/$/, '') != site.home.replace(/\/$/, '') && !LOGIN_RE.test(new URL(href).pathname);
+}
+
+/* the { id, url } a client may name the chat with, null while the site gives it no address */
+function chatRef(site, url) {
+  const id = url && isChatUrl(site, url) ? chatId(url) : null;
+  return id ? { id, url } : null;
 }
 
 /* remember the open chat of a tab (once per URL) and give it its designator in the site's sidebar: the title is
-   cb-xxxxxx plus the session; a rename that did not stick is tried again after the next reply, three times at most */
-async function recordChat(site, name, chat, session = null, noRename = false) {
+   cb-xxxxxx plus the session; a rename that did not stick is tried again after the next reply, three times at most.
+   `patch` is merged into the record. Returns { rec, warning } */
+async function recordChat(site, name, chat, { session = null, noRename = false, conv = null, patch = {} } = {}) {
   const { href } = await chat.pageState();
-  if(!href || href == site.home || href.replace(/\/$/, '') == site.home.replace(/\/$/, '')) return;
-  const list = loadChats();
-  let rec = list.find(c => c.url == href);
-  if(!rec) list.push((rec = { site: name, url: href, created: new Date().toISOString(), id: newId(), session }));
-  rec.id ??= newId();
+  if(!isChatUrl(site, href)) return { rec: null };
 
-  if(site.rename && !noRename && !rec.renamed && (rec.tries ?? 0) < 3) {
-    rec.tries = (rec.tries ?? 0) + 1;
-    rec.title = titleFor(rec.id, rec.session ?? session);
-    const r = await chat.rename(rec.title);
-    rec.renamed = r.ok;
-    if(r.ok) delete rec.why;
-    else rec.why = r.why;
+  const match = c => (conv && convId(c) == conv) || c.url == href;
+  let rec = upsert(match, { ...patch, url: href, site: name }, { session, ...(conv ? { conv } : {}) });
+  let warning;
+
+  /* a chat the client brought along (adopted) keeps its name */
+  if(site.rename && !noRename && !rec.adopted && !rec.renamed && (rec.tries ?? 0) < 3) {
+    const title = rec.title ?? titleFor(recordId(rec), rec.session ?? session);
+    const r = await chat.rename(title);
+    if(!r.ok) warning = `rename: ${r.why}`;
+    rec = upsert(match, { title, tries: (rec.tries ?? 0) + 1, renamed: r.ok, why: r.ok ? undefined : r.why });
   }
 
-  saveChats(list);
+  return { rec, warning };
+}
+
+/* the turns the bridge typed and read, one file per conversation */
+const itemsFile = conv => `${CHATS_DIR}/items/${conv}.json`;
+
+function loadItems(conv) {
+  try {
+    return JSON.parse(loadFile(itemsFile(conv)) ?? '[]');
+  } catch(e) {
+    return [];
+  }
+}
+
+function addItems(conv, messages) {
+  const items = loadItems(conv);
+  for(const m of messages) {
+    const role = m.role == 'tool' ? 'user' : m.role;
+    const text = line(m);
+    items.push({ id: `msg_${hash(`${conv} ${items.length} ${text}`)}`, type: 'message', status: 'completed', role, content: [role == 'assistant' ? { type: 'output_text', text, annotations: [] } : { type: 'input_text', text }] });
+  }
+  replaceFile(itemsFile(conv), JSON.stringify(items));
+}
+
+/* ---- a chat named by the client (x-chat-bridge-chat), see README.md, "Binding a chat" ---- */
+
+/* what the header value names: { url, conv, ref, model, fresh }. url null and not fresh = look in the sidebar */
+function resolveChat(value, name) {
+  const site = ACTIVE[name];
+  const bad = why => new BridgeError('invalid_chat', `x-chat-bridge-chat: ${why}`);
+  if(value == 'new') return { fresh: true, url: null };
+
+  if(/^https?:/.test(value)) {
+    const u = new URL(value);
+    if(u.host != site.host) throw bad(`${value} is not a chat of ${name}`);
+    if(!chatRef(site, value) || !/\d/.test(chatId(value))) throw bad(`${value} is not the address of a chat`);
+    const rec = loadChats().find(c => c.url == value);
+    return { url: value, ref: value, conv: rec ? convId(rec) : null };
+  }
+
+  const list = loadChats();
+  if(value.startsWith('conv_')) {
+    const rec = list.find(c => convId(c) == value);
+    if(!rec) throw new BridgeError('chat_not_found', `no conversation ${value}`);
+    if(rec.site && rec.site != name) throw bad(`${value} is a chat of ${rec.site}`);
+    return { url: rec.url ?? null, ref: rec.url ?? value, conv: value, fresh: !rec.url };
+  }
+
+  const rec = list.find(c => c.site == name && c.url && (recordId(c) == value || chatId(c.url) == value));
+  if(rec) return { url: rec.url, ref: recordId(rec), conv: convId(rec) };
+  return { url: null, ref: value, conv: null };
+}
+
+const squash = t => String(t ?? '').replace(/\s+/g, ' ').trim();
+
+const callsKey = calls => JSON.stringify(calls.map(c => [c.name, Object.entries(c.arguments ?? {}).sort()]));
+
+/* true if the page reply is the assistant message the client holds */
+function sameReply(page, message, tools, rec) {
+  if(squash(page) == squash(line(message))) return true;
+  if(rec && squash(page) == squash(rec.reply) && line(message) == rec.given) return true; /* cut or converted on the way out */
+  if(!message.tool_calls?.length || !tools) return false;
+  const want = message.tool_calls.map(t => ({ name: t.function.name, arguments: JSON.parse(t.function.arguments || '{}') }));
+  return callsKey(extractCalls(page, tools)) == callsKey(want);
+}
+
+/* waits for the turns of an opened chat to stop changing, up to `ms` while `ok` does not hold */
+async function settledTurns(chat, ok, ms = 10000) {
+  let turns = [],
+    prev = null,
+    same = 0;
+
+  for(const end = Date.now() + ms; ; await sleep(300)) {
+    await chat.scroll(false);
+    turns = await chat.readTurns();
+    const key = JSON.stringify(turns);
+    same = key == prev ? same + 1 : 0;
+    prev = key;
+    if((same >= 4 && ok(turns)) || Date.now() >= end) return turns;
+  }
+}
+
+/* the turns further back than `turns`, scrolled into view until `found` or the start of the chat. Only for a
+   site that keys its messages: elsewhere the page already holds everything */
+async function olderTurns(chat, turns, found) {
+  if(!turns.length || turns.some(t => t.key == null) || found(turns)) return turns;
+  const all = new Map(turns.map(t => [t.key, t]));
+  const ordered = () => [...all.values()].sort((a, b) => a.key - b.key);
+
+  while(!found(ordered()) && (await chat.scroll(true))) {
+    await sleep(400);
+    for(const t of await chat.readTurns()) all.set(t.key, t);
+  }
+  await chat.scroll(false);
+  return ordered();
+}
+
+/* checks that the opened chat ends where the client's conversation does, else throws chat_ahead or chat_mismatch */
+async function verifyChat(chat, expected, rec, tools) {
+  const replies = turns => turns.filter(t => t.role == 'assistant');
+  const ends = turns => {
+    const last = replies(turns).pop();
+    return expected ? !!last && sameReply(last.content, expected, tools, rec) : !last;
+  };
+  let turns = await settledTurns(chat, ends);
+
+  if(ends(turns)) return;
+  if(!replies(turns).length) throw new BridgeError('page_changed', 'the chat shows no reply (not loaded, or the reply selector is outdated)');
+
+  const known = t => !!expected && t.role == 'assistant' && sameReply(t.content, expected, tools, rec);
+  turns = await olderTurns(chat, turns, list => list.some(known));
+  let i = turns.length;
+  while(i-- > 0) if(known(turns[i])) break;
+  if(expected && i < 0) throw new BridgeError('chat_mismatch', 'the chat does not contain the last reply of this conversation');
+
+  throw new BridgeError('chat_ahead', 'the chat has turns this conversation does not know', { turns: turns.slice(i + 1).map(({ role, content }) => ({ role, content })) });
 }
 
 /* what the bridge counts per site, kept in $CHAT_BRIDGE_STATE (default ~/.cache/chat-bridge/state.json) together
@@ -730,13 +1056,33 @@ class Bridge {
     return `http://${this.o.host}:${this.o.port}${path}`;
   }
 
-  /* chrome omits the port in the ws urls when asked by Host: header */
+  /* chrome builds the ws urls from the Host: header, which may lack the port or be mangled (an IPv6 address):
+     use the address the browser was reached at */
   ws(u) {
-    return /:\d+\//.test(u) ? u : u.replace(/^(ws:\/\/[^\/]+)/, `$1:${this.o.port}`);
+    return u.replace(/^ws:\/\/[^\/]+/, `ws://${this.o.host}:${this.o.port}`);
+  }
+
+  async browserJson(path) {
+    try {
+      return await (await fetch(this.url(path))).json();
+    } catch(e) {
+      throw unreachable(`${this.o.host}:${this.o.port}: ${e.message}`);
+    }
   }
 
   async tabs() {
-    return (await (await fetch(this.url('/json'))).json()).filter(t => t.type == 'page');
+    return (await this.browserJson('/json')).filter(t => t.type == 'page');
+  }
+
+  locks = new Map(); /* chat URL -> the end of its queue */
+
+  /* one request at a time per named chat; returns the release */
+  async lock(key) {
+    const prev = this.locks.get(key);
+    let release;
+    this.locks.set(key, new Promise(r => (release = r)));
+    await prev;
+    return release;
   }
 
   siteOf(tab) {
@@ -795,8 +1141,8 @@ class Bridge {
         return chat;
       }
     }
-    if(!this.#browser) {
-      const v = await (await fetch(this.url('/json/version'))).json();
+    if(!this.#browser || this.#browser.closed) {
+      const v = await this.browserJson('/json/version');
       this.#browser = new CDP();
       await this.#browser.open(this.ws(v.webSocketDebuggerUrl));
     }
@@ -810,15 +1156,17 @@ class Bridge {
   /* a free chat for the request: one already holding its history, else
      any idle one (reset to a fresh chat), else a new tab up to --max,
      else wait for one to be released */
-  async acquire(name, messages, model = null) {
+  async acquire(name, messages, model = null, url = null) {
     if(!ACTIVE[name]) throw new Error(`unknown model, use one of: ${Object.keys(ACTIVE).join(', ')}`);
     for(;;) {
       if(!this.pool.has(name)) this.pool.set(name, []);
       const pool = this.pool.get(name); /* same array throughout, open() awaits */
       for(let i = pool.length; i-- > 0; ) if(pool[i].cdp.closed) pool.splice(i, 1);
       const free = pool.filter(c => !c.busy);
-      /* the chat holding the history, else an idle one that already has the model, else any idle one */
-      let chat = free.find(c => c.continues(messages, model)) ?? free.find(c => c.model === model) ?? free[0];
+      /* the chat holding the history, else an idle one that already has the model, else any idle one; a tab holding
+         a named chat only when no other can be had */
+      const plain = free.filter(c => !c.boundUrl);
+      let chat = url ? (free.find(c => c.boundUrl == url) ?? plain[0]) : (plain.find(c => c.continues(messages, model)) ?? plain.find(c => c.model === model) ?? plain[0]);
       if(!chat && pool.length + (this.opening.get(name) ?? 0) < this.o.max) {
         this.opening.set(name, (this.opening.get(name) ?? 0) + 1);
         try {
@@ -828,6 +1176,7 @@ class Bridge {
         }
         pool.push(chat);
       }
+      chat ??= free[0];
       if(chat) {
         chat.busy = true;
         return chat;
@@ -1122,8 +1471,9 @@ const json = (o, status = 200, headers = {}) => new Response(JSON.stringify(o), 
 
 /* the OpenAI error shape for a refusing site; clients read the status, `code` and Retry-After */
 function refusalResponse(err, retry = err.retry, extra = {}) {
-  const r = REFUSALS[err.kind] ?? REFUSALS.not_accepted;
-  return json({ error: { message: err.message, type: r.type, code: r.code, param: null } }, r.status, { ...(retry ? { 'retry-after': String(Math.ceil(retry)) } : {}), ...extra });
+  const f = failure(err);
+  if(retry) f.body.error.retry_after = Math.ceil(retry);
+  return json(f.body, f.status, { ...(retry ? { 'retry-after': String(Math.ceil(retry)) } : {}), ...extra });
 }
 
 /* how much of a growing reply may be sent on while the request has tools: everything before what could be the start
@@ -1170,6 +1520,140 @@ function limiter(body) {
   };
   limit.hold = Math.max(0, ...stops.map(x => x.length - 1)); /* a stop string may arrive split over two polls */
   return limit;
+}
+
+/* a record as GET /v1/chats lists it */
+const listed = r => ({ id: recordId(r), conversation: convId(r), model: r.model ?? r.site, site: r.site, title: r.title ?? null, url: r.url ?? null, created: r.created, session: r.session ?? null, renamed: !!r.renamed, ...(r.why ? { why: r.why } : {}) });
+
+/* GET /v1/chats[?model=] */
+function listChats(bridge, model) {
+  let site = null;
+  if(model && !model.startsWith('auto')) {
+    const r = resolveModel(model);
+    if(r.error) return json({ error: { message: r.error.message, type: 'invalid_request_error', code: r.error.code, param: 'model' } }, r.error.status);
+    site = r.site;
+  } else if(model && !bridge.models().some(m => m.id == model)) return json({ error: { message: `unknown model "${model}"`, type: 'invalid_request_error', code: 'model_not_found', param: 'model' } }, 404);
+
+  const chats = loadChats().filter(r => (!site || r.site == site) && !(r.url && LOGIN_RE.test(new URL(r.url).pathname)));
+  return json({ object: 'list', data: chats.map(listed) });
+}
+
+/* a record in the shape of an OpenAI conversation */
+function conversation(r) {
+  const l = listed(r);
+  const metadata = { ...r.metadata };
+  for(const k of ['model', 'title', 'url', 'session']) if(l[k]) metadata[k] = String(l[k]);
+  return { id: l.conversation, object: 'conversation', created_at: Math.floor(Date.parse(r.created) / 1000), metadata };
+}
+
+const badRequest = (message, code = 'invalid_value', status = 400) => json({ error: { message, type: 'invalid_request_error', code, param: null } }, status);
+
+/* metadata of a request body: a plain object of strings, else null */
+const stringMap = m => (m && typeof m == 'object' && !Array.isArray(m) && Object.values(m).every(v => typeof v == 'string') ? m : null);
+
+/* gives the chat of record `r` the title on its site; returns why not */
+async function retitle(bridge, r, title) {
+  if(!ACTIVE[r.site]?.rename || !r.url) return 'the site has no rename';
+  const unlock = await bridge.lock(r.url);
+  let chat;
+  try {
+    chat = await bridge.acquire(r.site, [], null, r.url);
+    await chat.openChat(r.url, recordId(r));
+    const x = await chat.rename(title);
+    return x.ok ? null : x.why;
+  } catch(e) {
+    return e.message;
+  } finally {
+    if(chat) bridge.release(chat);
+    unlock();
+  }
+}
+
+/* pins or unpins the chat of record `r` in its site's sidebar; returns why not */
+async function repin(bridge, r, on) {
+  if(!r.url) return 'the chat has no address yet';
+  const unlock = await bridge.lock(r.url);
+  let chat;
+  try {
+    const { Chats } = await import('./chats.js');
+    chat = await bridge.acquire(r.site, [], null, r.url);
+    await chat.openChat(r.url, recordId(r));
+    const x = await new Chats(chat.cdp, chat.site).pin(r.url, on);
+    return x.ok ? null : x.why;
+  } catch(e) {
+    return e.message;
+  } finally {
+    if(chat) bridge.release(chat);
+    unlock();
+  }
+}
+
+/* POST /v1/conversations, GET|POST|DELETE /v1/conversations/{id}, GET /v1/conversations/{id}/items */
+async function conversations(bridge, req, url) {
+  const [, , id, sub, rest] = url.pathname.replace(/^\/v1/, '').split('/'); /* '', 'conversations', id, 'items' */
+  const body = req.method == 'POST' ? await req.json().catch(() => null) : {};
+  if(!body) return badRequest('invalid JSON');
+
+  if(!id) {
+    if(req.method != 'POST') return badRequest('listing is GET /v1/chats', 'not_found', 404);
+    if(body.items?.length) return badRequest('items are not supported: the bridge would have to type them into a site', 'unsupported_items');
+    const metadata = body.metadata == null ? {} : stringMap(body.metadata);
+    if(!metadata) return badRequest('metadata must map strings to strings');
+    let site = null;
+    if(metadata.model) {
+      site = resolveModel(metadata.model).site;
+      if(!site) return badRequest(`unknown model "${metadata.model}"`, 'model_not_found', 404);
+    }
+    const conv = `conv_${hash(`${Date.now()} ${Math.random()}`)}`;
+    const rec = upsert(c => c.conv == conv, { conv, site, url: null, metadata, ...(metadata.title ? { title: metadata.title } : {}), ...(metadata.model ? { model: metadata.model } : {}), ...(metadata.session ? { session: metadata.session } : {}) });
+    return json(conversation(rec));
+  }
+
+  const match = c => convId(c) == id;
+  let rec = loadChats().find(match);
+  if(!rec || rest !== undefined) return badRequest(`no conversation ${id}`, 'not_found', 404);
+
+  if(sub == 'items' && req.method == 'GET') {
+    const limit = Math.min(100, Math.max(1, +url.searchParams.get('limit') || 20));
+    const all = loadItems(id);
+    if(url.searchParams.get('order') != 'asc') all.reverse();
+    const after = url.searchParams.get('after');
+    const from = after ? all.findIndex(x => x.id == after) + 1 : 0;
+    const data = all.slice(from, from + limit);
+    return json({ object: 'list', data, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null, has_more: from + limit < all.length });
+  }
+  if(sub !== undefined) return badRequest('not found', 'not_found', 404);
+
+  if(req.method == 'GET') return json(conversation(rec));
+
+  if(req.method == 'DELETE') {
+    /* the record and its cached turns only: the chat stays on its site */
+    saveChats(loadChats().filter(c => !match(c)));
+    remove(itemsFile(id));
+    return json({ id, object: 'conversation.deleted', deleted: true });
+  }
+
+  if(req.method == 'POST') {
+    const metadata = stringMap(body.metadata);
+    if(!metadata) return badRequest('metadata must map strings to strings');
+    const { model, url: address, session, title, pinned, ...own } = metadata; /* model, url and session are the bridge's */
+    const warnings = [];
+    if(title && title != rec.title) {
+      const why = rec.url ? await retitle(bridge, rec, title) : null;
+      if(why) warnings.push(`rename: ${why}`);
+      else upsert(match, { title, renamed: true });
+    }
+    if(pinned !== undefined) {
+      const why = await repin(bridge, rec, pinned == 'true');
+      if(why) warnings.push(`pin: ${why}`);
+    }
+    /* what was pinned stays listed unless the site now says otherwise */
+    const was = warnings.some(w => w.startsWith('pin')) || pinned === undefined ? rec.metadata?.pinned : pinned;
+    rec = upsert(match, { metadata: was === undefined ? own : { ...own, pinned: was } });
+    return json(conversation(rec), 200, warnings.length ? { 'x-chat-bridge-warning': warnings.join('; ').replace(/[^\x20-\x7e]+/g, ' ') } : {});
+  }
+
+  return badRequest('not found', 'not_found', 404);
 }
 
 function completions(bridge) {
@@ -1230,38 +1714,113 @@ function completions(bridge) {
       return refusalResponse(cool.err, (cool.until - Date.now()) / 1000, { 'x-routed-via': via });
     }
 
-    let chat, gen, full, fresh;
-    try {
-      chat = await bridge.acquire(name, messages, pick);
-      current = chat;
-      const plan = planPrompt(messages, chat, pick, format);
-      fresh = plan.fresh;
-      const send = attachmentParts(plan.sent).length ? files.slice(files.length - attachmentParts(plan.sent).length) : [];
-      if(send.length && !force && !ACTIVE[name]?.capabilities?.vision) {
-        bridge.release(chat);
-        fail('attachments_not_supported');
-        return json({ error: { message: `${name} is not marked as taking attachments (capabilities.vision), the request has images, audio or files`, type: 'invalid_request_error', code: 'attachments_not_supported' } }, 400);
+    let chat, gen, full, fresh, bound, turn, plan, unlock;
+    let ref = null; /* { id, url } of the chat, for error.chat and the headers */
+    const release = () => {
+      if(chat) bridge.release(chat);
+      unlock?.();
+      chat = unlock = null;
+    };
+    /* the response of a failure that happened before any reply text */
+    const failed = (e, headers = {}) => {
+      const f = failure(e, { chat, ref });
+      if(e instanceof SiteRefusal) bridge.refused(name, e);
+      fail(e instanceof SiteRefusal ? e.kind : f.body.error.code, e.message);
+      return json(f.body, f.status, { ...(f.retry ? { 'retry-after': String(Math.ceil(f.retry)) } : {}), ...headers });
+    };
+    /* what is remembered of the chat after a turn; msg is the assistant message the client got (null: it got none).
+       Returns { warning } */
+    const record = async (reply, msg) => {
+      const patch = { model: pick ? `${name}/${pick}` : name };
+      /* the first turn of a new chat has nothing before it */
+      if(bound?.fresh) Object.assign(patch, { prev: '', before: '', count: 0 });
+      if(bound?.adopted) patch.adopted = true;
+      if(bound) Object.assign(patch, { turn: chat.sent ? turn.prompt : null, reply: msg ? reply : null, given: msg ? line(msg) : null, delivered: !!msg });
+      try {
+        /* a new chat gets its address a moment after the first prompt */
+        if(bound?.fresh && chat.sent) for(let i = 0; i < 33 && !chatRef(ACTIVE[name], (await chat.pageState()).href); i++) await sleep(300);
+        const { rec, warning } = await recordChat(ACTIVE[name], name, chat, { session: ctx.session, noRename: bridge.o.noRename, conv: bound?.conv, patch });
+        ref = chatRef(ACTIVE[name], rec?.url) ?? ref;
+        if(bound && rec) chat.boundUrl = rec.url;
+        if(rec && msg) addItems(convId(rec), [...(bound ? turn.sent : plan.sent.filter(m => !plan.fresh || m.role != 'assistant')), msg]);
+        return { warning: warning ?? (bound && !ref ? 'the site gives this chat no address, it cannot be named again' : undefined) };
+      } catch(e) {
+        console.log(`chat-bridge: chat not recorded: ${e.message}`);
+        return { warning: `the chat was not recorded: ${e.message}` };
       }
+    };
+    const chatHeaders = warning => ({
+      ...(bound && ref ? { 'x-chat-bridge-chat-id': ref.id, 'x-chat-bridge-chat-url': ref.url } : {}),
+      ...(warning ? { 'x-chat-bridge-warning': String(warning).replace(/[^\x20-\x7e]+/g, ' ') } : {}),
+    });
+
+    try {
+      const named = req.headers.get('x-chat-bridge-chat');
+      if(named) {
+        bound = resolveChat(named, name);
+        ref = chatRef(ACTIVE[name], bound.url);
+        if(!bound.fresh) unlock = await bridge.lock(bound.url ?? `${name} ${bound.ref}`);
+      }
+
+      chat = await bridge.acquire(name, messages, pick, bound?.url);
+      chat.sent = false;
+      chat.phase = 'find';
+      current = chat;
+
+      let resume, expected, rec;
+      if(bound && !bound.fresh) {
+        const url = await chat.openChat(bound.url, bound.ref, pick);
+        ref = chatRef(ACTIVE[name], url);
+        rec = loadChats().find(c => c.url == url);
+        if(rec) bound.conv = convId(rec);
+        else bound.adopted = true;
+        turn = newTurn(messages, format);
+        ({ expected } = turn);
+        if(!turn.sent.length) throw new BridgeError('invalid_chat', 'no message after the last assistant one', { phase: 'send' });
+        /* the same turn again, its reply never reached the client: read it, do not type */
+        const prev = expected ? line(expected) : '';
+        if(rec?.turn === turn.prompt && rec.prev === prev && !(rec.delivered && rec.given === prev)) {
+          await settledTurns(chat, () => true, 5000);
+          resume = { count: rec.count, text: rec.before };
+        } else {
+          chat.phase = 'verify';
+          await verifyChat(chat, expected, rec, tools);
+        }
+        plan = { prompt: turn.prompt, fresh: false, sent: turn.sent };
+      } else {
+        plan = planPrompt(messages, bound ? { held: () => -1 } : chat, pick, format);
+        if(bound) turn = { prompt: plan.prompt, sent: plan.sent, expected: null };
+      }
+
+      fresh = plan.fresh;
+      const send = !resume && attachmentParts(plan.sent).length ? files.slice(files.length - attachmentParts(plan.sent).length) : [];
+      if(send.length && !force && !ACTIVE[name]?.capabilities?.vision) throw new BridgeError('attachments_not_supported', `${name} is not marked as taking attachments (capabilities.vision), the request has images, audio or files`);
       if(plan.fresh) await chat.newChat(pick);
       const body = tools ? plan.prompt + TOOL_REMINDER(format) : plan.prompt;
       full = plan.fresh && tools ? `${toolPreamble(tools, format)}\n\n${body}` : body;
       const max = ACTIVE[name]?.maxPrompt;
-      if(ctx.attempts.length && full.length > bridge.o.maxReplay) {
-        bridge.release(chat);
+      if(!resume && ctx.attempts.length && full.length > bridge.o.maxReplay) {
+        const e = new BridgeError('context_length_exceeded', `the conversation is ${full.length} characters, more than the ${bridge.o.maxReplay} the bridge replays on another site after a failure (--max-replay)`);
+        const res = failed(e);
         fail('replay_too_long');
-        return json({ error: { message: `the conversation is ${full.length} characters, more than the ${bridge.o.maxReplay} the bridge replays on another site after a failure (--max-replay)`, type: 'invalid_request_error', code: 'context_length_exceeded' } }, 400);
+        release();
+        return res;
       }
-      if(max && full.length > max) {
-        bridge.release(chat);
+      if(!resume && max && full.length > max) {
+        const res = failed(new BridgeError('context_length_exceeded', `${name} takes at most ${max} characters per message, this prompt has ${full.length}`));
         fail('too_long');
-        return json({ error: { message: `${name} takes at most ${max} characters per message, this prompt has ${full.length}`, type: 'invalid_request_error', code: 'context_length_exceeded' } }, 400);
+        release();
+        return res;
       }
-      gen = chat.ask(full, { ...over, files: send });
+
+      /* saved before Enter, so a bridge that dies now does not type the turn twice */
+      const onSend = bound && !bound.fresh && rec ? before => upsert(c => c.url == rec.url, { turn: turn.prompt, prev: expected ? line(expected) : '', before: before.text, count: before.count, reply: null, given: null, delivered: false }) : undefined;
+      gen = chat.ask(full, { ...over, files: send, resume, onSend, strict: !!bound });
     } catch(e) {
-      if(chat) bridge.release(chat);
-      bridge.stats.record(name, { ok: false, ms: Date.now() - t0, promptChars: full?.length, kind: 'error', message: e.message });
-      fail('error', e.message);
-      return json({ error: { message: e.message } }, 502);
+      bridge.stats.record(name, { ok: false, ms: Date.now() - t0, promptChars: full?.length, kind: e.kind ?? 'error', message: e.message });
+      const res = failed(e);
+      release();
+      return res;
     }
 
     /* the counters of the site: one record per request that reached it */
@@ -1289,7 +1848,11 @@ function completions(bridge) {
       return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion, estimated: true };
     };
     const chunk = (delta, finish = null) => `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-    const remember = msg => (chat.history = [...messages, msg]);
+    const remember = msg => {
+      if(!bound) chat.history = [...messages, msg];
+    };
+    /* the client went away: a named chat is left to finish, the reply is read on the next request */
+    const abandon = () => (bound ? Promise.resolve() : chat.abandon());
 
     /* the reply text -> an assistant message, with tool_calls if it has any */
     const toMessage = text => {
@@ -1305,18 +1868,18 @@ function completions(bridge) {
       } catch(e) {
         chat.history = [];
         done(false, '', e);
-        fail(e.kind ?? 'timeout', e.message);
-        if(e instanceof SiteRefusal) {
-          bridge.refused(name, e);
-          return refusalResponse(e, e.retry, hdr());
-        }
-        return json({ error: { message: e.message } }, 504);
-      } finally {
-        if(cancelled) await chat.abandon();
-        else await recordChat(ACTIVE[name], name, chat, ctx.session, bridge.o.noRename).catch(() => {});
-        bridge.release(chat);
+        if(bound) refusedTurn(chat, e, ref?.url);
+        if(chat.sent) await record(text, null);
+        const res = failed(e, hdr());
+        release();
+        return res;
       }
-      if(cancelled) return json({ error: { message: 'the client closed the request' } }, 499);
+      if(cancelled) {
+        if(bound) await record(text, null);
+        await abandon();
+        release();
+        return json({ error: { message: 'the client closed the request' } }, 499);
+      }
       done(true, text);
       let msg = toMessage(text);
       let finish = msg.tool_calls ? 'tool_calls' : 'stop';
@@ -1330,7 +1893,10 @@ function completions(bridge) {
           chat.history = [];
         }
       }
-      return json({ id, object: 'chat.completion', created, model, choices: [{ index: 0, message: msg, finish_reason: finish }], usage: usageOf(text) }, 200, hdr());
+      const { warning } = await record(text, msg);
+      const res = json({ id, object: 'chat.completion', created, model, choices: [{ index: 0, message: msg, finish_reason: finish }], usage: usageOf(text) }, 200, { ...hdr(), ...chatHeaders(warning) });
+      release();
+      return res;
     }
 
     /* wait for the first reply text, so a refusal can still be a real
@@ -1340,20 +1906,20 @@ function completions(bridge) {
       first = await gen.next();
     } catch(e) {
       chat.history = [];
-      bridge.release(chat);
       done(false, '', e);
-      fail(e.kind ?? 'timeout', e.message);
-      if(e instanceof SiteRefusal) {
-        bridge.refused(name, e);
-        return refusalResponse(e, e.retry, hdr());
-      }
-      return json({ error: { message: e.message } }, 504);
+      if(bound) refusedTurn(chat, e, ref?.url);
+      if(chat.sent) await record('', null);
+      const res = failed(e, hdr());
+      release();
+      return res;
     }
     if(cancelled) {
-      await chat.abandon();
-      bridge.release(chat);
+      if(bound) await record('', null);
+      await abandon();
+      release();
       return json({ error: { message: 'the client closed the request' } }, 499);
     }
+    if(bound) ref = chatRef(ACTIVE[name], (await chat.pageState()).href) ?? ref;
     /* leaving this generator early (a cut, a cancel) must finish gen too, or the tab's queue never frees */
     const replies = (async function* () {
       try {
@@ -1396,52 +1962,65 @@ function completions(bridge) {
               }
             }
             if(cancelled) {
-              await chat.abandon();
-              bridge.release(chat);
+              if(bound) await record(text, null);
+              await abandon();
+              release();
               try {
                 c.close();
               } catch(e) {}
               return;
             }
             done(true, text);
-            let finish = cut;
+            let finish = cut,
+              given;
             if(!cut) {
               const msg = toMessage(text);
               if(msg.tool_calls) {
                 emit(chunk({ tool_calls: msg.tool_calls.map((t, index) => ({ index, ...t })) }));
                 finish = 'tool_calls';
+                given = msg;
                 remember(msg);
               } else {
                 const v = view(text, true);
                 if(v.text.length > sent.length && v.text.startsWith(sent)) emit(chunk({ content: v.text.slice(sent.length) }));
                 finish = v.finish ?? 'stop';
                 sent = v.text;
+                given = { role: 'assistant', content: v.text };
                 remember({ role: 'assistant', content: text });
                 if(v.finish) chat.history = [];
               }
             } else {
-              await chat.abandon();
+              given = { role: 'assistant', content: sent };
+              await abandon();
             }
-            emit(chunk({}, finish) + `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [], usage: usageOf(sent || text) })}\n\n` + 'data: [DONE]\n\n');
+            const { warning } = await record(text, given);
+            const named = bound || warning ? { chat_bridge: { ...(bound ? { chat: ref } : {}), ...(warning ? { warning } : {}) } } : {};
+            emit(chunk({}, finish) + `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [], usage: usageOf(sent || text), ...named })}\n\n` + 'data: [DONE]\n\n');
           } catch(e) {
             chat.history = [];
             done(false, sent, e);
             if(e instanceof SiteRefusal) bridge.refused(name, e);
-            emit(`data: ${JSON.stringify({ error: { message: e.message, ...(REFUSALS[e.kind] ? { type: REFUSALS[e.kind].type, code: REFUSALS[e.kind].code } : {}) } })}\n\n`);
+            if(bound) refusedTurn(chat, e, ref?.url);
+            if(chat.sent) await record(text, null);
+            emit(`data: ${JSON.stringify(failure(e, { chat, ref }).body)}\n\n`);
           }
-          bridge.release(chat);
+          release();
           try {
             c.close();
           } catch(e) {}
         },
         cancel,
       }),
-      { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', ...hdr() } },
+      { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', ...hdr(), ...chatHeaders() } },
     );
     };
 
     const session = req.headers.get('x-session-id') ?? req.headers.get('x-chat-bridge-conversation');
     const auto = /^auto(?::(smart|fast|reliable|cheap|balanced))?$/.exec(model);
+    if(auto && req.headers.get('x-chat-bridge-chat')) {
+      const f = failure(new BridgeError('invalid_chat', `a named chat needs a site as model, not "${model}"`));
+      return json(f.body, f.status);
+    }
     if(!auto) {
       const r = resolveModel(model);
       if(r.error) return json({ error: { message: r.error.message, type: 'invalid_request_error', code: r.error.code, param: 'model' } }, r.error.status);
@@ -1455,6 +2034,7 @@ function completions(bridge) {
     for(const name of bridge.route(auto[1] ?? 'balanced', { tools: !!tools, session, vision: !!files.length })) {
       ctx.failed = null;
       const res = await attempt(name, ctx);
+      if(ctx.failed?.kind == 'browser_unreachable') return res;
       if(!ctx.failed) {
         if(session) bridge.sticky.set(session, name);
         return res;
@@ -1515,13 +2095,14 @@ async function main() {
     if(arg == 'forget') {
       const keep = list.filter(c => o.rest[2] && c.site != o.rest[2]);
       saveChats(keep);
+      for(const c of list) if(!keep.includes(c)) remove(itemsFile(convId(c)));
       console.log(`forgot ${list.length - keep.length} of ${list.length} records`);
       return;
     }
     const per = {};
     for(const c of list) {
       per[c.site] = (per[c.site] ?? 0) + 1;
-      console.log(`${c.site}\t${c.created}\t${c.id ?? '-'}\t${c.renamed ? c.title : c.why ? `(not renamed: ${c.why})` : '-'}\t${c.url}`);
+      console.log(`${c.site}\t${c.created}\t${recordId(c)}\t${c.renamed ? c.title : c.why ? `(not renamed: ${c.why})` : '-'}\t${c.url}`);
     }
     console.log(Object.entries(per).map(([k, v]) => `${k}: ${v}`).join(', ') || 'no chats recorded');
     return;
@@ -1558,9 +2139,11 @@ async function main() {
         hostname: '127.0.0.1',
         port: o.listen,
         async fetch(req) {
-          const path = new URL(req.url).pathname.replace(/^\/v1/, '');
+          const url = new URL(req.url);
+          const path = url.pathname.replace(/^\/v1/, '');
           if(path == '/models') return json({ object: 'list', data: bridge.models() });
-          if(path == '/chats') return json({ object: 'list', data: loadChats() });
+          if(path == '/chats') return listChats(bridge, url.searchParams.get('model'));
+          if(path == '/conversations' || path.startsWith('/conversations/')) return conversations(bridge, req, url);
           if(path == '/usage') return json(bridge.usage());
           if(path == '/providers') return json(bridge.providers());
           if(path == '/quota-forecast') return json(bridge.forecast());

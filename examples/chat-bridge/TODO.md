@@ -1,5 +1,16 @@
 # chat-bridge TODO
 
+## Chat binding for the phalanx web planner (2026-12-25, requested by the session phalanx-x)
+
+Spec: ~/Sources/phalanx/doc/web-planner-design.md; rules as decided here: README "Binding a chat", "Errors".
+
+1. [done 2026-12-25] error codes and fields
+2. [done 2026-12-25] `x-chat-bridge-chat` binding, saved per chat, resume; `/v1/chats?model=`;
+   `/v1/conversations`. Cause of unnamed records: `recordChat` ran only for non-streamed replies
+3. [open] sidebar, see README "What works per site": qwen rename (entries without address, `Chat.rename()`
+   should use `Chats.rename()`), chatgpt and mistral rename and pin, live run of pin; live run of kimi, duck, deepai
+4. [done 2026-12-25] CMakeLists.txt `install_example(chat-bridge ...)` installs chats.js
+
 ## Open threads (2026-12-10)
 
 1. [done 2026-12-10] XML tool calls (`toolFormat`), README "Tool call formats":

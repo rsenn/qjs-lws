@@ -3,10 +3,12 @@
  * No imports of its own (installed next to chat-bridge.js, like history.js). See README.md, "Naming the chats".
  */
 
-/** the chat id of a chat page URL: its last path segment, null for a site's home or a short segment */
+/** the chat id of a chat page URL: its ?chatID=, # part or last path segment, null for a site's home or a short segment */
 export function chatId(href) {
   try {
-    const seg = new URL(href).pathname.split('/').filter(Boolean).pop();
+    const u = new URL(href);
+    /* duck keeps it in ?chatID=, deepai behind the # */
+    const seg = /[?&]chatID=([^&#]+)/.exec(u.search)?.[1] ?? (u.hash.slice(1) || u.pathname.split('/').filter(Boolean).pop());
     return seg && seg.length >= 6 ? seg : null;
   } catch(e) {
     return null;

@@ -27,6 +27,10 @@
      [[medium]] a 120 character answer, about 1.5 s: w01 w02 ... w30
      [[slow]]   a 1200 character answer, about 16 s
      [[late]]   a sentence, then a tool_call block
+     [[mute]]   takes the prompt and never answers
+     [[title]]  answers, and a sidebar chat title about a limit appears
+     [[once]]   with [[limit]]: only the first time (localStorage keeps count)
+                (localStorage fakeignore = 1 takes no prompt at all)
    selftest.js talks to it like to a model, without markers: it remembers "code word: W" for as long as the page
    lives (a new chat forgets it), calls get_secret_number (json, or xml when the prompt shows <function=), names the
    result of a tool round, and says "green" to an image.
@@ -83,13 +87,55 @@ function add(className, content) {
   const d = document.createElement('div');
   d.className = className;
   d.textContent = content;
-  log.appendChild(d);
+  append(d);
   return d;
 }
 
 /* ?names=1: a site that gives a chat its own address after the first prompt and lists it in a sidebar, where a
    person renames it: hover the entry, "...", Rename, type, Enter (what the bridge does to put its designator in) */
 const names = new URLSearchParams(location.search).get('names') || location.pathname.startsWith('/c/');
+/* localStorage fakevirtual = 1: like deepseek, only four messages are on the page, those at the scroll position,
+   each keyed by its place in the chat */
+const virtual = !!localStorage.getItem('fakevirtual'),
+  ROW = 40,
+  items = [];
+if(virtual) log.style = `height:${4 * ROW}px;overflow:auto`;
+
+function render() {
+  const first = Math.max(0, Math.min(Math.floor(log.scrollTop / ROW), items.length - 4));
+  const space = n => Object.assign(document.createElement('div'), { style: `height:${n * ROW}px` });
+  log.replaceChildren(space(first), ...items.slice(first, first + 4), space(Math.max(0, items.length - first - 4)));
+}
+if(virtual) log.onscroll = render;
+
+function append(e, fresh = true) {
+  if(!virtual) return log.appendChild(e);
+  e.style = `height:${ROW}px;overflow:hidden;margin:0`;
+  const at = items.push(e);
+  /* as deepseek does, a prompt just sent has a key of -2 until the chat is loaded again */
+  e.dataset.virtualListItemKey = fresh && e.className == 'user' ? -2 : at;
+  render();
+  log.scrollTop = log.scrollHeight;
+}
+
+/* a chat keeps its turns, so a reload or a later visit shows them; localStorage fakelate = ms delays that,
+   fakelogin = 1 sends every page to /sign_in, an unknown chat id goes back to the start page */
+const logKey = () => 'log:' + location.pathname;
+const keep = () => names && location.pathname.startsWith('/c/') && localStorage.setItem(logKey(), virtual ? items.map(e => e.outerHTML).join('') : log.innerHTML);
+function restore() {
+  const saved = localStorage.getItem(logKey()) ?? '';
+  if(!virtual) return (log.innerHTML = saved);
+  const box = document.createElement('div');
+  box.innerHTML = saved;
+  items.length = 0;
+  for(const e of [...box.children]) append(e, false);
+}
+
+if(localStorage.getItem('fakelogin')) {
+  if(location.pathname != '/sign_in') location.replace('/sign_in');
+  else box.remove();
+}
+
 /* the sidebar is kept in localStorage, like a real site keeps its history: [{ id, title }] */
 const store = () => JSON.parse(localStorage.getItem('fakechats') ?? '[]');
 const save = l => localStorage.setItem('fakechats', JSON.stringify(l));
@@ -101,7 +147,7 @@ function sidebar(fresh) {
     side = document.createElement('div');
     side.id = 'side';
     side.style = 'position:fixed;right:0;top:0;width:240px;height:100%;background:#eee';
-    side.innerHTML = `<style>#side .row{display:flex;align-items:center;height:32px;padding:0 8px}#side .row .more{visibility:hidden}#side .row:hover .more{visibility:visible}#side .menu{background:#fff;border:1px solid #999;position:absolute;right:0}#side .menu div{padding:6px 12px}</style><div class="menu" role="menu" hidden><div role="menuitem">Rename</div><div role="menuitem">Delete</div></div>`;
+    side.innerHTML = `<style>#side .row{display:flex;align-items:center;height:32px;padding:0 8px}#side .row .more{visibility:hidden}#side .row:hover .more{visibility:visible}#side .menu{background:#fff;border:1px solid #999;position:absolute;right:0}#side .menu div{padding:6px 12px}</style><div class="menu" role="menu" hidden><div role="menuitem">Rename</div><div role="menuitem">Delete</div><div role="menuitem" class="pin">Pin</div></div>`;
     document.body.appendChild(side);
   }
   if(fresh) {
@@ -121,7 +167,12 @@ function sidebar(fresh) {
     row.querySelector('.more').onclick = () => {
       menu.hidden = false;
       row.after(menu);
-      const [ren, del] = menu.querySelectorAll('[role=menuitem]');
+      const [ren, del, pin] = menu.querySelectorAll('[role=menuitem]');
+      pin.textContent = c.pinned ? 'Unpin' : 'Pin';
+      pin.onclick = () => {
+        menu.hidden = true;
+        save(store().map(x => (x.id == c.id ? { ...x, pinned: (c.pinned = !c.pinned) } : x)));
+      };
       ren.onclick = () => {
         menu.hidden = true;
         const input = document.createElement('input');
@@ -154,22 +205,36 @@ function sidebar(fresh) {
   }
 }
 if(names) sidebar(false);
+if(location.pathname.startsWith('/c/')) {
+  if(!store().some(c => location.pathname == `/c/${c.id}`)) location.replace('/?names=1');
+  else setTimeout(restore, +localStorage.getItem('fakelate') || 0);
+}
 
 box.addEventListener('keydown', e => {
   if(e.key != 'Enter' || e.shiftKey) return;
   e.preventDefault();
   const t = box.value;
-  if(!t.trim() || t.includes('[[ignore]]')) return;
+  /* refuse(marker): true unless the marker is absent or was meant for the first time only */
+  const refuse = m => t.includes(m) && !(t.includes('[[once]]') && localStorage.getItem('once:' + t));
+  if(!t.trim()) return;
+  if(t.includes('[[ignore]]') || localStorage.getItem('fakeignore')) return;
   box.value = '';
   add('user', t);
   if(names && !location.pathname.startsWith('/c/')) sidebar(true);
-  if(t.includes('[[limit]]') || t.includes(`[[limit@${location.port}]]`)) return add('notice', 'You have reached your daily message limit. Please try again in 3 hours.');
+  keep();
+  if(t.includes('[[mute]]')) return;
+  if(t.includes('[[title]]')) document.body.insertAdjacentHTML('beforeend', '<nav><a>Daily limit reached last resort</a></nav>');
+  if(refuse('[[limit]]') || t.includes(`[[limit@${location.port}]]`)) {
+    localStorage.setItem('once:' + t, 1);
+    return add('notice', 'You have reached your daily message limit. Please try again in 3 hours.');
+  }
 
   const full = text(t) + (attached ? ` [files: ${attached}]` : ''), d = add(cls, '');
   attached = '';
   let n = 0;
   const timer = setInterval(() => {
     d.textContent = full.slice(0, (n += 6));
+    keep();
     if(n >= full.length) clearInterval(timer);
   }, 80);
 });

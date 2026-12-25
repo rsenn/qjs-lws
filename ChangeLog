@@ -1,5 +1,10 @@
 2026-12-25  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CMakeLists.txt (install_example): install chats.js with chat-bridge,
+	which needs it to find and pin chats in a site's sidebar.
+
+	* BUGS: client-host-header-ipv6: New.
+
 	* lws-context.c (client_connect_info_from_uri), lws-tls.c
 	(tls_connect_info_fromobj): an https or wss url and ssl: true verify
 	the server certificate and host name, any certificate was accepted.

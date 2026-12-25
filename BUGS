@@ -5,3 +5,7 @@
 - self-signed-cert-alt-names-ignored (lws-tls.c:215): generateSelfSignedCert() writes one name into the certificate, the common name or else the first of altNames, the rest is dropped without an error, so verification against another name fails.
 
         generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] }); // no 127.0.0.1 in it
+
+- client-host-header-ipv6 (lws-context.c:429): the Host header of a client connection to an IPv6 literal is built without brackets, ::1:9222 instead of [::1]:9222. Seen with chrome on [::1], whose webSocketDebuggerUrl then came back as ws://[::1:9222]/...
+
+        await fetch('http://[::1]:9222/json/version');

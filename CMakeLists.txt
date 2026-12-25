@@ -972,7 +972,7 @@ endfunction()
 install_example(search examples/search.js search)
 install_example(chat-bridge examples/chat-bridge/chat-bridge.js chat-bridge
   examples/chat-bridge/tool-calls.js examples/chat-bridge/selftest.js examples/chat-bridge/history.js examples/chat-bridge/chat-name.js
-  examples/chat-bridge/attachments.js)
+  examples/chat-bridge/attachments.js examples/chat-bridge/chats.js)
 
 file(GLOB TESTS tests/unittests/test-*.js)
 relative_path(TESTS "${CMAKE_CURRENT_SOURCE_DIR}" ${TESTS})
