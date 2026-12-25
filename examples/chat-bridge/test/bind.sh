@@ -18,7 +18,7 @@ trap cleanup EXIT
 URL="http://127.0.0.4:$SITE"
 cat > "$W/sites.json" <<JSON
 { "\$replace": true,
-  "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": true } }
+  "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": true, "chat": "$URL/c/{id}" } }
 JSON
 export HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json"
 mkdir -p "$HOME"
@@ -212,10 +212,54 @@ ask "$VID" false "[$h,{\"role\":\"user\",\"content\":\"other\"}]"
 check "virtual list: the turn just sent is in its place" '.[0].error | .turns[-2:] == [{"role":"user","content":"v6"},{"role":"assistant","content":"echo: v6"}]'
 page "localStorage.removeItem('fakevirtual')" >/dev/null
 
+# a chat made by hand: typed into the page, unknown to the bridge
+hand() { page "(() => { const b = document.getElementById('prompt'); b.value = '$1'; b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true })); })()" >/dev/null; sleep 1.5; }
+page "location.href = '/?names=1'" >/dev/null
+sleep 1
+hand "by hand one"
+hand "by hand two"
+HID=$(page "location.pathname.slice(3)" | tr -d '"')
+api() { curl -s -m 90 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/conversations$1" "${@:2}"; H=$(tr -d '\r' <"$W/h"); }
+R=$(api "/$HID"); check "unrecorded id without model" '.[0].error | .code == "not_found" and (.message | test("model="))'
+R=$(api "/$HID?model=fakename"); check "a hand-made chat by id" '.[0].metadata.url | test("/c/")'
+HCONV=$(printf '%s' "$R" | jq -r .id)
+R=$(api "/$HCONV/items?order=asc&limit=2"); check "its history, first page" '.[0] | [.data[].content[0].text] == ["by hand one","echo: by hand one"] and .has_more'
+LAST=$(printf '%s' "$R" | jq -r .last_id)
+R=$(api "/$HCONV/items?order=asc&limit=2&after=$LAST"); check "second page" '.[0] | [.data[].content[0].text] == ["by hand two","echo: by hand two"] and (.has_more | not)'
+R=$(api "/$HCONV/items?after=msg_nope"); check "unknown after" '.[0].error.code == "invalid_value"'
+hand "typed later"
+R=$(api "/$HCONV/items?order=asc&limit=100"); check "a later turn typed by hand shows up" '.[0].data | length == 6'
+MSGS=$(printf '%s' "$R" | jq -c '[.data[] | {role, content: .content[0].text}] + [{role:"user",content:"continued"}]')
+T0=$(page "JSON.parse(localStorage.getItem('fakechats')).find(c => c.id == '$HID').title")
+ask "$HID" false "$MSGS"
+check "the history continues the chat" '.[0].choices[0].message.content == "echo: continued"'
+R=$(page "JSON.parse(localStorage.getItem('fakechats')).find(c => c.id == '$HID').title"); check "its name is kept" ". == [$T0]"
+R=$(chats | jq -c --arg id "$HID" '[.data[] | select(.url | contains($id))] | length'); check "one record" '. == [1]'
+R=$(api "" -d "{\"metadata\":{\"url\":\"$URL/c/$HID?from=somewhere\"}}"); check "another address of it is the same conversation" ".[0].id == \"$HCONV\""
+R=$(api "" -d '{"metadata":{"url":"'"$URL"'/c/000000000001"}}'); check "an address that is no chat" '.[0].error.code == "chat_not_found"'
+
+# a long chat behind a window of four messages
+page "localStorage.setItem('fakevirtual', 1); location.href = '/?names=1'" >/dev/null
+sleep 1
+for n in 1 2 3 4 5 6; do hand "long $n"; done
+LID=$(page "location.pathname.slice(3)" | tr -d '"')
+R=$(api "/$LID/items?model=fakename&order=asc&limit=100"); check "the whole of a long chat" '.[0].data | [.[].content[0].text] == [range(1;7) as $n | "long \($n)", "echo: long \($n)"]'
+page "localStorage.setItem('fakevirtual', 'nokeys'); location.href = '/?names=1'" >/dev/null
+sleep 1
+for n in 1 2 3 4 5 6; do hand "plain $n"; done
+PID_=$(page "location.pathname.slice(3)" | tr -d '"')
+R=$(api "/$PID_/items?model=fakename&order=asc&limit=100"); check "the whole of a long chat without keys" '.[0].data | [.[].content[0].text] == [range(1;7) as $n | "plain \($n)", "echo: plain \($n)"]'
+page "localStorage.removeItem('fakevirtual')" >/dev/null
+
+# a reply that takes longer than the server's own 15 s limit
+ask new false '[{"role":"user","content":"[[slow]]"}]' -H "x-chat-bridge-timeout: 40"
+check "a slow answer is not cut" '.[0].choices[0].message.content | endswith("w240")'
+
 # the browser goes away
 kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null
 ask "$ID" false "[$u1,$a1,$u2]"
 check "browser_unreachable" '.[0].error | .code == "browser_unreachable" and .phase == "browser"'
+R=$(api "/$HCONV/items"); check "history from the copy without a browser" '.[0].data | length > 0'
 kill "$BPID"
 for _ in $(seq 30); do kill -0 "$BPID" 2>/dev/null || break; sleep 0.2; done
 if kill -0 "$BPID" 2>/dev/null; then echo "FAIL the bridge does not exit without its browser"; kill -9 "$BPID"; rc=1; else echo "ok   the bridge exits without its browser"; fi

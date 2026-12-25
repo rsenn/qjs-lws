@@ -95,7 +95,7 @@ function add(className, content) {
    person renames it: hover the entry, "...", Rename, type, Enter (what the bridge does to put its designator in) */
 const names = new URLSearchParams(location.search).get('names') || location.pathname.startsWith('/c/');
 /* localStorage fakevirtual = 1: like deepseek, only four messages are on the page, those at the scroll position,
-   each keyed by its place in the chat */
+   each keyed by its place in the chat. fakevirtual = nokeys: the same without keys, like chatgpt */
 const virtual = !!localStorage.getItem('fakevirtual'),
   ROW = 40,
   items = [];
@@ -113,7 +113,8 @@ function append(e, fresh = true) {
   e.style = `height:${ROW}px;overflow:hidden;margin:0`;
   const at = items.push(e);
   /* as deepseek does, a prompt just sent has a key of -2 until the chat is loaded again */
-  e.dataset.virtualListItemKey = fresh && e.className == 'user' ? -2 : at;
+  if(localStorage.getItem('fakevirtual') == 'nokeys') delete e.dataset.virtualListItemKey;
+  else e.dataset.virtualListItemKey = fresh && e.className == 'user' ? -2 : at;
   render();
   log.scrollTop = log.scrollHeight;
 }

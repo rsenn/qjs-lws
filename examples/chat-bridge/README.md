@@ -258,9 +258,20 @@ The same records in the shape of OpenAI's Conversations API (`id`, `object`, `cr
 |---|---|
 | `POST /v1/conversations` | a record without a chat; its first request starts one. `items` are refused: they would have to be typed into a site |
 | `GET /v1/conversations/{id}` | metadata `model`, `title`, `url`, `session` and the client's own keys |
+| `POST /v1/conversations` with `metadata.url` | takes on the chat at that address |
 | `POST /v1/conversations/{id}` | stores metadata; a new `title` renames the chat on the site, `pinned: "true"/"false"` pins it. A failure there is `x-chat-bridge-warning` |
 | `DELETE /v1/conversations/{id}` | drops the record and its cached turns only; the chat stays on the site |
-| `GET /v1/conversations/{id}/items` | `limit`, `order` (desc), `after`; only turns the bridge typed and read, none typed by hand |
+| `GET /v1/conversations/{id}/items` | `limit`, `order` (desc), `after`: the chat's history as its page shows it |
+
+**Chats made by hand** (decided 2026-12-25). `{id}` is a `conv_` id, a `cb-` designator or the site's own chat id (the
+one in its address); a chat the bridge has no record of needs `?model=SITE` with it. Such a chat is opened, recorded
+as adopted and never renamed. To continue it, send the items back as `messages` with the new turn and name the chat in
+`x-chat-bridge-chat`; the last reply is checked as for any bound chat.
+
+Items are read from the page when `after` is not given (no message is sent), and paged from that copy after. If the
+browser is away the copy is served with a warning. A long chat is scrolled through, which takes a while (up to 4
+minutes); what could not be read is announced in `x-chat-bridge-warning`. Sites without a user selector give assistant turns only. Tool
+instructions the bridge added to a prompt are left out.
 
 Items are cached in `~/.cache/chat-bridge/items/`, one file per conversation, in plain text.
 
@@ -276,6 +287,11 @@ Items are cached in `~/.cache/chat-bridge/items/`, one file per conversation, in
 | kimi | tested | tested | worked once, failed once (no text field) | not tested |
 | deepai | tested | tested | no | no |
 | duck | not tested | none | not tested | not tested |
+
+History read from a hand-made or recorded chat (live, 2026-12-25): both sides on deepseek, gemini, chatgpt, kimi,
+mistral, qwen and deepai. Long chats: deepseek read whole (54 turns, about 200 s); chatgpt keeps only a window on the
+page and is joined while scrolling, checked on one chat of 8 turns; gemini and kimi kept everything in the chats
+looked at; mistral and qwen long chats are unchecked. duck is untested.
 
 With two browsers on one port (one on `127.0.0.1`, one on `::1`) use `--host '[::1]'` for the second.
 
