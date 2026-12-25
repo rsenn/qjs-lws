@@ -109,12 +109,9 @@ Spec violations are tracked individually in `BUGS`; this lists the larger
 gaps.
 
 ### Bun.serve() (`lib/serve.js`)
-- [ ] `server.fetch()` answers 501 (admitted stub). `server.stop()` ignores
-  `closeActiveConnections` and always closes everything.
-  `server.closeIdleConnections()` leaves HTTP/2 connections alone.
-  HTTP/2 gaps to Bun, and what GOAWAY on stop(), timeout(request, n) and
-  closeIdleConnections() over HTTP/2 would take: doc/js/bun.md, "HTTP/2 in
-  serve()". Not decided which to build.
+- [ ] `server.fetch()` answers 501 (admitted stub).
+- [ ] postponed: a GOAWAY that lets streams finish (needs a libwebsockets patch), the h2c fix, the two
+      HTTP/2 transfer bugs (see `BUGS`), `WebSocket` over HTTP/2.
 - [ ] `websocket.backpressureLimit` has no default (Bun: 16 MiB) and
   `websocket.sendPings` pings only when set to `true` (Bun: default true), so
   existing servers keep their wire behaviour; make both Bun's defaults once

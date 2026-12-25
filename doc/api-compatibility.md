@@ -284,7 +284,9 @@ The Bun.js API compatibility is **partial**, with significant gaps in:
 **Implemented**:
 - `server.port` - actual bound port (uses `vhost.listenPort`)
 - `server.hostname`
-- `server.stop(closeActiveConnections?)` - partial (ignores argument, no async wait)
+- `server.stop(closeActiveConnections?)` - drains, `true` closes at once; no GOAWAY
+- `server.timeout(request, seconds)` - until the response starts, per stream over HTTP/2
+- `server.closeIdleConnections()` - HTTP/1.x and HTTP/2
 - `server.upgrade(request, options?)` - complete
 - `server.publish(topic, message)` - complete
 
@@ -294,7 +296,6 @@ The Bun.js API compatibility is **partial**, with significant gaps in:
 3. `server.ref()` / `server.unref()` - process lifecycle control
 4. `server.subscriberCount(topic)` - topic subscriber count
 5. `server.requestIP(request)` - client IP extraction
-6. `server.timeout(request, seconds)` - per-request idle timeout
 7. `server.pendingRequests` - in-flight request counter
 8. `server.pendingWebSockets` - active WebSocket counter
 9. `server.development` - development mode flag

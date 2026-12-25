@@ -202,8 +202,10 @@ a `ServerWebSocket` feature.
   native `wsi.setTimeout()` binding (`lws_set_timeout()`,
   `doc/native/LWSSocket.md`), which force-closes an idle connection - `0`
   disables it.
+- `server.timeout(request, seconds)` - that request's timeout, see "Stopping
+  and timeouts".
 - `idleTimeout` (serve option) - same as `server.timeout()`, set at start;
-  unlike Bun there is no 10s default, the timeout is off unless given.
+  without it lws's 15 s default applies to a response that has not started.
 - `maxRequestBodySize` (serve option) - bytes; a request whose
   Content-Length exceeds it is answered `413` without calling the handler.
   A chunked body that grows past it fails the request body stream with a
@@ -369,13 +371,13 @@ Design decisions (recorded before the implementation, 2026-12-08):
 
 ## `server.closeIdleConnections()` (decided 2026-12-25)
 
-Closes the HTTP/1 connections of the server that have answered their request
+Closes the connections of the server that have answered their request
 and wait for the next one, and returns how many. "Idle" is `wsi.httpIdle`,
 set natively where `lws_http_transaction_completed()` keeps the connection
 (and after a served file), cleared by the next request or an upgrade, so the
 JS side tracks nothing. A request being handled, a response still being
-written and a WebSocket are not idle. HTTP/2 connections are left alone
-(their streams share one connection).
+written and a WebSocket are not idle. An HTTP/2 connection is idle when it
+has no stream (its streams name it as `wsi.network`); no GOAWAY is sent.
 
 ## UDP source-specific membership (decided 2026-12-25)
 
@@ -437,33 +439,50 @@ HTTP/2 only, over TLS.
   `TypeError` for an `http:` url, and when the server does not negotiate
   `h2`, before the request is sent
 
+## Stopping and timeouts (decided 2026-12-25)
+
+`server.stop()` drains: the listener closes at once, the requests already
+dispatched are answered, open WebSockets and raw connections stay until they
+close, then the server is destroyed and the promise resolves.
+`server.stop(true)` destroys at once, also during a drain.
+
+- a request or upgrade arriving during the drain is refused (HTTP/1.x: the
+  connection closes, HTTP/2: the stream is reset), else a busy client would
+  keep the server up for ever
+- idle connections are closed, also those that have not sent a request yet
+  (except with `raw`, there they cannot be told from raw connections)
+- outgoing connections of the server's context are left alone
+- `stop()` itself has no deadline: an open WebSocket or an endless response keeps the
+  server up, `stop(true)` ends it. No GOAWAY is sent
+
+`server.timeout(request, seconds)` sets the timeout of that one request, `0`
+lifts it. Over HTTP/1.x that is its connection; over HTTP/2 only its stream,
+where Bun takes the whole connection: our timer is a deadline, on the
+connection it would cut the other requests. It counts while the response has
+not started, again from the end of a request body; a response being streamed
+is not cut (Bun's is an idle timeout). `server.timeout(seconds)` stays the
+server-wide one.
+
+Without either, lws's default applies: a request whose response has not
+started after 15 s is cut (Bun: 10 s idle), during a drain too.
+
+`server.closeIdleConnections()` also closes HTTP/2 connections without a
+stream.
+
 ## HTTP/2 in serve()
 
 With `tls`, lws offers `h2` by ALPN and `serve()` answers HTTP/2 without
-being asked (Bun needs `http2: true`). `fetch`, request and response bodies,
-concurrent streams, `requestIP()` and WebSockets (RFC 8441, through `fetch()`
-and `server.upgrade()` like over HTTP/1.1; a refused upgrade is a reset
-stream, the handler's response is not sent) work there. `WebSocket` itself
-connects with HTTP/1.1, so not to a `serve({ http1: false })` server. Not the same as Bun,
-or open:
+being asked (Bun needs `http2: true`). These work there: `fetch`, request
+bodies, buffered response bodies, concurrent streams, `requestIP()` and
+WebSockets (RFC 8441, through `fetch()` and `server.upgrade()` like over
+HTTP/1.1; a refused upgrade is a reset stream, the handler's response is not
+sent). `WebSocket` itself connects with HTTP/1.1, so not to a
+`serve({ http1: false })` server. Not the same as Bun, or open:
 
 - no cleartext HTTP/2 (h2c), see `BUGS`
+- a streamed (`ReadableStream`) response is cut after its first chunk, and a
+  client that pauses a large one can get it reset, see `BUGS`
 - no `http2: false` to switch HTTP/2 off
-- `closeIdleConnections()` skips HTTP/2 connections
-- `stop()` cuts connections, there is no GOAWAY and drain
-
-What it would take (looked into 2026-12-25, not implemented, open):
-
-- **GOAWAY, streams finish**: lws sends GOAWAY only for a connection error and
-  closes right after it (`lws_h2_goaway()`, internal). It needs a new call in
-  libwebsockets.
-- **Drain without GOAWAY** (not tried): close the listener, wait for the
-  pending requests, then destroy. An open HTTP/2 connection could still start
-  streams meanwhile, they would have to be reset.
-- **`server.timeout(request, seconds)`**: a timer on a stream ends that one
-  request, Bun's is per connection. The connection is in `ctx.sockets()`, `h2`
-  without a `method` and with the `peer.port` of its streams, and a timer on
-  it fires. Not known: whether lws replaces that timer when streams come and go.
-- **`closeIdleConnections()` over HTTP/2**: possible. The connection is in
-  `ctx.sockets()` and `close()` on it works, without GOAWAY. It is idle when
-  it has no stream.
+- no GOAWAY: lws sends it only for a connection error and closes right after
+  (`lws_h2_goaway()`, internal). Streams finishing after a GOAWAY needs a new
+  call in libwebsockets (open).

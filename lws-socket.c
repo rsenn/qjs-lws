@@ -675,9 +675,11 @@ void
 lwsjs_socket_destroy(JSContext* ctx, struct lws* wsi) {
   LWSSocket* sock;
 
-  if((sock = socket_get(wsi))) {
-    assert(sock->wsi);
+  /* a wrapper already detached has no wsi, and one of a client wsi that fails
+     inside clientConnect() none yet */
+  if((sock = socket_get(wsi)) && sock->wsi == wsi) {
     sock->wsi = 0;
+    lws_set_opaque_user_data(wsi, 0);
 
     socket_delete(sock, JS_GetRuntime(ctx));
   }
@@ -1896,8 +1898,9 @@ lwsjs_socket_get(JSContext* ctx, JSValueConst this_val, int magic) {
 
       if(getpeername(fd, (struct sockaddr*)sa, &len) == -1) {
         JS_FreeValue(ctx, ret);
-        /* a listening or not yet connected socket has no peer */
-        if(errno == EBADF || errno == ENOTCONN)
+        /* a listening or not yet connected socket has no peer, nor has one that is
+           no socket (a pipe, or its descriptor reused) */
+        if(errno == EBADF || errno == ENOTCONN || errno == ENOTSOCK)
           ret = JS_NULL;
         else
           ret = JS_ThrowInternalError(ctx, "getpeername(%d) returned -1: %s", (int)fd, strerror(errno));

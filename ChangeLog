@@ -5,6 +5,25 @@
 
 	* BUGS: client-host-header-ipv6: New.
 
+	* lib/serve.js (Server): stop() drains: it closes the listener, refuses
+	new requests and upgrades, closes idle connections and destroys the
+	server when the last one is gone, stop(true) at once. timeout(request,
+	seconds): New, set again after a request body. closeIdleConnections():
+	also HTTP/2 connections without a stream.
+
+	* lws-protocol.c (lwsjs_callback_js), lws-socket.c
+	(lwsjs_socket_destroy): detach the socket of a connection that has no
+	session data too, ctx.sockets() kept it with a freed wsi (segfault).
+
+	* lws-socket.c (lwsjs_socket_get): peer is null, not an error, for a
+	descriptor that is no socket.
+
+	* tests/unittests/test-serve-drain.js: New.
+
+	* doc/js/bun.md, doc/api-compatibility.md: stop(), timeout(),
+	closeIdleConnections(). BUGS: serve-h2-streamed-response-cut,
+	serve-h2-paused-reader-reset, serve-slow-handler-cut-after-15s.
+
 	* lws-context.c (client_connect_info_from_uri), lws-tls.c
 	(tls_connect_info_fromobj): an https or wss url and ssl: true verify
 	the server certificate and host name, any certificate was accepted.

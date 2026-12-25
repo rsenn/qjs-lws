@@ -1,4 +1,4 @@
-- serve-h2c-prior-knowledge-hangs (lib/serve.js:984): without tls or raw, serve() does not pass options to the listening vhost, and with them it combines them with | which drops bits above 32, so LWS_SERVER_OPTION_H2_PRIOR_KNOWLEDGE has no effect and a cleartext http/2 request hangs; with the option on the vhost it is answered.
+- serve-h2c-prior-knowledge-hangs (lib/serve.js:1042): without tls or raw, serve() does not pass options to the listening vhost, and with them it combines them with | which drops bits above 32, so LWS_SERVER_OPTION_H2_PRIOR_KNOWLEDGE has no effect and a cleartext http/2 request hangs; with the option on the vhost it is answered.
 
         serve({ port, options: 2 ** 34, fetch }); // curl --http2-prior-knowledge http://127.0.0.1:port/
 
@@ -6,6 +6,18 @@
 
         generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] }); // no 127.0.0.1 in it
 
+- serve-h2-streamed-response-cut (lib/serve.js:416): over http/2 a response with a ReadableStream body ends after its first chunk, over http/1.1 it arrives whole.
+
+        serve({ tls: true, fetch: () => new Response(new ReadableStream({ start(c) { c.enqueue(one); setTimeout(() => (c.enqueue(two), c.close()), 300); } })) });
+
+- serve-h2-paused-reader-reset (libwebsockets/lib/sansio/h2/http2.c:653, cause not looked into): a node http2 client that pauses an 8 MiB response gets the stream reset with FLOW_CONTROL_ERROR, curl reads the same response.
+
+        client.request({ ':path': '/big' }).on('response', function () { this.pause(); });
+
 - client-host-header-ipv6 (lws-context.c:429): the Host header of a client connection to an IPv6 literal is built without brackets, ::1:9222 instead of [::1]:9222. Seen with chrome on [::1], whose webSocketDebuggerUrl then came back as ws://[::1:9222]/...
 
         await fetch('http://[::1]:9222/json/version');
+
+- serve-slow-handler-cut-after-15s (lib/serve.js:715): a request whose response has not started after 15 s is cut by the lws default timeout, also with server.timeout(0), only server.timeout(request, seconds) or a longer server.timeout(seconds) lifts it.
+
+        serve({ fetch: () => new Promise(r => setTimeout(() => r(new Response('late')), 20000)) });

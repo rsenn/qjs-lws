@@ -493,17 +493,21 @@ lwsjs_callback_js(struct lws* wsi, enum lws_callback_reasons reason, void* user,
     }
 
     case LWS_CALLBACK_WSI_DESTROY: {
-      if(user && pro->per_session_data_size == sizeof(JSValue)) {
-        JSContext* ctx = lwsjs_wsi_jscontext(wsi);
+      JSContext* ctx = lwsjs_wsi_jscontext(wsi);
+      BOOL session = user && pro->per_session_data_size == sizeof(JSValue);
 
-        if(JS_IsObject(*jsval)) {
-          JS_FreeValue(ctx, *jsval);
-          *jsval = JS_MKPTR(0, 0);
-        }
-
-        lwsjs_socket_destroy(ctx, wsi);
-        return 0;
+      if(session && JS_IsObject(*jsval)) {
+        JS_FreeValue(ctx, *jsval);
+        *jsval = JS_MKPTR(0, 0);
       }
+
+      /* also without session data (a listener, a connection closed before a
+         protocol was bound): the socket stayed in ctx.sockets() with a freed wsi */
+      if(ctx)
+        lwsjs_socket_destroy(ctx, wsi);
+
+      if(session)
+        return 0;
 
       break;
     }
