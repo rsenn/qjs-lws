@@ -1,3 +1,25 @@
+2026-12-26  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/fetch.js (fetch), lib/lws/protocols.js (HttpClientProtocol): resend
+	a request only when it did not go out on a connection made for it, a
+	server may have acted on a POST. New done hook; destroy the context made
+	for one request (tls options) once it is over, and use the shared one
+	with keepAlive false, each such request kept 4 file descriptors.
+
+	* lws-epoll.c (epoll_drain): run the forced service of lws after the
+	events, as pollfd_handler() does, so what lws has buffered does not
+	wait for the service tick: the end of a response on a kept-alive
+	connection came 250 ms late.
+
+	* tests/client/: New. A node mock server and connection scenarios for
+	qjsm, bun and node. BUGS: the client findings.
+	tests/unittests/test-imports.js: skip tests/client; the skip list did
+	not match the ./ paths.
+
+	* doc/js/fetch-connections.md: New. Targets for fetch() as a client of
+	a model gateway, and the layout of their tests. TODO.md, BUGS: the
+	task, fetch-requests-queue-on-one-connection.
+
 2026-12-25  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lib/serve.js (serve, Server): a handler has no time limit by default,

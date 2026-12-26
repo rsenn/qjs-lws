@@ -65,6 +65,11 @@ epoll_drain(LWSEpoll* ep) {
     if(n < (int)countof(events))
       break;
   }
+
+  /* forced service, as in pollfd_handler() (lws-protocol.c): no event announces what lws has buffered, without this
+     the end of a response waits for the next service tick */
+  for(i = 0; i < 64 && ep->lws->ctx && lws_service_adjust_timeout(ep->lws->ctx, 1, 0) == 0; ++i)
+    lws_service_tsi(ep->lws->ctx, -1, 0);
 }
 
 static JSValue

@@ -20,15 +20,16 @@ const OPTIONAL = {
   'tests/unittests/test-serve-bun-compat.js': ['blob'],
 };
 
-/* vendored or browser-side code, not ours to constrain */
-const SKIP = ['tests/wpt', 'tests/lib', 'tests/jsonrpc-ws-playground', 'tests/unittests/fixtures'];
+/* vendored or browser-side code, not ours to constrain; tests/client also
+   runs on node and bun, its mock server on node only */
+const SKIP = ['tests/wpt', 'tests/lib', 'tests/jsonrpc-ws-playground', 'tests/unittests/fixtures', 'tests/client'];
 
 function walk(dir, out = []) {
   const [names] = os.readdir(dir);
   for(const name of names.sort()) {
     if(name == '.' || name == '..') continue;
     const path = `${dir}/${name}`;
-    if(SKIP.includes(path)) continue;
+    if(SKIP.includes(path.replace(/^\.\//, ''))) continue;
     const [st] = os.stat(path);
     if((st.mode & os.S_IFMT) == os.S_IFDIR) walk(path, out);
     else if(/\.m?js$/.test(name)) out.push(path);

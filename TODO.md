@@ -2,6 +2,7 @@
 
 ## Open threads
 
+- [ ] IN PROGRESS: connection reuse of the client side, httpClient() and fetch() (targets: doc/js/fetch-connections.md, tests: tests/client/). Done: scenarios, OpenAIClient baseline (phalanx/tests/net/), forced service on the epoll path. Open: the client entries in BUGS. The migration of phalanx from httpClient() to fetch() is dropped. Not covered: TLS and HTTP/2 mocks.
 - [ ] socket registries (postponed): a `{ vhost }` filter.
 - [ ] `tcpInfo`: the phalanx side (`resources.js` drops `ownSockets`/`joinLws`); postponed: JS-counter fallback for wasm.
 - [ ] SSL (postponed): dietlibc OpenSSL build untested.

@@ -13,3 +13,23 @@
 - client-host-header-ipv6 (lws-context.c:429): the Host header of a client connection to an IPv6 literal is built without brackets, ::1:9222 instead of [::1]:9222. Seen with chrome on [::1], whose webSocketDebuggerUrl then came back as ws://[::1:9222]/...
 
         await fetch('http://[::1]:9222/json/version');
+
+- fetch-requests-queue-on-one-connection (lib/fetch.js:104): keep-alive sets LCCSCF_PIPELINE, so a request to an origin whose http/1.1 connection is busy waits until the response before it has ended.
+
+        const a = await fetch(url + '/stream'); await fetch(url + '/quick'); // answers after /stream is over
+
+- fetch-abort-before-connect-hangs (lib/fetch.js:176): the abort listener is added after connect() resolves, an abort right after the fetch() call is missed and the promise does not settle.
+
+        const c = new AbortController(), p = fetch(url, { signal: c.signal }); c.abort();
+
+- fetch-abort-mid-stream-wrong-error (lib/fetch.js:185): after the response arrived, abort() fails the body reader with Error, not AbortError.
+
+        const r = (await fetch(url, { signal })).body.getReader(); c.abort(); await r.read();
+
+- fetch-reader-cancel-keeps-connection (lib/lws/protocols.js:267): cancelling the response body does not close the connection, the server goes on sending.
+
+        await res.body.getReader().cancel();
+
+- fetch-process-does-not-exit (lib/fetch.js:131): a qjsm script that did one fetch() does not end by itself, the shared context keeps the event loop alive.
+
+        await (await fetch(url)).text(); // no exit()
