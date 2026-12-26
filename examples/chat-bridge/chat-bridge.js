@@ -2292,10 +2292,7 @@ async function main() {
       server = serve({
         hostname: '127.0.0.1',
         port: o.listen,
-        async fetch(req, self) {
-          /* an answer here may take minutes to start, lws would cut the request after 15 s; the bridge has its own
-             timeouts */
-          self.timeout(req, 0);
+        async fetch(req) {
           const url = new URL(req.url);
           const path = url.pathname.replace(/^\/v1/, '');
           if(path == '/models') return json({ object: 'list', data: bridge.models() });

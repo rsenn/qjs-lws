@@ -251,9 +251,18 @@ PID_=$(page "location.pathname.slice(3)" | tr -d '"')
 R=$(api "/$PID_/items?model=fakename&order=asc&limit=100"); check "the whole of a long chat without keys" '.[0].data | [.[].content[0].text] == [range(1;7) as $n | "plain \($n)", "echo: plain \($n)"]'
 page "localStorage.removeItem('fakevirtual')" >/dev/null
 
-# a reply that takes longer than the server's own 15 s limit
-ask new false '[{"role":"user","content":"[[slow]]"}]' -H "x-chat-bridge-timeout: 40"
-check "a slow answer is not cut" '.[0].choices[0].message.content | endswith("w240")'
+# a history read, a request without a body, that takes longer than the 15 s lws gives such a request by itself
+page "localStorage.setItem('fakeboot', 17000)" >/dev/null
+# a tab still on the chat would not load it again: close the site's tabs, the bridge opens a new one
+curl -s -X PUT "http://127.0.0.1:$CDP/json/new?about:blank" >/dev/null
+for t in $(curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg p ":$SITE/" '.[] | select(.type == "page" and (.url | contains($p))) | .id'); do
+  curl -s "http://127.0.0.1:$CDP/json/close/$t" >/dev/null
+done
+sleep 1
+T0=$SECONDS
+R=$(api "/$HCONV/items?order=asc&limit=2"); check "a slow history read is not cut" '.[0].data[0].content[0].text == "by hand one"'
+R=$((SECONDS - T0)); check "it was slow" '.[0] >= 16'
+page "localStorage.removeItem('fakeboot')" >/dev/null
 
 # the browser goes away
 kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null

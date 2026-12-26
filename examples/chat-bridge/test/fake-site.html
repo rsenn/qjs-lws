@@ -120,7 +120,8 @@ function append(e, fresh = true) {
 }
 
 /* a chat keeps its turns, so a reload or a later visit shows them; localStorage fakelate = ms delays that,
-   fakelogin = 1 sends every page to /sign_in, an unknown chat id goes back to the start page */
+   fakelogin = 1 sends every page to /sign_in, an unknown chat id goes back to the start page. fakeboot = ms shows
+   the input box only that much later, like a slow loading page */
 const logKey = () => 'log:' + location.pathname;
 const keep = () => names && location.pathname.startsWith('/c/') && localStorage.setItem(logKey(), virtual ? items.map(e => e.outerHTML).join('') : log.innerHTML);
 function restore() {
@@ -130,6 +131,11 @@ function restore() {
   box.innerHTML = saved;
   items.length = 0;
   for(const e of [...box.children]) append(e, false);
+}
+
+if(localStorage.getItem('fakeboot')) {
+  box.hidden = true;
+  setTimeout(() => (box.hidden = false), +localStorage.getItem('fakeboot'));
 }
 
 if(localStorage.getItem('fakelogin')) {
