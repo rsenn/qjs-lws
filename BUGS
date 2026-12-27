@@ -14,28 +14,208 @@
 
         await fetch('http://[::1]:9222/json/version');
 
-- fetch-requests-queue-on-one-connection (lib/fetch.js:104): keep-alive sets LCCSCF_PIPELINE, so a request to an origin whose http/1.1 connection is busy waits until the response before it has ended.
+- fetch-h2-node-server-closed (lib/fetch.js:186, cause not looked into): an https request that negotiates h2 with a node http2 server fails with TypeError closed and never reaches the server's request handler, curl gets an answer. serve() and http/1.1 work.
 
-        const a = await fetch(url + '/stream'); await fetch(url + '/quick'); // answers after /stream is over
+        await fetch('https://127.0.0.1:48443/', { tls: { rejectUnauthorized: false } }); // node http2.createSecureServer()
 
-- fetch-abort-before-connect-hangs (lib/fetch.js:176): the abort listener is added after connect() resolves, an abort right after the fetch() call is missed and the promise does not settle.
+- h2-client-streams-close-together (lib/lws/protocols.js:631, cause not looked into): httpClient requests with LCCSCF_PIPELINE that join one h2 connection while it is being made end each other, when the first response is complete the others fail with closed or dropped. curl -Z gets all three from the same serve(), so it is the client. fetch() no longer shares a connection.
 
-        const c = new AbortController(), p = fetch(url, { signal: c.signal }); c.abort();
-
-- fetch-abort-mid-stream-wrong-error (lib/fetch.js:185): after the response arrived, abort() fails the body reader with Error, not AbortError.
-
-        const r = (await fetch(url, { signal })).body.getReader(); c.abort(); await r.read();
-
-- fetch-reader-cancel-keeps-connection (lib/lws/protocols.js:267): cancelling the response body does not close the connection, the server goes on sending.
-
-        await res.body.getReader().cancel();
-
-- fetch-process-does-not-exit (lib/fetch.js:131): a qjsm script that did one fetch() does not end by itself, the shared context keeps the event loop alive.
-
-        await (await fetch(url)).text(); // no exit()
+        await Promise.all(['/slow', '/a', '/b'].map(p => request(url + p))); // one vhost, serve() with tls
 - last-tab-closed-on-rate-limit (examples/chat-bridge/chat-bridge.js:1394): after a
   site's limit notice retire() closes its tabs, also the browser's last one; an
   attached browser then answers every request with "Failed to open new tab - no
   browser is open" (seen headless in test/bind.sh, which now keeps a spare tab).
 
       a rate limited reply in a browser whose only tab is the site's, then any request
+
+- fetch-lowercase-method-hangs (lib/lws/protocols.js:294): the options are spread over the method the Request normalized, lws gets 'get' as given and the promise does not settle.
+
+        await fetch(url, { method: 'get' });
+
+- fetch-other-methods-hang (libwebsockets/lib/io/client/connect2.c:29): lws sends only get, post, options, head, put, patch, delete and connect, a fetch() with another method does not settle.
+
+        await fetch(url, { method: 'PROPFIND' });
+
+- fetch-host-header-ignored (lib/lws/protocols.js:440): a host header given by the caller is not sent, the server gets the host of the url, without any error.
+
+        await fetch(url, { headers: { host: 'other.example' } }); // server: host=127.0.0.1
+
+- fetch-request-header-dropped-silently (lib/lws/protocols.js:440): headers that do not fit the header buffer of lws are left out and the request goes out without them, only an InternalError is logged. 100 headers of 50 bytes: 67 arrive.
+
+        await fetch(url, { headers: { 'x-long': 'y'.repeat(9000), 'x-after': 'z' } }); // x-long never arrives
+
+- fetch-get-with-body-sends-post (lib/lws/protocols.js:275): a body without a method is sent as a post instead of a TypeError.
+
+        await fetch(url, { body: 'zz' });
+
+- fetch-repeated-response-header-lost (lib/lws/protocols.js:526): of a response header sent twice only one value is kept, set-cookie values are joined with '; ' so getSetCookie() cannot split them.
+
+        (await fetch(url)).headers.get('x-m'); // '1' for x-m: 1 and x-m: 2
+
+- fetch-status-text-empty (lib/lws/protocols.js:535): response.statusText of fetch() is always '', the reason phrase of the server is dropped.
+
+        (await fetch(url)).statusText; // server sent 299 Custom Thing
+
+- fetch-no-content-decoding (lib/lws/protocols.js:568): a gzip response is handed out compressed.
+
+        await (await fetch(url + '/gzip')).text(); // gzip bytes
+
+- fetch-adds-no-cache-headers (lib/lws/protocols.js:294): every request carries pragma: no-cache and cache-control: no-cache, which the caller did not ask for.
+
+        await fetch(url); // see the headers the server got
+
+- body-urlsearchparams-rejected (lib/lws/body.js:46): a URLSearchParams cannot be a body: with the one of qjsm, fetch(), Request and Response throw TypeError bad body, with the one of lib/lws/url.js reading the body throws RangeError invalid array length.
+
+        await fetch(url, { method: 'POST', body: new URLSearchParams('a=1') }); // TypeError bad body
+
+- body-second-read-resolves (lib/lws/body.js:177): reading a body a second time resolves with an empty result instead of a TypeError.
+
+        const r = new Response('x'); await r.text(); await r.text(); // ''
+
+- body-string-chunks (lib/lws/body.js:43): the body stream of a string body yields a String, not a Uint8Array.
+
+        (await new Response('abc').body.getReader().read()).value.constructor.name; // String
+
+- body-text-keeps-bom (lib/lws/body.js:177): text() does not strip a leading utf-8 byte order mark.
+
+        (await new Response(new Uint8Array([0xef, 0xbb, 0xbf, 0x61])).text()).length; // 2
+
+- body-blob-type-empty (lib/lws/body.js:137): blob() does not take its type from content-type.
+
+        (await new Response('a', { headers: { 'content-type': 'text/x' } }).blob()).type; // ''
+
+- body-formdata-multipart-response (lib/lws/body.js:208): formData() of a multipart Response throws, so a multipart answer cannot be parsed.
+
+        await new Response(body, { headers: { 'content-type': 'multipart/form-data; boundary=b' } }).formData();
+
+- headers-foreach-unsorted (lib/lws/headers.js:138): forEach() keeps insertion order while iteration is sorted.
+
+        new Headers({ b: '1', a: '2' }).forEach((v, k) => console.log(k)); // b, a
+
+- headers-accept-invalid-values (lib/lws/headers.js:46): a name from an object init with a space and a value with a NUL byte are accepted.
+
+        new Headers({ 'bad name': 'x' }); new Headers({ x: 'a\0b' });
+
+- abortsignal-fires-twice (lib/lws/abort.js:16): one abort() calls onabort and the listeners twice, a second abort() calls them again.
+
+        const c = new AbortController(); let n = 0; c.signal.onabort = () => n++; c.abort(); n; // 2
+
+- abortsignal-timeout-reason (lib/lws/abort.js:45): the reason of AbortSignal.timeout() is an Error named Error, not a DOMException or an error named TimeoutError.
+
+        const s = AbortSignal.timeout(1); s.onabort = () => s.reason.name; // 'Error'
+
+- url-ipv4-forms-rejected (lib/lws/url.js:18): the short, hex and numeric ipv4 forms and ipv4-mapped ipv6 addresses are invalid urls here, the standard normalizes them. the header comment of url.js states the limitation.
+
+        new URL('http://127.1/'); new URL('http://[::ffff:1.2.3.4]/'); // TypeError
+
+- url-no-idna (lib/lws/url.js:1082): a non-ascii host name stays as written instead of becoming punycode.
+
+        new URL('http://münchen.de/').host; // 'münchen.de'
+
+- url-blob-origin-null (lib/lws/url.js:1029): the origin of a blob url with an http url inside is 'null'.
+
+        new URL('blob:http://h/x').origin;
+
+- serve-error-response-shows-stack (lib/serve.js:437): a handler that throws answers 500 with its stack trace, including file paths, to any client.
+
+        serve({ fetch() { throw new Error('boom'); } });
+
+- serve-request-url-redecoded (lib/lws/protocols.js:104): request.url is put together from decoded parts: a %26 in the query becomes &, adding parameters, + becomes %20, %2B becomes +, the value of %23 is lost, %2F in the path becomes /, so an App route :id with a %2F answers 404, and %00 answers 403.
+
+        // GET /q?c=%26x%3D1 gives request.url ending in ?c=&x=1
+
+- serve-status-text-dropped (lib/serve.js:367): a statusText of the Response is not put on the status line.
+
+        return new Response('x', { status: 599, statusText: 'Custom Thing' }); // HTTP/1.1 599
+
+- serve-chunked-over-limit-500 (lib/lws/protocols.js:149): a chunked request body over maxRequestBodySize answers 500 with a stack instead of 413.
+
+        // curl -H 'transfer-encoding: chunked' -d with 5000 bytes, maxRequestBodySize: 1000
+
+- serve-other-methods-501 (lib/serve.js:676): lws answers 501 to methods it does not know, such as PROPFIND, the handler never sees them.
+
+        // curl -X PROPFIND
+
+- serve-body-close-error-logged (lib/lws/request.js:250): TypeError: The stream is not in a state that permits close, logged twice from onHttpBodyCompletion during a run of mixed requests. the request that triggers it was not found.
+
+        // not reduced
+
+- websocket-send-view-throws (lib/websocket.js:142): send() of a Uint8Array or another view throws TypeError, only strings and ArrayBuffers go.
+
+        ws.send(new Uint8Array([1, 2]));
+
+- websocket-close-and-send-states (lib/websocket.js:124): close(1005) is accepted, send() while connecting is accepted, send() after close throws InternalError and CloseEvent.wasClean is empty.
+
+        const w = new WebSocket(url); w.send('x'); // InvalidStateError expected
+
+- socket-end-drops-data (lib/connect.js:86): end(data) of a Bun.connect() or Bun.listen() socket ignores the data.
+
+        s.end('bye'); // the peer receives nothing
+
+- connect-no-end-handler-call (lib/connect.js:86): the end handler of a client socket is not called when the server ends the connection, only close.
+
+        // server: s.end(); client handlers: open, close
+
+- connect-error-without-code (lib/connect.js:231): a refused connection or unknown host rejects with a plain Error, without the code ECONNREFUSED or ENOTFOUND.
+
+        await Bun.connect({ hostname: '127.0.0.1', port: 1, socket: { data() {} } });
+
+- udpsocket-function-missing (lib/udpsocket.js:18): there is no udpSocket() function as of Bun.udpSocket(), only the class is exported.
+
+        const { udpSocket } = await import('udpsocket.js'); // undefined
+
+- fetch-content-length-unchecked (lib/lws/protocols.js:443): a content-length header of the caller is sent as given, also when the body has another length or there is no body, a server then waits or misreads the next request.
+
+        await fetch(url, { method: 'POST', body: 'abc', headers: { 'content-length': '10' } });
+
+- fetch-long-url-fails (lib/lws/protocols.js:294): a url with a 5000 character query fails with TypeError role transport up failed and is not sent.
+
+        await fetch(url + '/x?' + 'q'.repeat(5000));
+
+- serve-fake-uri-args-header (lib/lws/request.js:182): request.headers of a request with a query has a uri-args entry that the client did not send.
+
+        // GET /q?c=d, [...request.headers.keys()] includes 'uri-args'
+
+- serve-websocket-offered-subprotocol-400 (lib/serve.js:1024): an upgrade that offers a subprotocol, which the server does not name, is answered 400. Bun accepts it and picks the offered one.
+
+        new WebSocket(url, 'chat'); // close 1002
+
+- fetch-method-undefined-upgrades (lib/lws/protocols.js:294): an options object with method: undefined overwrites the method of the Request, lws sends a websocket upgrade, the response is logged as RangeError status 101 and the promise does not settle.
+
+        await fetch(url, { method: undefined });
+
+- serve-h2-upload-never-finishes-with-node (lib/serve.js:676, cause not looked into): an h2 request body of 1 MiB or more from a node http2 client gets the response bytes but the stream never closes, and later requests on the connection get nothing. 100 kB and curl with 3 MiB work.
+
+        client.request({ ':method': 'POST', ':path': '/' }).end('a'.repeat(1 << 20)); // serve() with tls
+
+- serve-formdata-multipart-throws (lib/lws/body.js:208): request.formData() of a serve() handler throws for multipart/form-data, so file uploads cannot be read the Bun way.
+
+        await request.formData(); // curl -F a=1
+
+- body-formdata-wrong-type-accepted (lib/lws/body.js:205): formData() of a text/plain body resolves with entries instead of a TypeError.
+
+        await new Response('x', { headers: { 'content-type': 'text/plain' } }).formData();
+
+- streams-pipeto-sink-throws-hangs (lib/lws/streams.js:3212): pipeTo() never settles and does not cancel the source when write() of the sink throws.
+
+        await new ReadableStream({ start(c) { c.enqueue(1); } }).pipeTo(new WritableStream({ write() { throw new Error('sink'); } }));
+
+- app-head-404 (lib/lws/app.js:143): HEAD on a GET route of an App answers 404.
+
+        // app.get(path, ...), curl -I path
+
+- app-error-shows-stack (lib/lws/app.js:231): a route that throws answers 500 with its stack trace and file paths.
+
+        app.get('/', () => { throw new Error('boom'); });
+
+- websocket-empty-message-garbage (lib/websocket.js:20, cause not looked into): an empty text message echoed by serve() sometimes arrives as 2 bytes starting with U+0001, after earlier connections of the same process.
+
+        // one connection after another, each sends and gets back: 'héllo', '', 'x', ''. the last arrives with length 2
+
+- fetch-cookie-jar-has-no-origin (lib/fetch.js:11): the cookies of credentials include are one map for all hosts, every stored cookie goes to every host, and set-cookie of a 3xx response is not stored.
+
+        await fetch(a, { credentials: 'include' }); await fetch(b, { credentials: 'include' }); // b gets the cookies of a
+
+- test-fetch-idle-gap-hang (tests/unittests/test-fetch-idle-gap.js:25, cause unknown): failed twice on 2026-12-27, under ctest -j8 and once alone, with ECONNREFUSED after 61 s: a request hung until the test server ended itself and the retry found none. not reproduced in 240 runs, whether the connection pool causes it is unknown.
+
+        // the test prints the time of each post and answer

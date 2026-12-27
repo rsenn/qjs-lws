@@ -13,6 +13,10 @@
      /status?code=         error answer with retry-after
      /truncate?mode=       length | chunked: half a body, then the socket dies
      /die                  reads the request, then drops the socket
+     /redirect?s=&to=      status s with location to, none without `to`; &big
+                           for a body, &close for connection: close
+     /seen                 {method, type, auth, custom, body} of the request
+     /loop                 redirects to itself
      /close                answers with connection: close
      /big?n=               n bytes, i % 251
      /v1/chat/completions  OpenAI shaped SSE; body.model picks a variant */
@@ -52,6 +56,19 @@ async function handle(req, res, body, info) {
   const id = q('id');
 
   switch (u.pathname) {
+    case '/redirect':
+      res.writeHead(Number(q('s')), { ...(q('to') == null ? {} : { location: q('to') }), ...(u.searchParams.has('close') ? { connection: 'close' } : {}) });
+      return res.end(u.searchParams.has('big') ? 'r'.repeat(100000) : 'moved');
+
+    case '/loop':
+      res.writeHead(302, { location: '/loop' });
+      return res.end();
+
+    case '/seen': {
+      const h = req.headers;
+      return res.end(JSON.stringify({ method: req.method, type: h['content-type'] ?? null, auth: h.authorization ?? null, custom: h['x-custom'] ?? null, body: String(Buffer.concat([body].flat())) }));
+    }
+
     case '/echo': {
       let sum = 0;
       for(const b of body) sum = (sum + b) >>> 0;

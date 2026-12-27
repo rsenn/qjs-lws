@@ -155,6 +155,7 @@ Recognised properties on the info object:
 | `localProtocolName` / `local_protocol_name` | `local_protocol_name` (which JS protocol callback to invoke) |
 | `alpn`               | `alpn` (e.g. `'h2,http/1.1'`) |
 | `keepWarmSecs` / `keep_warm_secs` | `keep_warm_secs` |
+| `vhost` | `vhost`: an `LWSVhost` to connect from. A connection is only reused within its vhost |
 | `authUsername` / `auth_username` | `auth_username` |
 | `authPassword` / `auth_password` | `auth_password` |
 

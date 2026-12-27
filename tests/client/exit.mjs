@@ -2,6 +2,13 @@
 import { args, fetch } from './harness.mjs';
 
 await (await fetch(args[0] + '/echo')).text();
-const t0 = Date.now();
-globalThis.addEventListener?.('beforeunload', () => {});
+
+/* over before they began, neither may keep the script waiting */
+const c = new AbortController(),
+  aborted = fetch(args[0] + '/hold?id=exit', { signal: c.signal }).catch(() => {});
+
+c.abort();
+await aborted;
+await fetch('http://255.255.255.255/').catch(() => {});
+
 console.log('fetched, waiting for the process to end');

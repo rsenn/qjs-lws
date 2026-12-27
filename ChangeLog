@@ -13,7 +13,47 @@
 	* examples/chat-bridge/README.md: File blocks. test-tool-calls.js:
 	their cases.
 
+	* lib/lws/protocols.js (HttpClientProtocol): follow redirects here, as
+	the Fetch standard says, instead of rejecting them in lws: one request
+	per url, 307/308 keep the body, credentials stay at their origin, at
+	most 20, `redirect: 'manual'` and `'error'`. A follow-up request is
+	never retried from the first url.
+
+	* lib/lws/request.js (Request), lib/fetch.js (fetchOnce): New redirect
+	property.
+
+	* tests/unittests/test-fetch-idle-gap.js: print each request, it hung
+	twice. BUGS: test-fetch-idle-gap-hang.
+
+	* tests/unittests/test-fetch-redirect.js: New. tests/client/: redirect
+	scenarios. doc/js/fetch-connections.md, doc/js/bun.md: the rules.
+	BUGS: the redirect entries are fixed, the cookie jar and a hanging test
+	are new.
+
 	* BUGS: add last-tab-closed-on-rate-limit of chat-bridge.
+
+	* lib/fetch.js (fetch, lease, release): give each concurrent request a
+	vhost of the shared context of its own, lws queued it on a busy
+	connection. Destroy the context once it was idle for the keep-warm
+	time, a script did not end by itself. An abort fails the promise from
+	the call on.
+
+	* lib/lws/protocols.js (HttpClientProtocol): take a signal and close
+	the request on abort, also before it was sent and while the body is
+	read, with AbortError; close it when the body stream is cancelled.
+
+	* lws-context.c (client_connect_info_fromobj): New vhost option of
+	clientConnect().
+
+	* doc/native/LWSContext.md: the vhost option.
+
+	* tests/unittests/test-fetch-lanes.js: New. Concurrent requests over
+	TLS. tests/client/: the request after an abort or cancel; T8 waits
+	until a burst's connections were idle.
+
+	* doc/js/fetch-connections.md: the pool and the end of a process. BUGS:
+	the five fetch() entries are fixed, two of the h2 client are new, and
+	52 found by probing fetch(), serve(), the data classes and the sockets.
 
 2026-12-26  Roman Senn  <roman.l.senn@gmail.com>
 

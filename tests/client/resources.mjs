@@ -12,18 +12,18 @@ const sockets = () => fds().filter(t => t.startsWith('socket:')).length;
 const get = async (path, options) => (await fetch(base + path, options)).text();
 
 /* sockets and fds gained by fn(), after the closes had time to run */
-async function growth(fn) {
+async function growth(fn, settle = 1500) {
   await get('/echo');
   await sleep(500);
   const before = [fds().length, sockets()];
 
   await fn();
-  await sleep(1500);
+  await sleep(settle);
   return [fds().length - before[0], sockets() - before[1]];
 }
 
-const bounded = async (fn, max) => {
-  const [f, s] = await growth(fn);
+const bounded = async (fn, max, settle) => {
+  const [f, s] = await growth(fn, settle);
 
   assert(f <= max, `${f} more fds, ${s} of them sockets`);
   return `${f} fds, ${s} sockets more`;
@@ -35,10 +35,28 @@ const times = async (n, fn) => {
 
 const tests = [
   { id: 'T8', name: '100 requests in sequence', ms: 90000, fn: () => bounded(() => times(100, () => get('/echo')), 2) },
-  { id: 'T8', name: '100 requests at once', ms: 90000, fn: () => bounded(() => Promise.all(Array.from({ length: 100 }, () => get('/echo'))), 2) },
+  /* each keeps its connection, until it was idle for the keep-warm time */
+  { id: 'T8', name: '100 requests at once, after they were idle', ms: 90000, fn: () => bounded(() => Promise.all(Array.from({ length: 100 }, () => get('/echo'))), 2, 8000) },
   { id: 'T8', name: '50 requests with keepAlive: false', ms: 60000, fn: () => bounded(() => times(50, () => get('/echo', { keepAlive: false })), 2) },
   { id: 'T8', name: '30 requests with tls options', ms: 60000, fn: () => bounded(() => times(30, () => get('/echo', { tls: { rejectUnauthorized: false } })), 2) },
   { id: 'T8', name: '20 refused connections', ms: 60000, fn: () => bounded(() => times(20, () => fetch('http://127.0.0.1:1/', { keepAlive: false }).catch(() => {})), 2) },
+  {
+    id: 'T8',
+    name: '20 requests aborted at once, with tls options',
+    ms: 60000,
+    fn: () =>
+      bounded(
+        () =>
+          times(20, async () => {
+            const c = new AbortController(),
+              p = fetch(`${base}/hold?id=t`, { signal: c.signal, tls: { rejectUnauthorized: false } }).catch(() => {});
+
+            c.abort();
+            await p;
+          }),
+        2,
+      ),
+  },
   {
     id: 'T8',
     name: '20 aborted requests',

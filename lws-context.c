@@ -364,6 +364,13 @@ client_connect_info_fromobj(JSContext* ctx, JSValueConst obj, struct lws_client_
   str_property(&ci->local_protocol_name, ctx, obj, "local_protocol_name");
   str_property(&ci->alpn, ctx, obj, "alpn");
 
+  /* a connection is only reused within its vhost, so a caller picks one to keep requests apart */
+  if(js_has_property(ctx, obj, "vhost")) {
+    value = js_get_property(ctx, obj, "vhost");
+    ci->vhost = lws_vhost_data(value);
+    JS_FreeValue(ctx, value);
+  }
+
   if(js_has_property(ctx, obj, "keep_warm_secs"))
     ci->keep_warm_secs = to_int32free(ctx, js_get_property(ctx, obj, "keep_warm_secs"));
 

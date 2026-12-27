@@ -16,10 +16,17 @@ const pid = os.exec(['python3', `${dir}fixtures/keepalive-server.py`, String(por
 const sleep = ms => new Promise(r => os.setTimeout(r, ms));
 const url = `http://127.0.0.1:${port}/`;
 
-async function post() {
-  const res = await fetch(url, { method: 'POST', body: 'x', h2: false });
+/* tells which request it was, should one hang (BUGS: test-fetch-idle-gap-hang) */
+const t0 = Date.now();
 
-  return res.text();
+async function post() {
+  console.log(`post at ${Date.now() - t0} ms`);
+
+  const res = await fetch(url, { method: 'POST', body: 'x', h2: false });
+  const text = await res.text();
+
+  console.log(`answer ${text} at ${Date.now() - t0} ms`);
+  return text;
 }
 
 try {

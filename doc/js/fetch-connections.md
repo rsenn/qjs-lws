@@ -20,8 +20,26 @@ Decided 2026-12-26. The targets are not all met yet: see `BUGS`.
 Not covered yet: TLS and HTTP/2 to remote providers (most clients talk to
 `https:` hosts), so the mock server still needs both.
 
-Open: the cap for T3, and how the pool is built (`clientConnect()` cannot
-choose a vhost, and libwebsockets reuses a connection per vhost).
+## The pool of fetch()
+
+libwebsockets reuses a connection per vhost, and queues a request on it while
+it is busy. So the shared context of `fetch()` has a vhost per concurrent
+request (a "lane"), chosen with `clientConnect({ vhost })`:
+
+- a lane carries one request at a time; a free lane last used for the same
+  origin is preferred, a new one is made when none is free
+- there is no cap: a cap would make requests wait (T1), so the number of
+  connections is the peak number of concurrent requests (T3)
+- HTTP/2 gets no special case: requests are not multiplexed, because streams
+  sharing a connection end each other (`BUGS`, h2-client-streams-close-together)
+- abort and `body.cancel()` close the connection of their own request only
+
+## The process ends by itself
+
+QuickJS cannot unref a handle, so the shared context is destroyed when no
+request has been in flight for the keep-warm time (6 s, or `keepWarmSecs` + 1):
+a script ends that long after its last request, and a pause shorter than that
+keeps the connections.
 
 ## One connection for several streams
 
@@ -38,3 +56,20 @@ so results depend on order and counts, not on sleeps. The scenarios use only
 `fetch()`, streams and `AbortController`, and run on qjsm, Bun and Node.
 Checks that need `/proc` or `lws` are kept apart. Tests against the real
 gateway are opt-in (`GATEWAY_URL`) and read-only by default.
+
+## Redirects
+
+libwebsockets does not follow them (`LCCSCF_HTTP_NO_FOLLOW_REDIRECT`):
+`HttpClientProtocol` gets the 3xx response and follows it as the Fetch standard
+says, for `fetch()` and `httpClient()` alike (decided 2026-12-27):
+
+- 301, 302, 303, 307, 308 with a `Location`; without one the 3xx is the response
+- the next request is made once the 3xx response is over
+- `redirect: 'manual'` hands out the 3xx response, `redirect: 'error'` rejects
+  with TypeError; at most 20 redirects, then TypeError
+- 303 (except HEAD), and 301/302 after a POST, become a GET without body and
+  without the `content-*` headers of the body; otherwise method and body are kept
+- to another origin, `authorization`, `proxy-authorization`, `cookie` and `host`
+  are not sent along, nor are `authUsername`/`authPassword`; the options that say
+  where to connect (`host`, `address`, ...) apply to the first request only
+- a request that was redirected is never retried from its first url

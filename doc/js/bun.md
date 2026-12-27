@@ -421,7 +421,8 @@ its requests and credentials to whoever answers.
 - opt out per call with `tls: { rejectUnauthorized: false }` (native code:
   the `LCCSCF_ALLOW_*` and `LCCSCF_SKIP_SERVER_CERT_HOSTNAME_CHECK` flags)
 - `tls: { ca }` trusts a private CA
-- a redirect keeps the options of the request
+- a redirect keeps the options of the request; credentials are not sent to
+  another origin (`doc/js/fetch-connections.md`, "Redirects")
 
 ## `http1: false` (decided 2026-12-25)
 

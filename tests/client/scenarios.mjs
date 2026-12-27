@@ -1,6 +1,6 @@
 /* scenarios.mjs: the targets of doc/js/fetch-connections.md through fetch()
    only, the same on qjsm, bun and node */
-import { assert, base, ctl, equal, exit, fails, fetch, run, sleep, within } from './harness.mjs';
+import { assert, base, ctl, equal, exit, fails, fetch, run, sleep, within, runtime } from './harness.mjs';
 
 /* a test that failed early leaves requests behind: their rejection must not end the run */
 const post = (path, body = '{}', options = {}) => {
@@ -245,6 +245,24 @@ const tests = [
   },
   {
     id: 'T6',
+    name: 'the request after an abort or a cancel is answered',
+    async fn() {
+      for(let i = 0; i < 5; i++) {
+        const c = new AbortController(),
+          p = post('/hold?id=' + i, '{}', { signal: c.signal });
+
+        c.abort();
+        await fails(2000, p, 'fetch');
+        await echo();
+
+        const res = await post('/stream?id=c' + i);
+        await within(2000, res.body.cancel(), 'cancel');
+        await echo();
+      }
+    },
+  },
+  {
+    id: 'T6',
     name: 'abort after the end does not touch the next request',
     async fn() {
       const c = new AbortController();
@@ -256,6 +274,85 @@ const tests = [
       await sleep(100);
       await ctl('/release?id=n');
       equal(await (await within(3000, next, 'next request')).text(), 'held n');
+    },
+  },
+  {
+    id: 'R',
+    name: 'a redirect reaches each url once, with the method and body the status asks for',
+    async fn() {
+      for(const [s, method, after] of [[301, 'POST', 'GET'], [302, 'POST', 'GET'], [302, 'PUT', 'PUT'], [303, 'PUT', 'GET'], [307, 'POST', 'POST'], [308, 'PUT', 'PUT'], [302, 'DELETE', 'DELETE']]) {
+        await ctl('/reset');
+        const res = await fetch(`${base}/redirect?s=${s}&to=/seen`, { method, body: 'abc' });
+        const seen = await res.json();
+        const what = `${s} ${method}`;
+
+        equal(seen.method, after, what);
+        equal(seen.body, after == 'GET' ? '' : 'abc', what + ' body');
+        /* bun also drops it where the method is kept */
+        if(after == 'GET' || runtime != 'bun') equal(seen.type != null, after != 'GET', what + ' content-type');
+        equal(res.redirected, true, what);
+        assert(res.url.endsWith('/seen'), res.url);
+        equal((await ctl('/stats')).requests.length, 2, what + ' requests');
+      }
+    },
+  },
+  {
+    id: 'R',
+    name: 'another origin gets no credentials, the same one does',
+    async fn() {
+      const headers = { authorization: 'secret', 'x-custom': '1' };
+      const other = base.replace('127.0.0.1', 'localhost');
+      const same = await (await fetch(`${base}/redirect?s=307&to=/seen`, { headers })).json();
+      const cross = await (await fetch(`${base}/redirect?s=307&to=${encodeURIComponent(other + '/seen')}`, { headers })).json();
+
+      equal(same.auth, 'secret', 'same origin');
+      equal(cross.auth, null, 'another origin');
+      equal(cross.custom, '1', 'other headers');
+    },
+  },
+  {
+    id: 'R',
+    name: 'manual, error, a loop, no location and a bad one',
+    async fn() {
+      const get = (query, options) => fetch(`${base}/redirect?${query}`, options);
+      const manual = await get('s=302&to=/seen', { redirect: 'manual' });
+
+      equal(manual.status, 302);
+      equal(manual.headers.get('location'), '/seen');
+      equal(await manual.text(), 'moved');
+      equal((await fails(2000, get('s=302&to=/seen', { redirect: 'error' }), 'error mode')).name, 'TypeError');
+      equal((await get('s=301')).status, 301, 'no location');
+      equal((await fails(2000, get('s=302&to=ftp://x/'), 'ftp')).name, 'TypeError');
+      equal((await fails(2000, get('s=302&to=http://%5B'), 'bad url')).name, 'TypeError');
+
+      await ctl('/reset');
+      equal((await fails(8000, fetch(base + '/loop'), 'loop')).name, 'TypeError');
+      /* the standard says 20 redirects, bun follows 126 */
+      if(runtime != 'bun') equal((await ctl('/stats')).requests.length, 21, 'requests of a loop');
+    },
+  },
+  {
+    id: 'R',
+    name: 'two hops, a long 3xx body, connection: close',
+    async fn() {
+      const next = encodeURIComponent('/redirect?s=307&to=/seen');
+
+      equal((await (await fetch(`${base}/redirect?s=302&to=${next}`, { method: 'POST', body: 'abc' })).json()).method, 'GET', '302 then 307');
+      for(const extra of ['big', 'close']) equal((await (await fetch(`${base}/redirect?s=307&to=/seen&${extra}`, { method: 'POST', body: 'abc' })).json()).body, 'abc', extra);
+      equal((await echo()).method, 'POST', 'the next request');
+    },
+  },
+  {
+    id: 'R',
+    name: 'abort after a redirect fails it',
+    async fn() {
+      const c = new AbortController(),
+        p = fetch(`${base}/redirect?s=302&to=/hold?id=r`, { signal: c.signal });
+
+      await arrived(2, 'second hop');
+      c.abort();
+      equal((await fails(2000, p, 'fetch')).name, 'AbortError');
+      equal((await echo()).method, 'POST', 'the next request');
     },
   },
   {
