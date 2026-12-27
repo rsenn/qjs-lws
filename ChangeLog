@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/serve.js (serve): pass the options to the listening vhost and keep
+	their bits above 31, H2_PRIOR_KNOWLEDGE had no effect.
+
 	* lib/lws/protocols.js (HttpClientProtocol.connect): reject a method lws
 	has no role for, such a fetch() never settled.
 

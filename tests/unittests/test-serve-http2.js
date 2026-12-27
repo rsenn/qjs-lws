@@ -3,7 +3,7 @@
 import { tests, assert, eq } from './tinytest.js';
 import { fetch } from '../../lib/fetch.js';
 import { generateSelfSignedCert } from '../../lib/lws/tls.js';
-import { toString } from 'lws.so';
+import { toString, LWS_SERVER_OPTION_H2_PRIOR_KNOWLEDGE } from 'lws.so';
 import { serve, Response } from '../../lib/serve.js';
 import { URL } from '../../lib/lws/url.js';
 import * as os from 'os';
@@ -128,6 +128,15 @@ await tests({
     );
 
     assert(error instanceof TypeError, String(error));
+  },
+
+  async 'options above 32 bits reach the listening vhost: cleartext HTTP/2'() {
+    for(const extra of [{}, { raw: { protocol: { name: 'raw' } } }]) {
+      const plain = serve({ hostname: '127.0.0.1', port: 0, options: LWS_SERVER_OPTION_H2_PRIOR_KNOWLEDGE, fetch: () => new Response('h2c'), ...extra });
+
+      eq(await run(`curl -s -m 5 --http2-prior-knowledge -w ' %{http_version}' http://127.0.0.1:${plain.port}/`), 'h2c 2');
+      await plain.stop(true);
+    }
   },
 
   async 'fetch() with http1: false takes HTTP/2 or nothing'() {

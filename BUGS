@@ -1,7 +1,3 @@
-- serve-h2c-prior-knowledge-hangs (lib/serve.js:1042): without tls or raw, serve() does not pass options to the listening vhost, and with them it combines them with | which drops bits above 32, so LWS_SERVER_OPTION_H2_PRIOR_KNOWLEDGE has no effect and a cleartext http/2 request hangs; with the option on the vhost it is answered.
-
-        serve({ port, options: 2 ** 34, fetch }); // curl --http2-prior-knowledge http://127.0.0.1:port/
-
 - self-signed-cert-alt-names-ignored (lws-tls.c:215): generateSelfSignedCert() writes one name into the certificate, the common name or else the first of altNames, the rest is dropped without an error, so verification against another name fails.
 
         generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] }); // no 127.0.0.1 in it
