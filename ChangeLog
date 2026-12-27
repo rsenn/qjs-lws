@@ -1,5 +1,13 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-socket.c (uri_args_string): New. Encode the query arguments
+	again, lws hands them out decoded and request.url changed their meaning.
+	* lib/lws/request.js (ServerRequest): likewise %, ? and # of the path.
+
+	* lws-socket.c (header_fragments): New. A set-cookie sent more than once
+	is an array in wsi.headers.
+	* lib/lws/protocols.js (responseHeaders): New. Keep every set-cookie.
+
 	* TODO.md: the second batch of clear bugs is done.
 
 	* lib/lws/protocols.js (HttpClientProtocol.connect): drop a

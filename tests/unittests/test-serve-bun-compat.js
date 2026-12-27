@@ -32,6 +32,22 @@ async function statusLine(url) {
 }
 
 await tests({
+  async 'request.url keeps what was percent-encoded'() {
+    const server = serve({ port: 0, hostname: '127.0.0.1' }, req => Response.json({ url: req.url }));
+    const seen = async path => new URL((await (await fetch(`http://127.0.0.1:${server.port}${path}`, { h2: false })).json()).url);
+    const get = async path => Object.fromEntries((await seen(path)).searchParams);
+
+    assertEquals(JSON.stringify(await get('/q?c=%26x%3D1')), JSON.stringify({ c: '&x=1' }), 'encoded & stays in its value');
+    assertEquals((await get('/q?c=a%2Bb')).c, 'a+b', '%2B stays a plus');
+    assertEquals((await get('/q?c=a+b')).c, 'a b', '+ is a space');
+    assertEquals((await get('/q?c=%23x&d=1')).c, '#x', '%23 keeps its value');
+    assertEquals((await get('/q?c=%25%32%36')).c, '%26', 'decoded once only');
+    assertEquals((await get('/q?c=%C3%A9')).c, 'é', 'non-ascii');
+    assertEquals((await seen('/a%3Fb=1')).search, '', 'encoded ? in the path adds no query');
+    assertEquals((await seen('/a%23b?x=1')).search, '?x=1', 'encoded # in the path keeps the query');
+    await server.stop(true);
+  },
+
   async 'Response(Blob): body, text and content-type'() {
     await needs('blob');
     const r = new Response(new Blob(['xyz'], { type: 'text/plain' }));

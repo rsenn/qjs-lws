@@ -13,6 +13,8 @@ import { createServer, toString, LWSMPRO_CALLBACK, LWS_WRITE_HTTP_FINAL, LWS_SER
 import { fetch } from '../../lib/fetch.js';
 import { Request } from '../../lib/lws/request.js';
 import { freePort } from './subprocess-utils.js';
+import { serve, Response } from '../../lib/serve.js';
+import { Headers } from '../../lib/lws/headers.js';
 import * as os from 'os';
 import * as std from 'std';
 
@@ -26,6 +28,18 @@ function echoServer(port, handler) {
 }
 
 await tests({
+  async 'every set-cookie of a response is kept'() {
+    const server = serve({ port: 0, hostname: '127.0.0.1' }, () => {
+      const headers = new Headers();
+      headers.append('set-cookie', 'a=1; Path=/');
+      headers.append('set-cookie', 'b=2');
+      return new Response('', { headers });
+    });
+    const r = await fetch(`http://127.0.0.1:${server.port}/`, { h2: false });
+    eq(JSON.stringify(r.headers.getSetCookie()), JSON.stringify(['a=1; Path=/', 'b=2']));
+    await server.stop(true);
+  },
+
   async 'fetch(): GET retrieves status, headers, and body'() {
     const port = freePort();
     const server = echoServer(port, wsi => {

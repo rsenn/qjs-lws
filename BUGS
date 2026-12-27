@@ -73,9 +73,9 @@
 
         new URL('http://münchen.de/').host; // 'münchen.de'
 
-- serve-request-url-redecoded (lib/lws/protocols.js:104): request.url is put together from decoded parts: a %26 in the query becomes &, adding parameters, + becomes %20, %2B becomes +, the value of %23 is lost, %2F in the path becomes /, so an App route :id with a %2F answers 404, and %00 answers 403.
+- serve-request-url-encoded-slash (lib/lws/request.js:185): lws decodes the path, so %2F becomes / and an App route :id with a %2F answers 404, and %00 answers 403. a %3D in a query key becomes =.
 
-        // GET /q?c=%26x%3D1 gives request.url ending in ?c=&x=1
+        // GET /items/a%2Fb does not match /items/:id
 
 - serve-status-text-dropped (lib/serve.js:367): a statusText of the Response is not put on the status line.
 

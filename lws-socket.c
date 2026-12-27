@@ -761,6 +761,54 @@ custom_headers_callback(const char* name, int nlen, void* opaque) {
   set_property(ch->ctx, ch->obj, &name[i], findb_charset(&name[i], nlen - i, ": ", 2), buf, r);
 }
 
+/* lws hands out the query's arguments urldecoded, one fragment each: encode
+   what would read as something else once they are joined into a url again */
+static JSValue
+uri_args_string(JSContext* ctx, struct lws* wsi, size_t total) {
+  static const char hex[] = "0123456789ABCDEF";
+  char arg[total + 1], out[total * 3 + 1];
+  size_t n = 0;
+  int len;
+
+  for(int f = 0; (len = lws_hdr_fragment_length(wsi, WSI_TOKEN_HTTP_URI_ARGS, f)) > 0 || f == 0; f++) {
+    if(lws_hdr_copy_fragment(wsi, arg, total + 1, WSI_TOKEN_HTTP_URI_ARGS, f) < 0)
+      break;
+
+    if(f)
+      out[n++] = '&';
+
+    for(int i = 0; i < len; i++) {
+      uint8_t c = arg[i];
+
+      if(c <= 0x20 || c >= 0x7f || strchr("\"#%&+<>", c)) {
+        out[n++] = '%';
+        out[n++] = hex[c >> 4];
+        out[n++] = hex[c & 15];
+      } else
+        out[n++] = c;
+    }
+  }
+
+  return JS_NewStringLen(ctx, out, n);
+}
+
+/* one string per line of a header sent more than once */
+static JSValue
+header_fragments(JSContext* ctx, struct lws* wsi, int token, size_t total) {
+  JSValue ret = JS_NewArray(ctx);
+  char buf[total + 1];
+  int len;
+
+  for(int f = 0; (len = lws_hdr_fragment_length(wsi, token, f)) > 0; f++) {
+    if(lws_hdr_copy_fragment(wsi, buf, total + 1, token, f) < 0)
+      break;
+
+    JS_SetPropertyUint32(ctx, ret, f, JS_NewStringLen(ctx, buf, len));
+  }
+
+  return ret;
+}
+
 JSValue
 lwsjs_socket_headers(JSContext* ctx, struct lws* wsi, char** pproto) {
   JSValue ret = JS_NewObjectProto(ctx, JS_NULL);
@@ -792,6 +840,11 @@ lwsjs_socket_headers(JSContext* ctx, struct lws* wsi, char** pproto) {
         js_free(ctx, *pproto);
 
       *pproto = js_strndup(ctx, buf, r);
+    } else if(i == WSI_TOKEN_HTTP_URI_ARGS) {
+      JS_SetProperty(ctx, ret, prop, uri_args_string(ctx, wsi, len));
+    } else if(i == WSI_TOKEN_HTTP_SET_COOKIE && lws_hdr_fragment_length(wsi, i, 1) > 0) {
+      /* an array then: a value may hold ',' and '; ', they cannot be joined */
+      JS_SetProperty(ctx, ret, prop, header_fragments(ctx, wsi, i, len));
     } else {
       JS_SetProperty(ctx, ret, prop, JS_NewStringLen(ctx, buf, r));
     }
