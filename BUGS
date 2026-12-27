@@ -13,10 +13,6 @@
 - h2-client-streams-close-together (lib/lws/protocols.js:631, cause not looked into): httpClient requests with LCCSCF_PIPELINE that join one h2 connection while it is being made end each other, when the first response is complete the others fail with closed or dropped. curl -Z gets all three from the same serve(), so it is the client. fetch() no longer shares a connection.
 
         await Promise.all(['/slow', '/a', '/b'].map(p => request(url + p))); // one vhost, serve() with tls
-- fetch-get-with-body-sends-post (lib/lws/protocols.js:275): a body without a method is sent as a post instead of a TypeError.
-
-        await fetch(url, { body: 'zz' });
-
 - fetch-repeated-response-header-lost (lib/lws/protocols.js:526): of a response header sent twice only one value is kept, set-cookie values are joined with '; ' so getSetCookie() cannot split them.
 
         (await fetch(url)).headers.get('x-m'); // '1' for x-m: 1 and x-m: 2

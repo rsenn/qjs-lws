@@ -312,6 +312,14 @@ await tests({
     eq('3', seen.join());
     server.destroy();
   },
+
+  async 'fetch(): a body without a method is a TypeError'() {
+    for(const init of [{ body: 'zz' }, { method: 'get', body: 'zz' }, { method: 'HEAD', body: 'zz' }]) {
+      let error;
+      await Promise.race([fetch('http://127.0.0.1:1/', init), new Promise((_, reject) => os.setTimeout(() => reject(new Error('did not settle')), 3000))]).catch(e => (error = e));
+      assert(error instanceof TypeError && /body/.test(error.message), String(error?.message));
+    }
+  },
 });
 
 // fetch() keeps a lazily-created LWSContext singleton alive for the life
