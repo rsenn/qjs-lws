@@ -1,5 +1,7 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* TODO.md: the second batch of clear bugs is done.
+
 	* lib/lws/protocols.js (HttpClientProtocol.connect): drop a
 	content-length header of the caller, the length of the body is sent.
 
