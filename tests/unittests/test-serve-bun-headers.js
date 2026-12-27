@@ -127,6 +127,12 @@ assertEquals('1, 2', r.headers.get('x-m'), 'repeated header');
 assertEquals('a=1|b=2', r.headers.getSetCookie().join('|'), 'repeated set-cookie');
 repeated.stop();
 
+/* fetch() asks for no caching only when the caller does */
+const cache = serve({ port: 0, hostname: '127.0.0.1' }, req => new Response(String(req.headers.get('cache-control')) + ',' + String(req.headers.get('pragma'))));
+r = await fetch(`http://127.0.0.1:${cache.port}/`, { h2: false });
+assertEquals('null,null', await r.text(), 'no cache headers of its own');
+cache.stop();
+
 console.log('5 tests succeeded.');
 server.stop();
 exit(0);

@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/fetch.js (fetchOnce): no pragma and cache-control: no-cache of
+	lws on every request.
+
 	* BUGS (fetch-repeated-response-header-lost): fixed earlier, test added.
 
 	* doc/js/bun.md, doc/js/middleware.md: the error answers, the 413, body
