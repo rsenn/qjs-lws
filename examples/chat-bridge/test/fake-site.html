@@ -11,7 +11,9 @@
 <button id="model-open">model</button>
 <div id="models" hidden><div class="model-opt">gpt-a</div><div class="model-opt">gpt-b</div></div>
 <div id="log"></div>
-<input type="file" id="up" multiple hidden>
+<!-- like gemini: the first input takes documents only, a photo put there is ignored -->
+<input type="file" id="docs" accept=".txt,.pdf" multiple hidden>
+<input type="file" id="up" accept="image/*" multiple hidden>
 <textarea id="prompt" autofocus></textarea>
 <script>
 /* A stand-in for a consumer chat site, for examples/chat-bridge/test/run.sh.
@@ -44,7 +46,15 @@ const box = document.getElementById('prompt');
 /* files put into #up (an attachment) are named in the next answer: "[files: a.png image/png 4]" */
 const up = document.getElementById('up');
 let attached = '';
-up.addEventListener('change', () => (attached = [...up.files].map(f => `${f.name} ${f.type} ${f.size}`).join(', ')));
+const named = files => files.map(f => `${f.name} ${f.type} ${f.size}`).join(', ');
+const note = files => files.length && (attached = [attached, named(files)].filter(Boolean).join(', '));
+up.addEventListener('change', () => note([...up.files].filter(f => f.type.startsWith('image/'))));
+let codeWord = '';
+docs.addEventListener('change', async () => {
+  const files = [...docs.files].filter(f => /\.(txt|pdf)$/.test(f.name));
+  note(files);
+  for(const f of files) codeWord = /granite\d+/.exec(await f.text())?.[0] ?? codeWord;
+});
 const cls = location.hostname == '127.0.0.1' ? 'answer' : 'reply';
 
 let model = new URLSearchParams(location.search).get('model');
@@ -72,6 +82,7 @@ function body(t) {
   const r = /^\[tool result\]\s*(\S+)/.exec(t);
   if(r) return `The number is ${r[1]}.`;
   if(/colour is the whole of this image/.test(t) && /image/.test(attached)) return 'green';
+  if(/code word in the attached file/.test(t) && codeWord) return codeWord;
   if(t.includes('[[pong]]')) return 'pong';
   if(t.includes('[[medium]]')) return words(30);
   if(t.includes('[[slow]]')) return words(240);

@@ -490,7 +490,7 @@ END_FILE
 
 ### Selftest
 
-`selftest.js` (`qjsm selftest.js [--port 8089] [--stages chat,tools,image,audio]
+`selftest.js` (`qjsm selftest.js [--port 8089] [--stages chat,tools,image,audio,file]
 [--force] [site...]`) round-trips real prompts through the running bridge, one
 site at a time, and prints one line per site and stage. Each stage costs
 messages of the site's quota, so it is opt-in per stage and pay-as-you-go
@@ -529,6 +529,9 @@ Decision (recorded before the code, see attachments.js):
   no local path: a `File` is built in the page from the base64 data and the
   input gets it through a `DataTransfer` plus `input`/`change` events, so
   it also works with a browser on another host (`--host`).
+- Of the inputs the selector finds, each file goes to the first one whose
+  `accept` takes it (Gemini has one for photos and others for documents); a
+  file none takes is refused (`not_accepted`).
 - The input is the site's `attach` selector (default `input[type=file]`);
   `attachOpen` (optional) is clicked first for sites that create the input
   only after the attach button was pressed.

@@ -26,7 +26,7 @@ Spec: ~/Sources/phalanx/doc/web-planner-design.md; rules as decided here: README
 Queued 2026-12-27, in this order (the last three are user requests relayed by phalanx-x and phalanx-y):
 
 - [ ] IN PROGRESS (paused 2026-12-27 ~22:50 on the user's word): photo/audio/file upload.
-  - built, NOT committed or installed: each file goes to the input whose `accept` takes it (chat-bridge.js
+  - committed 2026-12-27 on the user's word, not installed: each file goes to the input whose `accept` takes it (chat-bridge.js
     `attach()`), selftest stage `file`, README line, fake page and run.sh for it.
   - tested with that code: run.sh 40, browser.sh 13, unit tests pass; bind.sh 115, 1 fails (BUGS
     bind-test-input-held, run it on the committed code next to see whether it is from this change).

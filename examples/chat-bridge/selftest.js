@@ -2,13 +2,13 @@
  * selftest: round-trips real prompts through a running chat-bridge, one site at a time, and reports per site and
  * stage what works (see README.md, "Selftest"). Every stage costs messages of the site's quota.
  *
- *   qjsm selftest.js [--port 8089] [--stages chat,tools,image,audio] [--formats json,xml] [--force]
+ *   qjsm selftest.js [--port 8089] [--stages chat,tools,image,audio,file] [--formats json,xml] [--force]
  *                    [--allow-paid] [--timeout 150] [--audio FILE --audio-word WORD] [site...]
  */
 import { fetch } from '../../lib/fetch.js';
 import { exit, open, popen, getenv } from 'std';
 
-const o = { port: 8089, stages: 'chat,tools,image,audio', formats: 'json,xml', timeout: 150, force: false, allowPaid: false, audio: null, audioWord: null, sites: [] };
+const o = { port: 8089, stages: 'chat,tools,image,audio,file', formats: 'json,xml', timeout: 150, force: false, allowPaid: false, audio: null, audioWord: null, sites: [] };
 for(let i = 1; i < scriptArgs.length; i++) {
   const a = scriptArgs[i];
   if(a == '--force') o.force = true;
@@ -128,6 +128,15 @@ const STAGE = {
     return 'uploaded and understood';
   },
 
+  async file(site) {
+    const word = `granite${rnd()}`;
+    const file_data = `data:text/plain;base64,${btoa(`The code word is ${word}.\n`)}`;
+    const r = await ask(site, [{ role: 'user', content: [{ type: 'text', text: 'What is the code word in the attached file? Answer with just the word.' }, { type: 'file', file: { filename: 'code-word.txt', file_data } }] }]);
+    fail(r);
+    need(r.text.includes(word), `uploaded, but not understood: ${clip(r.text)}`);
+    return 'uploaded and understood';
+  },
+
   async audio(site) {
     const word = o.audioWord ?? `banana${rnd()}`.replace(/\d+/, '');
     const wav = o.audio ?? speech(word);
@@ -169,9 +178,9 @@ for(const m of sites) {
     add({ site, stage: '-', skip: `not available now (${m.execution_status})` });
     continue;
   }
-  for(const stage of ['chat', 'tools', 'image', 'audio']) {
+  for(const stage of ['chat', 'tools', 'image', 'audio', 'file']) {
     if(!stages.has(stage)) continue;
-    if(!o.force && ((stage == 'tools' && cap.tools === false) || ((stage == 'image' || stage == 'audio') && !cap.vision))) {
+    if(!o.force && ((stage == 'tools' && cap.tools === false) || (['image', 'audio', 'file'].includes(stage) && !cap.vision))) {
       add({ site, stage, skip: `capabilities say ${stage == 'tools' ? 'tools' : 'vision'}: false (--force tries anyway)` });
       continue;
     }

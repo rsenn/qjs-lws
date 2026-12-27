@@ -561,15 +561,24 @@ class Chat {
       await this.cdp.eval(`document.querySelector(${JSON.stringify(this.site.attachOpen)})?.click()`);
       await sleep(500);
     }
+    /* each file goes to the first input that takes its kind, a page may have one for photos and one for documents.
+       Result: true, or the file no input takes, or false while the page has no input at all */
     let ok = false;
-    for(let i = 0; i < 10 && !ok; i++) {
-      ok = await this.cdp.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if(!e) return false;
-        const dt = new DataTransfer();
-        for(const f of ${JSON.stringify(files)}) { const b = atob(f.b64), a = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); dt.items.add(new File([a], f.name, { type: f.mime })); }
-        e.files = dt.files; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-      if(!ok) await sleep(300);
+    for(let i = 0; i < 10 && ok !== true; i++) {
+      ok = await this.cdp.eval(`(() => { const inputs = [...document.querySelectorAll(${JSON.stringify(sel)})]; if(!inputs.length) return false;
+        const takes = (e, f) => !e.accept || e.accept.split(',').map(a => a.trim().toLowerCase()).some(a =>
+          a.startsWith('.') ? f.name.toLowerCase().endsWith(a) : a.endsWith('/*') ? f.type.startsWith(a.slice(0, -1)) : f.type == a);
+        const chosen = new Map();
+        for(const f of ${JSON.stringify(files)}) { const b = atob(f.b64), a = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+          const file = new File([a], f.name, { type: f.mime }), e = inputs.find(e => takes(e, file));
+          if(!e) return f.name;
+          if(!chosen.has(e)) chosen.set(e, new DataTransfer());
+          chosen.get(e).items.add(file); }
+        for(const [e, dt] of chosen) { e.files = dt.files; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }
+        return true; })()`);
+      if(ok !== true) await sleep(300);
     }
-    if(!ok) throw new SiteRefusal('not_accepted', `${this.site.host} has no file input (${sel}) for the attachments`);
+    if(ok !== true) throw new SiteRefusal('not_accepted', ok ? `${this.site.host} has no file input that takes ${ok}` : `${this.site.host} has no file input (${sel}) for the attachments`);
     const mb = files.reduce((n, f) => n + (f.b64.length * 3) / 4, 0) / 1048576;
     await sleep(1500 + 500 * mb);
   }
