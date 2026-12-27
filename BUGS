@@ -125,10 +125,6 @@
 
         // one connection after another, each sends and gets back: 'héllo', '', 'x', ''. the last arrives with length 2
 
-- fetch-cookie-jar-has-no-origin (lib/fetch.js:11): the cookies of credentials include are one map for all hosts, every stored cookie goes to every host, and set-cookie of a 3xx response is not stored.
-
-        await fetch(a, { credentials: 'include' }); await fetch(b, { credentials: 'include' }); // b gets the cookies of a
-
 - test-fetch-idle-gap-hang (tests/unittests/test-fetch-idle-gap.js:25, cause unknown): failed twice on 2026-12-27, under ctest -j8 and once alone, with ECONNREFUSED after 61 s: a request hung until the test server ended itself and the retry found none. not reproduced in 2000 runs of the test, 24 at a time, nor in 7700 requests with pauses at the keep-warm and idle times shortened to 1 and 2 s. the helper server starts in 50 ms and ends at once on SIGTERM, so it was not the test. whether the connection pool causes it is unknown.
 
         // the test prints the time of each post and answer

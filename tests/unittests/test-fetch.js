@@ -11,7 +11,9 @@
 import { tests, eq, assert, assertStrictEquals } from './tinytest.js';
 import { createServer, toString, LWSMPRO_CALLBACK, LWS_WRITE_HTTP_FINAL, LWS_SERVER_OPTION_ONLY_RAW, LWS_SERVER_OPTION_FALLBACK_TO_APPLY_LISTEN_ACCEPT_CONFIG } from 'lws.so';
 import { fetch } from '../../lib/fetch.js';
+import { URL } from '../../lib/lws/url.js';
 import { Request } from '../../lib/lws/request.js';
+import { CookieJar } from '../../lib/lws/cookies.js';
 import { freePort } from './subprocess-utils.js';
 import { serve, Response } from '../../lib/serve.js';
 import { Headers } from '../../lib/lws/headers.js';
@@ -28,6 +30,43 @@ function echoServer(port, handler) {
 }
 
 await tests({
+  'the jar keeps cookies to their host, path, scheme and time'() {
+    const jar = new CookieJar();
+    const now = Date.parse('2026-12-27T00:00:00Z');
+
+    jar.store('https://a.example.com/dir/page', ['host=1', 'wide=2; Domain=example.com; Path=/', 'sec=3; Secure; Path=/', 'other=4; Domain=evil.com', 'tld=5; Domain=com', 'short=6; Max-Age=10', 'gone=7; Expires=Thu, 01 Jan 1970 00:00:00 GMT'], now);
+    jar.store('http://a.example.com/', ['plain=8; Secure'], now);
+
+    eq(jar.header('https://a.example.com/dir/x', now), 'host=1; short=6; wide=2; sec=3');
+    eq(jar.header('https://b.example.com/dir/x', now), 'wide=2');
+    eq(jar.header('http://a.example.com/dirx', now), 'wide=2');
+    eq(jar.header('https://a.example.com/dir', now + 11000), 'host=1; wide=2; sec=3');
+    eq(jar.header('https://evil.com/', now), undefined);
+    jar.store('https://a.example.com/', ['wide=; Domain=example.com; Path=/; Max-Age=0'], now);
+    eq(jar.header('https://b.example.com/', now), undefined);
+  },
+
+  async 'cookies of fetch() stay with their host, also over a redirect'() {
+    const serveOne = () =>
+      serve({ port: 0, hostname: '127.0.0.1' }, req => {
+        const url = new URL(req.url);
+
+        if(url.pathname == '/login') return new Response('', { status: 302, headers: { 'set-cookie': 'sid=secret; Path=/', location: '/seen' } });
+        return new Response(req.headers.get('cookie') ?? '-');
+      });
+    const server = serveOne();
+    const one = `http://127.0.0.1:${server.port}`;
+    const two = `http://localhost:${server.port}`;
+    const headers = { 'x-mine': '1' };
+    const get = async url => (await fetch(url, { credentials: 'include', headers, h2: false })).text();
+
+    eq(await get(`${one}/login`), 'sid=secret');
+    eq(await get(`${one}/seen`), 'sid=secret');
+    eq(await get(`${two}/seen`), '-');
+    eq(await (await fetch(`${one}/seen`, { h2: false })).text(), '-');
+    eq(JSON.stringify(headers), '{"x-mine":"1"}');
+    await server.stop(true);
+  },
   async 'every set-cookie of a response is kept'() {
     const server = serve({ port: 0, hostname: '127.0.0.1' }, () => {
       const headers = new Headers();

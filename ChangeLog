@@ -1,5 +1,11 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/cookies.js (CookieJar): New. Cookies of fetch() by domain,
+	path, scheme and time; they went to every host.
+	* lib/fetch.js, lib/lws/protocols.js (HttpClientProtocol): use it for
+	every hop, and leave the caller's headers as they are.
+	* doc/js/fetch-cookies.md: New. The rules.
+
 	* lws-socket.c (uri_args_string): New. Encode the query arguments
 	again, lws hands them out decoded and request.url changed their meaning.
 	* lib/lws/request.js (ServerRequest): likewise %, ? and # of the path.
