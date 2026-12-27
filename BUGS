@@ -157,10 +157,6 @@
 
         // app.get(path, ...), curl -I path
 
-- app-error-shows-stack (lib/lws/app.js:231): a route that throws answers 500 with its stack trace and file paths.
-
-        app.get('/', () => { throw new Error('boom'); });
-
 - websocket-empty-message-garbage (lib/websocket.js:20, cause not looked into): an empty text message echoed by serve() sometimes arrives as 2 bytes starting with U+0001, after earlier connections of the same process.
 
         // one connection after another, each sends and gets back: 'héllo', '', 'x', ''. the last arrives with length 2

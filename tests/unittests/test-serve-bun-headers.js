@@ -53,6 +53,18 @@ for(const development of [false, true]) {
   failing.stop();
 }
 
+/* App answers a failing route without the stack */
+const port = freePort();
+const app = new App();
+app.get('/', () => {
+  throw new Error('secret-detail');
+});
+const appContext = app.listen({ port, vhostName: 'localhost' });
+r = await fetch(`http://127.0.0.1:${port}/`, { h2: false });
+assertEquals(500, r.status, 'App error status');
+assertEquals('Internal Server Error', await r.text(), 'App error body');
+appContext.destroy();
+
 console.log('5 tests succeeded.');
 server.stop();
 exit(0);

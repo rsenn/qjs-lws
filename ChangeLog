@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/app.js (App.dispatch, App.listen): a failing route answers
+	500 without the stack and file paths, which are logged.
+
 	* lib/serve.js (respond): a failing handler answers 500 without the
 	stack and file paths, which are logged; development: true sends them.
 	BUGS: a handler that throws synchronously is never answered.
