@@ -188,6 +188,38 @@ await tests({
     eq('GET,GET,PUT', seen.join());
     server.destroy();
   },
+
+  async 'fetch(): a content-length of the caller does not override the length of the body'() {
+    const port = freePort();
+    const seen = [];
+    const server = createServer({
+      port,
+      vhostName: 'localhost',
+      mounts: [{ mountpoint: '/', protocol: 'http', originProtocol: LWSMPRO_CALLBACK }],
+      protocols: [
+        {
+          name: 'http',
+          onHttp(wsi) {
+            seen.push(wsi.headers['content-length'] ?? 'none');
+          },
+          onHttpBody() {},
+          onHttpBodyCompletion(wsi) {
+            wsi.respond(200, { 'content-length': '2' });
+            wsi.write('ok', LWS_WRITE_HTTP_FINAL);
+          },
+        },
+      ],
+    });
+
+    const r = await Promise.race([
+      fetch(`http://127.0.0.1:${port}/`, { method: 'POST', body: 'abc', headers: { 'content-length': '10' }, keepAlive: false }),
+      new Promise((_, reject) => os.setTimeout(() => reject(new Error('did not settle')), 3000)),
+    ]);
+
+    eq(200, r.status);
+    eq('3', seen.join());
+    server.destroy();
+  },
 });
 
 // fetch() keeps a lazily-created LWSContext singleton alive for the life

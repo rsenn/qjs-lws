@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/protocols.js (HttpClientProtocol.connect): drop a
+	content-length header of the caller, the length of the body is sent.
+
 	* lib/websocket.js (WebSocket): send() while connecting and reserved
 	close codes throw, send() after close() does nothing, the close event
 	has wasClean.

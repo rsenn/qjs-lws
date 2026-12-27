@@ -97,10 +97,6 @@
 
         const { udpSocket } = await import('udpsocket.js'); // undefined
 
-- fetch-content-length-unchecked (lib/lws/protocols.js:443): a content-length header of the caller is sent as given, also when the body has another length or there is no body, a server then waits or misreads the next request.
-
-        await fetch(url, { method: 'POST', body: 'abc', headers: { 'content-length': '10' } });
-
 - fetch-long-url-fails (lib/lws/protocols.js:294): a url with a 5000 character query fails with TypeError role transport up failed and is not sent.
 
         await fetch(url + '/x?' + 'q'.repeat(5000));
