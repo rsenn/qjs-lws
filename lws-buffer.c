@@ -4,6 +4,7 @@
 #include "quickjs.h"
 #include <inttypes.h>
 #include <string.h>
+#include <zlib.h>
 
 /* View and Buffer are classes of their own (not ArrayBuffers), each object holding an LWSObj.
    View is the pure range (write, skip, avail, pointer, detach); Buffer extends it with the start
@@ -520,6 +521,170 @@ lwsjs_buffer_init(JSContext* ctx, JSModuleDef* m) {
     JS_FreeValue(ctx, view_ctor);
     JS_FreeValue(ctx, buffer_ctor);
   }
+
+  return 0;
+}
+
+/* LWSInflate: gzip or deflate, piece by piece (lib/fetch.js) */
+JSClassID lwsjs_inflate_class_id;
+
+typedef struct {
+  z_stream z;
+  BOOL started, done;
+} LWSInflate;
+
+static void*
+inflate_alloc(void* opaque, unsigned items, unsigned size) {
+  return js_malloc_rt(opaque, (size_t)items * size);
+}
+
+static void
+inflate_free(void* opaque, void* ptr) {
+  js_free_rt(opaque, ptr);
+}
+
+static void
+lwsjs_inflate_finalizer(JSRuntime* rt, JSValue val) {
+  LWSInflate* inf;
+
+  if((inf = JS_GetOpaque(val, lwsjs_inflate_class_id))) {
+    inflateEnd(&inf->z);
+    js_free_rt(rt, inf);
+  }
+}
+
+static JSValue
+lwsjs_inflate_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSValueConst argv[]) {
+  LWSInflate* inf;
+  JSValue proto, obj;
+
+  if(!(inf = js_mallocz(ctx, sizeof(LWSInflate))))
+    return JS_EXCEPTION;
+
+  inf->z.zalloc = inflate_alloc;
+  inf->z.zfree = inflate_free;
+  inf->z.opaque = JS_GetRuntime(ctx);
+
+  /* 32: a gzip or a zlib header, whichever comes */
+  if(inflateInit2(&inf->z, 15 + 32) != Z_OK) {
+    js_free(ctx, inf);
+    return JS_ThrowInternalError(ctx, "inflateInit2 failed");
+  }
+
+  proto = JS_GetPropertyStr(ctx, new_target, "prototype");
+  obj = JS_NewObjectProtoClass(ctx, proto, lwsjs_inflate_class_id);
+  JS_FreeValue(ctx, proto);
+
+  if(JS_IsException(obj)) {
+    inflateEnd(&inf->z);
+    js_free(ctx, inf);
+    return obj;
+  }
+
+  JS_SetOpaque(obj, inf);
+  return obj;
+}
+
+static JSValue
+lwsjs_inflate_push(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
+  LWSInflate* inf;
+  uint8_t *in, chunk[16384];
+  size_t len;
+  DynBuf out;
+  JSValue ret;
+
+  if(!(inf = JS_GetOpaque2(ctx, this_val, lwsjs_inflate_class_id)))
+    return JS_EXCEPTION;
+
+  if(!(in = get_buffer(ctx, argc, argv, &len)))
+    return JS_ThrowTypeError(ctx, "push() needs a buffer");
+
+  dbuf_init2(&out, ctx, (void*)&js_realloc);
+  inf->z.next_in = in;
+  inf->z.avail_in = len;
+
+  do {
+    int r;
+
+    /* a gzip file may hold several members */
+    if(inf->done && inf->z.avail_in) {
+      inflateReset(&inf->z);
+      inf->done = FALSE;
+    }
+
+    if(inf->done)
+      break;
+
+    inf->z.next_out = chunk;
+    inf->z.avail_out = sizeof(chunk);
+    r = inflate(&inf->z, Z_NO_FLUSH);
+
+    /* "deflate" without the zlib header, as some servers send it */
+    if(r == Z_DATA_ERROR && !inf->started && inflateReset2(&inf->z, -15) == Z_OK) {
+      inf->started = TRUE;
+      inf->z.next_in = in;
+      inf->z.avail_in = len;
+      continue;
+    }
+
+    if(r != Z_OK && r != Z_STREAM_END && r != Z_BUF_ERROR) {
+      dbuf_free(&out);
+      return JS_ThrowTypeError(ctx, "bad compressed data: %s", inf->z.msg ? inf->z.msg : "inflate failed");
+    }
+
+    dbuf_put(&out, chunk, sizeof(chunk) - inf->z.avail_out);
+    inf->done = r == Z_STREAM_END;
+
+    if(r == Z_BUF_ERROR)
+      break;
+
+  } while(inf->z.avail_in || !inf->z.avail_out);
+
+  if(len)
+    inf->started = TRUE;
+
+  ret = JS_NewArrayBufferCopy(ctx, out.size ? out.buf : chunk, out.size);
+  dbuf_free(&out);
+  return ret;
+}
+
+static JSValue
+lwsjs_inflate_done(JSContext* ctx, JSValueConst this_val) {
+  LWSInflate* inf;
+
+  if(!(inf = JS_GetOpaque2(ctx, this_val, lwsjs_inflate_class_id)))
+    return JS_EXCEPTION;
+
+  return JS_NewBool(ctx, inf->done);
+}
+
+static const JSClassDef lws_inflate_class = {
+    "LWSInflate",
+    .finalizer = lwsjs_inflate_finalizer,
+};
+
+static const JSCFunctionListEntry lws_inflate_proto_funcs[] = {
+    JS_CFUNC_DEF("push", 1, lwsjs_inflate_push),
+    JS_CGETSET_DEF("done", lwsjs_inflate_done, 0),
+    JS_PROP_STRING_DEF("[Symbol.toStringTag]", "LWSInflate", JS_PROP_CONFIGURABLE),
+};
+
+int
+lwsjs_inflate_init(JSContext* ctx, JSModuleDef* m) {
+  JS_NewClassID(JS_GetRuntime(ctx), &lwsjs_inflate_class_id);
+  JS_NewClass(JS_GetRuntime(ctx), lwsjs_inflate_class_id, &lws_inflate_class);
+
+  JSValue proto = JS_NewObject(ctx);
+  JS_SetPropertyFunctionList(ctx, proto, lws_inflate_proto_funcs, countof(lws_inflate_proto_funcs));
+
+  JSValue ctor = JS_NewCFunction2(ctx, lwsjs_inflate_constructor, "LWSInflate", 0, JS_CFUNC_constructor, 0);
+  JS_SetConstructor(ctx, ctor, proto);
+  JS_SetClassProto(ctx, lwsjs_inflate_class_id, proto);
+
+  if(m)
+    JS_SetModuleExport(ctx, m, "LWSInflate", ctor);
+  else
+    JS_FreeValue(ctx, ctor);
 
   return 0;
 }

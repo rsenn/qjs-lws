@@ -1252,6 +1252,7 @@ lwsjs_init(JSContext* ctx, JSModuleDef* m) {
   lwsjs_spa_init(ctx, m);
   lwsjs_sockaddr46_init(ctx, m);
   lwsjs_buffer_init(ctx, m);
+  lwsjs_inflate_init(ctx, m);
 #ifdef LWS_WITH_TLS
   lwsjs_tls_certverify_init(ctx, m);
 #endif
@@ -1282,6 +1283,7 @@ JS_INIT_MODULE(JSContext* ctx, const char* module_name) {
     JS_AddModuleExport(ctx, m, "LWSVhost");
     JS_AddModuleExport(ctx, m, "LWSSocket");
     JS_AddModuleExport(ctx, m, "LWSSPA");
+    JS_AddModuleExport(ctx, m, "LWSInflate");
     JS_AddModuleExport(ctx, m, "LWSSockAddr46");
 #ifdef LWS_WITH_TLS
     JS_AddModuleExport(ctx, m, "X509Certificate");

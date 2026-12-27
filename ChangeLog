@@ -1,5 +1,11 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-buffer.c (LWSInflate): New. Inflates gzip and deflate piece by
+	piece. lws.c, lws-runtime.c: register it.
+	lib/fetch.js (decompressed): ask for gzip and deflate and hand the body
+	out inflated, decompress: false does not.
+	doc/js/fetch-decompression.md: New.
+
 	* lib/lws/url.js (domainToASCII, punycode): New. Non-ascii host names
 	become punycode, without the mapping tables of UTS 46.
 

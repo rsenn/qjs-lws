@@ -147,6 +147,32 @@ r = await fetch(`http://127.0.0.1:${phrase.port}/`, { h2: false });
 assertEquals('201 Created', r.status + ' ' + r.statusText, 'standard status text');
 phrase.stop();
 
+/* fetch() decompresses gzip and deflate, doc/js/fetch-decompression.md */
+const plain = 'hello gzip '.repeat(3);
+const encoded = {
+  gzip: [31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 203, 72, 205, 201, 201, 87, 72, 175, 202, 44, 80, 200, 192, 202, 4, 0, 34, 193, 31, 10, 33, 0, 0, 0],
+  deflate: [120, 156, 203, 72, 205, 201, 201, 87, 72, 175, 202, 44, 80, 200, 192, 202, 4, 0, 210, 126, 12, 43],
+  raw: [203, 72, 205, 201, 201, 87, 72, 175, 202, 44, 80, 200, 192, 202, 4, 0],
+};
+const zipped = serve({ port: 0, hostname: '127.0.0.1' }, req => {
+  const name = new URL(req.url).pathname.slice(1);
+  if(name == 'accept') return new Response(req.headers.get('accept-encoding'));
+  const bytes = new Uint8Array(name == 'cut' ? encoded.gzip.slice(0, 12) : name == 'twice' ? [...encoded.gzip, ...encoded.gzip] : encoded[name]);
+  return new Response(bytes, { headers: { 'content-encoding': name == 'raw' || name == 'deflate' ? 'deflate' : 'gzip' } });
+});
+const zget = (name, options) => fetch(`http://127.0.0.1:${zipped.port}/${name}`, { h2: false, ...options });
+assertEquals('gzip, deflate', await (await zget('accept')).text(), 'accept-encoding');
+for(const name of ['gzip', 'deflate', 'raw']) assertEquals(plain, await (await zget(name)).text(), name);
+assertEquals(plain + plain, await (await zget('twice')).text(), 'two gzip members');
+assertEquals(encoded.gzip.length, (await (await zget('gzip', { decompress: false })).arrayBuffer()).byteLength, 'decompress: false');
+let cut;
+await (await zget('cut')).text().catch(e => (cut = e));
+assertEquals(true, cut instanceof TypeError, 'a cut off body');
+encoded.big = [31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 237, 193, 49, 1, 0, 0, 0, 194, 160, 172, 235, 95, 194, 26, 30, 64, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 175, 6, 135, 250, 226, 27, 160, 134, 1, 0];
+const big = await (await zget('big')).text();
+assertEquals('100000,true', [big.length, /^a+$/.test(big)].join(), 'a body larger than one inflate chunk');
+zipped.stop();
+
 console.log('5 tests succeeded.');
 server.stop();
 exit(0);

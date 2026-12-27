@@ -83,5 +83,6 @@ struct lwsjs_buffer* lwsjs_buffer_data2(JSContext*, JSValueConst);
 struct lwsjs_buffer* lwsjs_buffer_data(JSContext*, JSValueConst);
 
 int lwsjs_buffer_init(JSContext*, JSModuleDef*);
+int lwsjs_inflate_init(JSContext*, JSModuleDef*);
 
 #endif /* QJS_LWS_BUFFER_H */

@@ -23,7 +23,7 @@ LWSLogEmit* lwsjs_log_emit;
 
 static JSClassID anchor_class_id;
 
-extern JSClassID lwsjs_vhost_class_id, lwsjs_socket_class_id, lwsjs_spa_class_id, lwsjs_sockaddr46_class_id, lwsjs_x509_class_id, lwsjs_view_class_id, lwsjs_buffer_class_id,
+extern JSClassID lwsjs_vhost_class_id, lwsjs_socket_class_id, lwsjs_spa_class_id, lwsjs_inflate_class_id, lwsjs_sockaddr46_class_id, lwsjs_x509_class_id, lwsjs_view_class_id, lwsjs_buffer_class_id,
     js_cclosure_class_id;
 
 /* id and class name of every class of the module */
@@ -40,6 +40,7 @@ static const struct {
     {&lwsjs_view_class_id, "View"},
     {&lwsjs_buffer_class_id, "Buffer"},
     {&lwsjs_spa_class_id, "LWSSPA"},
+    {&lwsjs_inflate_class_id, "LWSInflate"},
 #ifdef LWS_WITH_TLS
     {&lwsjs_x509_class_id, "X509Certificate"},
 #endif
