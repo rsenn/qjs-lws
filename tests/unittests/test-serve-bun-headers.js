@@ -3,6 +3,8 @@
  * type of a body it can tell the type of is added at send time, Response.json
  * has no space before the charset, and any amount of headers goes out.
  */
+import { setTimeout } from 'os';
+import { connect } from '../../lib/connect.js';
 import { exit } from 'std';
 import { assertEquals } from './tinytest.js';
 import { serve, Response } from '../../lib/serve.js';
@@ -79,6 +81,16 @@ r = await (await fetch(`http://127.0.0.1:${query.port}/q?c=d`, { h2: false })).j
 assertEquals(false, r.keys.includes('uri-args'), 'no uri-args header');
 assertEquals(true, r.url.endsWith('/q?c=d'), 'query kept in the url');
 query.stop();
+
+/* a chunked body over maxRequestBodySize is answered 413 */
+const limited = serve({ port: 0, hostname: '127.0.0.1', maxRequestBodySize: 1000 }, async req => new Response(await req.text()));
+let reply = '';
+const raw = await connect({ hostname: '127.0.0.1', port: limited.port, socket: { data: (s, b) => (reply += String.fromCharCode(...b)) } });
+raw.write('POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n1388\r\n' + 'x'.repeat(5000) + '\r\n0\r\n\r\n');
+await new Promise(resolve => setTimeout(resolve, 500));
+assertEquals('HTTP/1.1 413', reply.slice(0, 12), 'chunked over the limit');
+raw.end();
+limited.stop();
 
 console.log('5 tests succeeded.');
 server.stop();

@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/protocols.js (HttpProtocol.onHttpBody): a chunked body over
+	maxRequestBodySize is answered 413, not 500.
+
 	* lib/lws/body.js, request.js, response.js: a URLSearchParams is a
 	form encoded body with its content type.
 

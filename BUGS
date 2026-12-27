@@ -49,10 +49,6 @@
 
         return new Response('x', { status: 599, statusText: 'Custom Thing' }); // HTTP/1.1 599
 
-- serve-chunked-over-limit-500 (lib/lws/protocols.js:149): a chunked request body over maxRequestBodySize answers 500 with a stack instead of 413.
-
-        // curl -H 'transfer-encoding: chunked' -d with 5000 bytes, maxRequestBodySize: 1000
-
 - serve-other-methods-501 (lib/serve.js:676): lws answers 501 to methods it does not know, such as PROPFIND, the handler never sees them.
 
         // curl -X PROPFIND
