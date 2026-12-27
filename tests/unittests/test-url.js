@@ -171,4 +171,18 @@ await tests({
     eq('null', new URL('blob:d3adb33f').origin);
     eq('null', new URL('blob:ftp://h/x').origin);
   },
+
+  'short, hex and octal ipv4 and ipv4 in ipv6 are normalized'() {
+    for(const [input, host] of [['127.1', '127.0.0.1'], ['0x7f.0.0.1', '127.0.0.1'], ['2130706433', '127.0.0.1'], ['0177.0.0.1', '127.0.0.1'], ['1.2.3.4.', '1.2.3.4'], ['[::ffff:1.2.3.4]', '[::ffff:102:304]'], ['[1:0:0:2::0:1]', '[1:0:0:2::1]'], ['[0:0:0:0:0:0:0:0]', '[::]']])
+      eq(host, new URL('http://' + input + '/').host);
+    for(const input of ['256.0.0.1', '1.2.3.4.5', '4294967296', '[1::2::3]', '[::1.2.3]', '[12345::]']) {
+      let error;
+      try {
+        new URL('http://' + input + '/');
+      } catch(e) {
+        error = e;
+      }
+      assert(error instanceof TypeError, input);
+    }
+  },
 });

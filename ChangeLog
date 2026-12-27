@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/url.js (parseIPv4, parseIPv6, serializeIPv6): the parsers of
+	the standard instead of the system ones.
+
 	* lib/lws/protocols.js (HttpProtocol.onHttpBodyCompletion): forget the
 	request, a second completion closed its body again.
 

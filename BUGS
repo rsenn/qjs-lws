@@ -17,10 +17,6 @@
 
         await (await fetch(url + '/gzip')).text(); // gzip bytes
 
-- url-ipv4-forms-rejected (lib/lws/url.js:18): the short, hex and numeric ipv4 forms and ipv4-mapped ipv6 addresses are invalid urls here, the standard normalizes them. the header comment of url.js states the limitation.
-
-        new URL('http://127.1/'); new URL('http://[::ffff:1.2.3.4]/'); // TypeError
-
 - url-no-idna (lib/lws/url.js:1082): a non-ascii host name stays as written instead of becoming punycode.
 
         new URL('http://münchen.de/').host; // 'münchen.de'
