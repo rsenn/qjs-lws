@@ -73,10 +73,6 @@
 
         await request.formData(); // curl -F a=1
 
-- app-head-404 (lib/lws/app.js:143): HEAD on a GET route of an App answers 404.
-
-        // app.get(path, ...), curl -I path
-
 - test-fetch-idle-gap-hang (tests/unittests/test-fetch-idle-gap.js:25, cause unknown): failed twice on 2026-12-27, under ctest -j8 and once alone, with ECONNREFUSED after 61 s: a request hung until the test server ended itself and the retry found none. not reproduced in 2000 runs of the test, 24 at a time, nor in 7700 requests with pauses at the keep-warm and idle times shortened to 1 and 2 s. the helper server starts in 50 ms and ends at once on SIGTERM, so it was not the test. whether the connection pool causes it is unknown.
 
         // the test prints the time of each post and answer

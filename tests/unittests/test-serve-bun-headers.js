@@ -92,6 +92,20 @@ assertEquals('HTTP/1.1 413', reply.slice(0, 12), 'chunked over the limit');
 raw.end();
 limited.stop();
 
+/* HEAD on a GET route of an App: the headers, no body */
+const headPort = freePort();
+const headApp = new App();
+headApp.get('/', (req, res) => res.type('text/plain').end('the-body'));
+const headContext = headApp.listen({ port: headPort, vhostName: 'localhost' });
+let head = '';
+const probe = await connect({ hostname: '127.0.0.1', port: headPort, socket: { data: (s, b) => (head += String.fromCharCode(...b)) } });
+probe.write('HEAD / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n');
+await new Promise(resolve => setTimeout(resolve, 500));
+assertEquals('HTTP/1.1 200', head.slice(0, 12), 'HEAD status');
+assertEquals(false, head.includes('the-body'), 'HEAD has no body');
+probe.end();
+headContext.destroy();
+
 console.log('5 tests succeeded.');
 server.stop();
 exit(0);

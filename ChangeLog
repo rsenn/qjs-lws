@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/app.js (App.dispatch): HEAD matches GET routes.
+	lib/lws/response.js, protocols.js: a HEAD answer has no body.
+
 	* lib/lws/protocols.js (HttpProtocol.onHttpBody): a chunked body over
 	maxRequestBodySize is answered 413, not 500.
 
