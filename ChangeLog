@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS, CLAUDE.md: chat-bridge keeps its bugs in
+	examples/chat-bridge/BUGS.
+
 	* BUGS (test-fetch-idle-gap-hang): what did not reproduce it.
 
 	* examples/chat-bridge/tool-calls.js (extractCalls): WRITE_FILE: and

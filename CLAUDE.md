@@ -103,7 +103,8 @@ instead.
 `examples/ollama-repl/` keeps its own `BUGS` file, in the same format: bugs
 found in the ollama-repl example (repl.js, its `lib/`) are appended there,
 with source locations relative to `examples/ollama-repl/`, not to this
-directory's `BUGS`. Everything else stays in this directory's `BUGS`.
+directory's `BUGS`. `examples/chat-bridge/` keeps its own `BUGS` the same
+way. Everything else stays in this directory's `BUGS`.
 
 ## Running scripts with qjsm
 

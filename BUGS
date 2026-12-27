@@ -21,13 +21,6 @@
 - h2-client-streams-close-together (lib/lws/protocols.js:631, cause not looked into): httpClient requests with LCCSCF_PIPELINE that join one h2 connection while it is being made end each other, when the first response is complete the others fail with closed or dropped. curl -Z gets all three from the same serve(), so it is the client. fetch() no longer shares a connection.
 
         await Promise.all(['/slow', '/a', '/b'].map(p => request(url + p))); // one vhost, serve() with tls
-- last-tab-closed-on-rate-limit (examples/chat-bridge/chat-bridge.js:1394): after a
-  site's limit notice retire() closes its tabs, also the browser's last one; an
-  attached browser then answers every request with "Failed to open new tab - no
-  browser is open" (seen headless in test/bind.sh, which now keeps a spare tab).
-
-      a rate limited reply in a browser whose only tab is the site's, then any request
-
 - fetch-lowercase-method-hangs (lib/lws/protocols.js:294): the options are spread over the method the Request normalized, lws gets 'get' as given and the promise does not settle.
 
         await fetch(url, { method: 'get' });
