@@ -1,5 +1,7 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CLAUDE.md: a test goes into the test file of its facility, if any.
+
 	* lib/lws/protocols.js (HttpClientProtocol.connect), lib/fetch.js
 	(fetchOnce): send the method of the Request, not the one of the options,
 	which may be lowercase or undefined and left the request hanging.

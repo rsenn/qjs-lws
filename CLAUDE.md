@@ -681,7 +681,9 @@ not edit `gh-pages` by hand.
 
 Every finished task or fix goes through these steps, without being asked:
 
-1. Write a test for it and run it.
+1. Write a test for it and run it. Add it to the test file of the same
+   facility if one exists (`tests/`, or an example's own `test/` and
+   `test-*.js`), otherwise create a new file.
 2. Re-install: `cmake --build build/x86_64-linux-gnu && cmake --install
    build/x86_64-linux-gnu`. It installs the working tree, so look first for
    unfinished edits of another session.
