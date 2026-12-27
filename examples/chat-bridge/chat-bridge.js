@@ -54,6 +54,7 @@ import { extractCalls, fileTools, PAGE_TEXT } from './tool-calls.js';
 import { formatCall, heldPrefix, line, strip } from './history.js';
 import { chatId, idIn, newId, titleFor } from './chat-name.js';
 import { attachmentParts, loadAttachments } from './attachments.js';
+import * as journal from './watch.js';
 import { TextDecoder } from 'textcode';
 import { setTimeout, signal, SIGINT, SIGTERM, mkdir, remove, rename } from 'os';
 import { getenv, exit, loadFile, open as fopen } from 'std';
@@ -793,6 +794,7 @@ function replaceFile(path, text) {
   mkdir(`${getenv('HOME') ?? '.'}/.cache`, 0o755);
   mkdir(CHATS_DIR, 0o755);
   mkdir(`${CHATS_DIR}/items`, 0o700);
+  mkdir(`${CHATS_DIR}/watch`, 0o700);
   const f = fopen(`${path}.tmp`, 'w');
   if(!f) throw new Error(`cannot write ${path}`);
   f.puts(text);
@@ -905,6 +907,24 @@ function addItems(conv, messages) {
   for(const m of messages) items.push(item(conv, items.length, m.role == 'tool' ? 'user' : m.role, line(m)));
   replaceFile(itemsFile(conv), JSON.stringify(items));
 }
+
+/* the journal of a watched chat (watch.js), changed with `use` and saved; no await in here, so writers cannot
+   interleave. `use` returns { save, value } */
+const journalFile = conv => `${CHATS_DIR}/watch/${conv}.json`;
+
+function withJournal(conv, use) {
+  let j;
+  try {
+    j = JSON.parse(loadFile(journalFile(conv)));
+  } catch(e) {}
+  const fresh = !j;
+  j ??= journal.newJournal();
+  const { save, value } = use(j);
+  if(save || fresh) replaceFile(journalFile(conv), JSON.stringify(j));
+  return value;
+}
+
+const unixNow = () => Math.floor(now() / 1000);
 
 /* ---- a chat named by the client (x-chat-bridge-chat), see README.md, "Binding a chat" ---- */
 
@@ -1149,6 +1169,8 @@ class Bridge {
   pool = new Map(); /* site name -> Chat[] of tabs we own */
   opening = new Map(); /* site name -> tabs being created */
   waiters = [];
+  holders = new Map(); /* lock key -> how many hold or wait for it */
+  seen = new Map(); /* watched conv -> { sig, since }: its last turn and when it changed */
   cooldown = new Map(); /* site name -> { until (ms), err } for a refusing site */
   sticky = new Map(); /* x-session-id -> the site that last answered it (auto routing keeps a conversation on one site) */
   #browser;
@@ -1233,10 +1255,16 @@ class Bridge {
   /* one request at a time per named chat; returns the release */
   async lock(key) {
     const prev = this.locks.get(key);
-    let release;
-    this.locks.set(key, new Promise(r => (release = r)));
+    let done;
+    this.locks.set(key, new Promise(r => (done = r)));
+    this.holders.set(key, (this.holders.get(key) ?? 0) + 1);
     await prev;
-    return release;
+    return () => (this.holders.set(key, this.holders.get(key) - 1), done());
+  }
+
+  /* someone holds or waits for the lock of `key` */
+  locked(key) {
+    return !!this.holders.get(key);
   }
 
   siteOf(tab) {
@@ -1790,6 +1818,79 @@ async function readHistory(bridge, r) {
   return { items, incomplete: !!turns.incomplete };
 }
 
+/* the page's turns as the journal holds them: without what the bridge added to a prompt */
+const ownTurns = list => list.map(t => ({ role: t.role, text: ownText(t.role, t.content), key: t.key }));
+
+/* brings the journal of `conv` up to the open chat; `shown` = what the page shows now, `growing` = its last turn is
+   not complete. A page with nothing in common is scrolled back until it has, or to the start of the chat */
+async function syncPage(chat, conv, shown, growing = false) {
+  const users = !!chat.site.user;
+  let fromStart = shown[0]?.key === 0;
+
+  if(!withJournal(conv, j => ({ value: journal.joins(j, shown, users) }))) {
+    const turns = withJournal(conv, j => ({ value: journal.branch(j) }));
+    chat.phase = 'verify';
+    const older = await olderTurns(chat, await chat.readTurns(), list => journal.joins({ turns }, ownTurns(list), users));
+    fromStart = !older.incomplete;
+    shown = ownTurns(older);
+  }
+
+  const complete = (growing ? shown.slice(0, -1) : shown).filter(t => t.text);
+  withJournal(conv, j => ({ save: journal.sync(j, complete, fromStart, unixNow(), users) }));
+}
+
+/* one look at a watched chat: its complete turns go into the journal. `first` = the call's first look, which may
+   scroll. Returns { held, generating, growing, changed } */
+function lookAt(bridge, r, idle, first) {
+  const conv = convId(r);
+  return withChat(bridge, r.site, r.url, recordId(r), async chat => {
+    const shown = ownTurns(first ? await settledTurns(chat, t => t.length > 0) : await chat.readTurns());
+    const held = await chat.hasDraft();
+
+    const sig = JSON.stringify(shown.at(-1) ?? null),
+      was = bridge.seen.get(conv);
+    if(was?.sig != sig) bridge.seen.set(conv, { sig, since: Date.now() });
+    const growing = !!shown.length && Date.now() - bridge.seen.get(conv).since < idle * 1000;
+
+    await syncPage(chat, conv, shown, growing);
+    return { held, generating: growing, growing, changed: !!was && was.sig != sig };
+  });
+}
+
+/* GET /v1/conversations/{id}/watch?after=c_N&wait=SEC */
+async function watch(bridge, req, url, r) {
+  const conv = convId(r);
+  const m = /^c_(\d+)$/.exec(url.searchParams.get('after') ?? '');
+  if(url.searchParams.has('after') && !m) return badRequest('after is a cursor, c_NUMBER');
+  const after = m ? +m[1] : null;
+  const wait = Math.min(300, Math.max(0, +(url.searchParams.get('wait') ?? 60) || 0));
+  const idle = +req.headers.get('x-chat-bridge-idle') > 0 ? +req.headers.get('x-chat-bridge-idle') : 5;
+  if(!r.url) return failed(new BridgeError('chat_not_found', `${conv} has no chat on a site yet`));
+
+  const expired = () => withJournal(conv, j => ({ value: journal.since(j, after) ? null : journal.since(j, null).cursor }));
+  const answer = cursor => json({ error: { message: 'the cursor is not one of this chat, use error.cursor', type: 'invalid_request_error', code: 'cursor_expired', cursor } }, 410);
+  if(expired() != null) return answer(expired());
+
+  let state = { held: false, generating: false };
+  /* a first cursor must not leave out an old last turn only because it was seen for the first time */
+  const end = Date.now() + (after == null ? Math.max(wait, idle + 2) : wait) * 1000;
+  for(let first = true; ; await sleep(500)) {
+    if(bridge.locked(chatKey(r.site, r.url))) state = { ...state, generating: true };
+    else
+      try {
+        state = await lookAt(bridge, r, idle, first);
+        first = false;
+      } catch(e) {
+        return failed(e);
+      }
+    const found = withJournal(conv, j => ({ value: journal.since(j, after) }));
+    if(!found) return answer(expired());
+    /* without a cursor only the last turn is waited for: until it sat idle, or is seen to be a new one */
+    const settled = after == null && !(state.growing && !state.changed);
+    if(found.data.length || settled || Date.now() >= end || req.signal?.aborted) return json({ object: 'list', ...found, input_held: state.held, generating: state.generating });
+  }
+}
+
 /* a failure of the bridge as a response */
 function failed(e) {
   const f = failure(e);
@@ -1875,6 +1976,7 @@ async function conversations(bridge, req, url) {
     const data = all.slice(from, from + limit);
     return json({ object: 'list', data, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null, has_more: from + limit < all.length }, 200, headers);
   }
+  if(sub == 'watch' && req.method == 'GET') return watch(bridge, req, url, rec);
   if(sub !== undefined) return badRequest('not found', 'not_found', 404);
 
   if(req.method == 'GET') return json(conversation(rec));
@@ -1883,6 +1985,7 @@ async function conversations(bridge, req, url) {
     /* the record and its cached turns only: the chat stays on its site */
     saveChats(loadChats().filter(c => !match(c)));
     remove(itemsFile(conv));
+    remove(journalFile(conv));
     return json({ id: conv, object: 'conversation.deleted', deleted: true });
   }
 
@@ -1995,11 +2098,29 @@ function completions(bridge) {
         const { rec, warning } = await recordChat(ACTIVE[name], name, chat, { session: ctx.session, noRename: bridge.o.noRename, conv: bound?.conv, patch });
         ref = chatRef(ACTIVE[name], rec?.url) ?? ref;
         if(bound && rec) chat.boundUrl = rec.url;
-        if(rec && msg) addItems(convId(rec), [...(bound ? turn.sent : plan.sent.filter(m => !plan.fresh || m.role != 'assistant')), msg]);
-        return { warning: warning ?? (bound && !ref ? 'the site gives this chat no address, it cannot be named again' : undefined) };
+        let turns;
+        if(rec && !msg && chat.sent) withJournal(convId(rec), j => ({ save: true, value: journal.typed(j, ownText('user', full)) }));
+        if(rec && msg) {
+          /* the prompt as the page renders it, for comparing later */
+          const shown = ACTIVE[name].user ? ownTurns(await chat.readTurns()).filter(t => t.role == 'user').pop()?.text : null;
+          addItems(convId(rec), [...(bound ? turn.sent : plan.sent.filter(m => !plan.fresh || m.role != 'assistant')), msg]);
+          turns = withJournal(convId(rec), j => ({ save: true, value: journal.confirm(j, ownText('user', full), reply, chat.resumed, unixNow(), shown) }));
+        }
+        return { turns, warning: warning ?? (bound && !ref ? 'the site gives this chat no address, it cannot be named again' : undefined) };
       } catch(e) {
         console.log(`chat-bridge: chat not recorded: ${e.message}`);
         return { warning: `the chat was not recorded: ${e.message}` };
+      }
+    };
+    /* the site refused a prompt it shows: watch must still know the bridge typed it, so the chat is recorded */
+    const noteTyped = async () => {
+      try {
+        const { href } = await chat.pageState();
+        if(!isChatUrl(ACTIVE[name], href)) return;
+        const rec = upsert(sameChat(name, href), { url: href, site: name });
+        withJournal(convId(rec), j => ({ save: true, value: journal.typed(j, ownText('user', full)) }));
+      } catch(e) {
+        console.log(`chat-bridge: prompt not noted: ${e.message}`);
       }
     };
     const chatHeaders = warning => ({
@@ -2068,7 +2189,19 @@ function completions(bridge) {
       }
 
       /* saved before Enter, so a bridge that dies now does not type the turn twice */
-      const onSend = bound && !bound.fresh && rec ? before => upsert(sameChat(name, rec.url), { turn: turn.prompt, prev: expected ? line(expected) : '', before: before.text, count: before.count, reply: null, given: null, delivered: false }) : undefined;
+      const onSend = bound && !bound.fresh && rec ? before => {
+        upsert(sameChat(name, rec.url), { turn: turn.prompt, prev: expected ? line(expected) : '', before: before.text, count: before.count, reply: null, given: null, delivered: false });
+        withJournal(convId(rec), j => ({ save: true, value: journal.typed(j, ownText('user', full)) }));
+      } : undefined;
+      /* turns made since the last look are listed before this one */
+      if(!resume && !plan.fresh)
+        try {
+          const { href } = await chat.pageState();
+          const known = loadChats().find(sameChat(name, href));
+          if(known && withJournal(convId(known), j => ({ value: j.turns.length }))) await syncPage(chat, convId(known), ownTurns(await chat.readTurns()));
+        } catch(e) {
+          console.log(`chat-bridge: watch journal not brought up to date: ${e.message}`);
+        }
       gen = chat.ask(full, { ...over, files: send, resume, onSend, strict: !!bound });
     } catch(e) {
       /* typed text in the box is no failure of the site */
@@ -2123,8 +2256,10 @@ function completions(bridge) {
       } catch(e) {
         if(e.code != 'input_busy') chat.history = [];
         done(false, '', e);
+        const sent = chat.sent;
         if(bound) refusedTurn(chat, e, ref?.url);
         if(chat.sent) await record(text, null);
+        else if(sent) await noteTyped();
         const res = failed(e, hdr());
         release();
         return res;
@@ -2148,8 +2283,8 @@ function completions(bridge) {
           chat.history = [];
         }
       }
-      const { warning } = await record(text, msg);
-      const res = json({ id, object: 'chat.completion', created, model, choices: [{ index: 0, message: msg, finish_reason: finish }], usage: usageOf(text) }, 200, { ...hdr(), ...chatHeaders(warning) });
+      const { warning, turns } = await record(text, msg);
+      const res = json({ id, object: 'chat.completion', created, model, choices: [{ index: 0, message: msg, finish_reason: finish }], usage: usageOf(text), ...(bound ? { chat_bridge: { chat: ref, turns } } : {}) }, 200, { ...hdr(), ...chatHeaders(warning) });
       release();
       return res;
     }
@@ -2162,8 +2297,10 @@ function completions(bridge) {
     } catch(e) {
       if(e.code != 'input_busy') chat.history = [];
       done(false, '', e);
+      const sent = chat.sent;
       if(bound) refusedTurn(chat, e, ref?.url);
       if(chat.sent) await record('', null);
+      else if(sent) await noteTyped();
       const res = failed(e, hdr());
       release();
       return res;
@@ -2248,15 +2385,17 @@ function completions(bridge) {
               given = { role: 'assistant', content: sent };
               await abandon();
             }
-            const { warning } = await record(text, given);
-            const named = bound || warning ? { chat_bridge: { ...(bound ? { chat: ref } : {}), ...(warning ? { warning } : {}) } } : {};
+            const { warning, turns } = await record(text, given);
+            const named = bound || warning ? { chat_bridge: { ...(bound ? { chat: ref, turns } : {}), ...(warning ? { warning } : {}) } } : {};
             emit(chunk({}, finish) + `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [], usage: usageOf(sent || text), ...named })}\n\n` + 'data: [DONE]\n\n');
           } catch(e) {
             if(e.code != 'input_busy') chat.history = [];
             done(false, sent, e);
             if(e instanceof SiteRefusal) bridge.refused(name, e);
+            const sent = chat.sent;
             if(bound) refusedTurn(chat, e, ref?.url);
             if(chat.sent) await record(text, null);
+            else if(sent) await noteTyped();
             emit(`data: ${JSON.stringify(failure(e, { chat, ref }).body)}\n\n`);
           }
           release();

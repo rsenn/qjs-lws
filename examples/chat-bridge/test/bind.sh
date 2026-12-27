@@ -18,6 +18,7 @@ trap cleanup EXIT
 URL="http://127.0.0.4:$SITE"
 cat > "$W/sites.json" <<JSON
 { "\$replace": true,
+  "fakenouser": { "host": "127.0.0.5:$SITE", "home": "http://127.0.0.5:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "rename": true, "chat": "http://127.0.0.5:$SITE/c/{id}" },
   "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": true, "chat": "$URL/c/{id}" } }
 JSON
 export HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json"
@@ -329,6 +330,160 @@ control '{"notice":null}'
 sleep 2
 R=$(page "[!!document.getElementById('challenge'), document.getElementById('prompt').hidden]" | jq -c .); check "and is lifted" '.[0] == [false,false]'
 page "document.getElementById('prompt').value = ''" >/dev/null
+
+# watch (doc/PLANNER.md section 1)
+watch() { R=$(curl -s -m 60 -H 'x-chat-bridge-idle: 2' "http://127.0.0.1:$BRIDGE/v1/conversations/$WID/watch?$1"); }
+cur() { printf '%s' "$R" | jq -rs '.[-1].cursor'; }
+person() { control "{\"user_turn\":\"$1\",\"chat\":\"$WID\"}"; }
+# said NAME: after the last cursor until the reply to NAME is in, all turns collected into R
+said() {
+  local all='[]' end=$((SECONDS + 30))
+  while [ $SECONDS -lt $end ]; do
+    watch "after=$C&wait=10"
+    C=$(cur)
+    all=$(printf '%s\n%s' "$all" "$R" | jq -sc '.[0] + .[1].data')
+    printf '%s' "$all" | jq -e --arg t "$1" 'any(.[]; .role == "assistant" and (.content[0].text | contains($t)))' >/dev/null && break
+  done
+  R=$all
+}
+
+ask new false '[{"role":"user","content":"watch one"}]'
+WID=$(header x-chat-bridge-chat-id)
+IDS=$(printf '%s' "$R" | jq -cs '[.[-1].chat_bridge.turns | .user, .assistant]')
+R=$IDS; check "a completion says which turns it made" '.[0] | length == 2 and all(.[]; startswith("turn_"))'
+watch 'after=c_0&wait=0'
+check "watch has them, typed by the bridge" ".[0].data | map(.id) == $IDS and map(.origin) == [\"bridge\",\"bridge\"] and map(.content[0].text) == [\"watch one\",\"echo: watch one\"]"
+watch ''; C=$(cur); check "without a cursor: the one of now" '.[0] | .data == [] and (.cursor | test("^c_[0-9]+$"))'
+T0=$SECONDS; watch "after=$C&wait=3"; check "nothing new: empty after the wait" ".[0].data == [] and .[0].cursor == \"$C\""
+R=$((SECONDS - T0)); check "it waited" '.[0] >= 3 and .[0] < 8'
+watch 'after=c_5&wait=0'; check "unknown cursor" '.[0].error | .code == "cursor_expired" and (.cursor | test("^c_"))'
+
+person "a person asks"
+said "a person asks"
+check "a person's turn and its reply" '.[0] | map(.role) == ["user","assistant"] and map(.origin) == ["user","user"] and .[1].content[0].text == "echo: a person asks"'
+
+control '{"box":"half typed"}'
+for _ in $(seq 15); do sleep 1; watch "after=$C&wait=0"; printf '%s' "$R" | jq -e .input_held >/dev/null && break; done
+check "input_held" '.[0].input_held == true'
+page "document.getElementById('prompt').value = ''" >/dev/null
+
+person "[[slow]] long one"
+said "w240"
+check "a reply still growing is not delivered" '.[0] | [.[] | select(.role == "assistant")] | length == 1 and (.[0].content[0].text | endswith("w240"))'
+
+page "[...document.querySelectorAll('.reply, .answer')].at(-1).textContent = 'regenerated answer'; 0" >/dev/null
+LAST=$(curl -s "http://127.0.0.1:$BRIDGE/v1/conversations/$WID/watch?after=c_0&wait=0" | jq -r '.data[-1].id')
+said "regenerated answer"
+check "a changed reply replaces the earlier one" ".[0][-1].replaces == \"$LAST\""
+
+# a completion and a watch at the same time: neither waits for the other
+control '{"replies":[{"match":"take your time","text":"done at last","delay_ms":5000}]}'
+H0='{"role":"user","content":"watch one"},{"role":"assistant","content":"echo: watch one"}'
+page "localStorage.setItem('log:' + location.pathname, ''); location.reload()" >/dev/null; sleep 2
+control '{"replies":[{"match":"take your time","text":"done at last","delay_ms":5000}]}'
+ask new false '[{"role":"user","content":"quick"}]'
+WID=$(header x-chat-bridge-chat-id)
+watch ''; C=$(cur)
+(curl -s "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-chat-bridge-chat: $WID" -d '{"model":"fakename","messages":[{"role":"user","content":"quick"},{"role":"assistant","content":"echo: quick"},{"role":"user","content":"take your time"}]}' >"$W/slow.json") &
+SLOW=$!
+sleep 1.5
+T0=$SECONDS; watch "after=$C&wait=1"; check "watch during a completion answers from the journal" '.[0].generating == true and .[0].data == []'
+R=$((SECONDS - T0)); check "on time" '.[0] <= 3'
+wait "$SLOW"
+R=$(cat "$W/slow.json"); check "the completion was not held up" '.[0].choices[0].message.content == "done at last"'
+IDS=$(printf '%s' "$R" | jq -c '[.chat_bridge.turns | .user, .assistant]')
+watch "after=$C&wait=0"; check "its turns, same ids" ".[0].data | map(.id) == $IDS"
+C=$(cur)
+ask "$WID" false '[{"role":"user","content":"quick"},{"role":"assistant","content":"echo: quick"},{"role":"user","content":"take your time"}]'
+check "the same turn asked again: same ids" "[.[0].chat_bridge.turns | .user, .assistant] == $IDS"
+watch "after=$C&wait=0"; check "and nothing new to watch" '.[0].data == []'
+
+# a prompt the site refused is still the bridge's
+control '{"replies":[],"clock":4100000000,"limits":{"window":{"count":1,"seconds":60}}}'
+H1='{"role":"user","content":"quick"},{"role":"assistant","content":"echo: quick"},{"role":"user","content":"take your time"},{"role":"assistant","content":"done at last"}'
+ask "$WID" false "[$H1,{\"role\":\"user\",\"content\":\"one more\"}]"
+ask "$WID" false "[$H1,{\"role\":\"user\",\"content\":\"one more\"},{\"role\":\"assistant\",\"content\":\"echo: one more\"},{\"role\":\"user\",\"content\":\"refused one\"}]"
+check "refused by the site" '.[0].error.code == "rate_limit_exceeded"'
+# the refused bubble is the last turn: it comes after the others, once it sat for the idle time
+all='[]'
+for _ in 1 2 3; do watch "after=$C&wait=10"; C=$(cur); all=$(printf '%s\n%s' "$all" "$R" | jq -sc '.[0] + .[1].data'); done
+R=$all; check "a refused prompt is the bridge's" '.[0] | map(select(.content[0].text == "refused one") | .origin) == ["bridge"]'
+control '{"limits":{},"clock":4100000700}'
+
+# a restart keeps ids and cursors, and turns made meanwhile arrive
+watch 'after=c_0&wait=0'; C=$(cur); OLD=$(printf '%s' "$R" | jq -c '.data | map(.id)')
+stop_bridge
+curl -s -X PUT "http://127.0.0.1:$CDP/json/new?$URL/c/$WID" >/dev/null
+sleep 2
+person "while you were away"
+sleep 3
+start_bridge
+said "while you were away"
+check "turns made while the bridge was down" '.[0] | map(.content[0].text) | map(select(. != "refused one")) == ["while you were away","echo: while you were away"]'
+watch 'after=c_0&wait=0'; check "earlier ids are unchanged" ".[0].data | map(.id)[0:$(echo "$OLD" | jq length)] == $OLD"
+
+# a virtual list shows four messages: more turns than that between two calls, and two alike
+page "localStorage.setItem('fakevirtual', '1')" >/dev/null
+ask new false '[{"role":"user","content":"virtual"}]'
+WID=$(header x-chat-bridge-chat-id)
+watch ''; C=$(cur)
+for t in "again" "again" "third" "fourth"; do person "$t"; sleep 2; done
+said "echo: fourth"
+check "all turns of a virtual list, none twice" '.[0] | map(.content[0].text) == ["again","echo: again","again","echo: again","third","echo: third","fourth","echo: fourth"]'
+page "localStorage.removeItem('fakevirtual')" >/dev/null
+
+# refused, then asked again with no watch in between
+control '{"clock":4200000000,"limits":{"window":{"count":1,"seconds":60}}}'
+ask new false '[{"role":"user","content":"retry one"}]'
+WID=$(header x-chat-bridge-chat-id)
+watch 'after=c_0&wait=0'; C=$(cur)
+H2='{"role":"user","content":"retry one"},{"role":"assistant","content":"echo: retry one"},{"role":"user","content":"retry two"}'
+ask "$WID" false "[$H2]"
+check "refused" '.[0].error.code == "rate_limit_exceeded"'
+control '{"limits":{},"clock":4200000700}'
+ask "$WID" false "[$H2]"
+check "asked again" '.[0].choices[0].message.content == "echo: retry two"'
+IDS=$(printf '%s' "$R" | jq -c '[.chat_bridge.turns | .user, .assistant]')
+sleep 3; watch "after=$C&wait=5"
+check "the refused bubble once as the bridge's, then the completion's ids" ".[0].data | (map(.origin) | unique) == [\"bridge\"] and length == 3 and (map(.id)[1:]) == $IDS"
+
+# the reply takes too long, watch lists the prompt, the request is repeated
+control '{"replies":[{"match":"too long","text":"came late","delay_ms":12000}]}'
+C=$(cur)
+H3="$H2,{\"role\":\"assistant\",\"content\":\"echo: retry two\"},{\"role\":\"user\",\"content\":\"too long\"}"
+ask "$WID" false "[$H3]"
+check "timed out" '.[0].error.code | . == "reply_timeout" or . == "reply_truncated"'
+watch "after=$C&wait=1"; C=$(cur); U=$(printf '%s' "$R" | jq -rs '.[-1].data[0].id')
+sleep 5
+ask "$WID" false "[$H3]"
+check "repeated: the reply, the prompt keeps its id" ".[0].choices[0].message.content == \"came late\" and .[0].chat_bridge.turns.user == \"$U\""
+watch 'after=c_0&wait=0'; check "one user turn" '.[0].data | map(select(.content[0].text == "too long")) | length == 1'
+control '{"replies":[]}'
+
+# a chat made by hand: its first cursor leaves nothing old to come
+page "localStorage.setItem('fakechats', JSON.stringify([...JSON.parse(localStorage.getItem('fakechats')), { id: 'abc123def456', title: 'by hand' }])); localStorage.setItem('log:/c/abc123def456', '<div class=\"user\">old question</div><div class=\"reply\">old answer</div>'); 0" >/dev/null
+WID=abc123def456
+R=$(curl -s "http://127.0.0.1:$BRIDGE/v1/conversations/$WID/watch?model=fakename" -H 'x-chat-bridge-idle: 2'); check "adopted: a cursor" '.[0] | .data == [] and (.cursor | test("^c_"))'
+C=$(cur); watch "after=$C&wait=8"; check "nothing old comes after it" '.[0].data == []'
+
+# a client that goes away: the poll stops, a closed tab is not opened again
+curl -s -m 1 "http://127.0.0.1:$BRIDGE/v1/conversations/$WID/watch?after=$C&wait=60" >/dev/null
+tabs_of() { curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg id "$WID" '.[] | select(.type == "page" and (.url | contains($id))) | .id'; }
+sleep 1
+for t in $(tabs_of); do curl -s "http://127.0.0.1:$CDP/json/close/$t" >/dev/null; done
+sleep 4
+R=$(tabs_of | wc -l); check "the poll ended with the client" '.[0] == 0'
+
+# a site that shows no user turns
+ask_nouser() { R=$(curl -s "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-chat-bridge-chat: $1" -d "{\"model\":\"fakenouser\",\"messages\":$2}"); }
+ask_nouser new '[{"role":"user","content":"n one"}]'
+NID=$(printf '%s' "$R" | jq -r .chat_bridge.chat.id)
+ask_nouser "$NID" '[{"role":"user","content":"n one"},{"role":"assistant","content":"echo: n one"},{"role":"user","content":"n two"}]'
+R=$(curl -s "http://127.0.0.1:$BRIDGE/v1/conversations/$NID/watch?after=c_0&wait=3" -H 'x-chat-bridge-idle: 1')
+check "no user selector: each turn once" '.[0].data | map(.content[0].text) == ["n one","echo: n one","n two","echo: n two"]'
+
+R=$(curl -s -X DELETE "http://127.0.0.1:$BRIDGE/v1/conversations/$WID"); check "delete drops the record" '.[0].deleted'
+R=$(ls "$HOME/.cache/chat-bridge/watch" | wc -l); check "and its journal, not the others" '.[0] >= 1'
 
 # the browser goes away
 kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null

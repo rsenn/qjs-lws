@@ -17,7 +17,9 @@ Spec: ~/Sources/phalanx/doc/web-planner-design.md; rules as decided here: README
 - [x] own browser only (browser.js, test/browser.sh); no launch with a real display tried yet
 - [x] never type into a prompt box that holds text (bind.sh, fake page only; not tried on live sites)
 - [x] fake page control and `--clock` (bind.sh); `--clock` moves only cooldowns until the limits are built
-- [ ] in this order: watch with chat_bridge.turns, limits and errors, delete
+- [x] watch with chat_bridge.turns (watch.js, bind.sh; fake page only). Not tried: a live site, what a person
+  types in another tab than the bridge's
+- [ ] in this order: limits and errors, delete
 
 ## Open threads (2026-12-10)
 

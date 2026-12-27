@@ -5,8 +5,8 @@ phalanx for review; a point is decided once phalanx accepted it.
 
 "Exists" meant in the code on 2026-12-26. Everything else is new. Times are unix seconds.
 
-Built: the `input_busy` rule of section 1, section 0, the fake page control and `--clock` (section 6). Not yet: watch,
-delete, limits.
+Built: watch and the `input_busy` rule (section 1), section 0, the fake page control and `--clock` (section 6). Not
+yet: delete, limits.
 
 Settled after the first draft:
 
@@ -49,6 +49,24 @@ The existing `.../items` stays. Its ids depend on the position, so they are no c
 
 409 `input_busy` (`prompt_sent: false`, `retry_after: 5`) when the prompt box holds text. Request header
 `x-chat-bridge-input-wait: SEC` waits that long first. Text the bridge did not put there is never cleared.
+
+### How watch works (decided 2026-12-27, watch.js)
+
+- journal per chat in `~/.cache/chat-bridge/watch/`, apart from the items copy; `DELETE /v1/conversations/{id}`
+  drops it. A new journal numbers from the current unix seconds, so an old cursor cannot look valid: `after` is
+  `c_0` or within the journal, else 410
+- a turn followed by another is complete; the last one only after the idle time, counted across calls
+- the page is compared with the journal by role, text (white space aside) and, where the site has them, message
+  keys. Turns that are not on the page are never deletions. `replaces` needs the turn before it to match, or the
+  first turn shown to be the chat's first
+- nothing in common with the journal: the chat is scrolled back until there is
+- the bridge notes a prompt before pressing Enter, so it is `origin: "bridge"` also when the site refused it or the
+  bridge died. A completion adds its two turns itself and reports their ids (also when not streamed); the same turn
+  asked again gets the same ids
+- the chat's lock is taken for one look at a time; while a completion runs on the chat, watch answers from the
+  journal with `generating: true`
+- limitation: only the bridge's own tab is read. Whether a live site shows there what a person typed in another
+  tab is not tried
 
 ## 2. Delete a chat on the site
 

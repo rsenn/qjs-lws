@@ -5,6 +5,8 @@
 
 	* BUGS (test-fetch-idle-gap-hang): what did not reproduce it.
 
+	* CMakeLists.txt: install watch.js of chat-bridge.
+
 	* examples/chat-bridge/tool-calls.js (extractCalls): WRITE_FILE: and
 	PATCH_FILE: code blocks are write_file and edit_file calls, so a web
 	chat shows sources and diffs highlighted. PAGE_TEXT moved here from

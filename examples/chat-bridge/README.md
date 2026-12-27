@@ -275,6 +275,7 @@ The same records in the shape of OpenAI's Conversations API (`id`, `object`, `cr
 | `POST /v1/conversations/{id}` | stores metadata; a new `title` renames the chat on the site, `pinned: "true"/"false"` pins it. A failure there is `x-chat-bridge-warning` |
 | `DELETE /v1/conversations/{id}` | drops the record and its cached turns only; the chat stays on the site |
 | `GET /v1/conversations/{id}/items` | `limit`, `order` (desc), `after`: the chat's history as its page shows it |
+| `GET /v1/conversations/{id}/watch` | `after`, `wait`: the turns since a cursor, also those a person typed, see below |
 
 **Chats made by hand** (decided 2026-12-25). `{id}` is a `conv_` id, a `cb-` designator or the site's own chat id (the
 one in its address); a chat the bridge has no record of needs `?model=SITE` with it. Such a chat is opened, recorded
@@ -287,6 +288,16 @@ minutes); what could not be read is announced in `x-chat-bridge-warning`. Sites 
 instructions the bridge added to a prompt are left out.
 
 Items are cached in `~/.cache/chat-bridge/items/`, one file per conversation, in plain text.
+
+**Watching a chat.** `GET /v1/conversations/{id}/watch?after=c_N&wait=SEC` (long poll, up to 300, default 60) answers
+`{ object: "list", data: [turn], cursor, has_more, input_held, generating }`. A turn is `{ id, seq, role, origin,
+content, chars, completed_at, replaces, flags }`; `origin` is `bridge` for what the bridge typed, else `user`. Start
+without `after` for the cursor of now, `after=c_0` for every turn the bridge saw; an unknown cursor is 410
+`cursor_expired` with the current one in `error.cursor`. Ids are given once and survive a restart. The last turn of a
+chat comes after it stayed unchanged for `x-chat-bridge-idle` seconds (5), an edited or regenerated one again with
+`replaces`. A completion of a named chat reports its two turns as `chat_bridge.turns: { user, assistant }`. The
+journal is in `~/.cache/chat-bridge/watch/`, plain text. Tried against the fake site only; rules in
+[doc/PLANNER.md](doc/PLANNER.md) section 1.
 
 ### What works per site (live, 2026-12-25)
 

@@ -206,6 +206,7 @@ it).
 | `history.js` | `line()` / `formatCall()` (a message as typed text), `heldPrefix()` (does a chat hold the start of a request) |
 | `chat-name.js` | designators `cb-xxxxxx`: `newId`, `titleFor`, `idIn`, `chatId` |
 | `browser.js` | `ownBrowser()`: the bridge's browser, found by its profile's lock or started |
+| `watch.js` | the journal of a watched chat: turn ids, cursors, comparing the page with it |
 | `chats.js` | `Chats`: list, select, create, rename, delete the chats of a site in its sidebar |
 | `attachments.js` | image, audio, file parts of OpenAI messages to `{ name, mime, b64 }` |
 | `selftest.js` | a client that exercises a running bridge: chat continuity, tools, image, audio |
@@ -867,6 +868,7 @@ chat stage catches exactly that regression.
 |---|---|
 | parser | `qjsm test-tool-calls.js` |
 | history matching and replay text | `qjsm test-history.js` |
+| watch journal: ids, comparing with the page | `qjsm test-watch.js` |
 | designators | `qjsm test-chat-name.js` |
 | attachments | `qjsm test-attachments.js` |
 | the whole bridge against a fake site | `test/run.sh` (needs `google-chrome` or `$CHROME`) |
