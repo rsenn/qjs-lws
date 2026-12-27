@@ -93,10 +93,6 @@
 
         // not reduced
 
-- websocket-close-and-send-states (lib/websocket.js:124): close(1005) is accepted, send() while connecting is accepted, send() after close throws InternalError and CloseEvent.wasClean is empty.
-
-        const w = new WebSocket(url); w.send('x'); // InvalidStateError expected
-
 - udpsocket-function-missing (lib/udpsocket.js:18): there is no udpSocket() function as of Bun.udpSocket(), only the class is exported.
 
         const { udpSocket } = await import('udpsocket.js'); // undefined

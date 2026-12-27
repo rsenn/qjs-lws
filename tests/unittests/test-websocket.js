@@ -271,6 +271,31 @@ await tests({
     c2.destroy();
     server.destroy();
   },
+
+  async 'WebSocket: send() and close() follow the states, wasClean is set'() {
+    const port = freePort();
+    const server = mockEchoServer(port);
+    const ws = new WebSocket(`ws://localhost:${port}/echo`, ['echo']);
+    const thrown = f => {
+      try {
+        f();
+      } catch(e) {
+        return e.name;
+      }
+    };
+
+    eq('InvalidStateError', thrown(() => ws.send('early')));
+    await new Promise(resolve => ws.addEventListener('open', resolve, { once: true }));
+    eq('InvalidAccessError', thrown(() => ws.close(1005)));
+
+    const closed = new Promise(resolve => ws.addEventListener('close', resolve, { once: true }));
+    ws.close(1000);
+    eq(undefined, thrown(() => ws.send('late')));
+    eq(true, (await closed).wasClean);
+    eq(undefined, thrown(() => ws.send('later')));
+
+    server.destroy();
+  },
 });
 
 // WebSocket keeps a lazily-created LWSContext singleton alive for the life

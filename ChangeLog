@@ -1,5 +1,9 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/websocket.js (WebSocket): send() while connecting and reserved
+	close codes throw, send() after close() does nothing, the close event
+	has wasClean.
+
 	* lib/connect.js: the error of a failed connect has the code
 	ECONNREFUSED, ENOTFOUND and so on.
 
