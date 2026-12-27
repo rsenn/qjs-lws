@@ -25,10 +25,6 @@
 
         await fetch(url, { method: 'PROPFIND' });
 
-- fetch-host-header-ignored (lib/lws/protocols.js:440): a host header given by the caller is not sent, the server gets the host of the url, without any error.
-
-        await fetch(url, { headers: { host: 'other.example' } }); // server: host=127.0.0.1
-
 - fetch-get-with-body-sends-post (lib/lws/protocols.js:275): a body without a method is sent as a post instead of a TypeError.
 
         await fetch(url, { body: 'zz' });

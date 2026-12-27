@@ -57,6 +57,13 @@ so results depend on order and counts, not on sleeps. The scenarios use only
 Checks that need `/proc` or `lws` are kept apart. Tests against the real
 gateway are opt-in (`GATEWAY_URL`) and read-only by default.
 
+## Host header
+
+A `host` header of the caller replaces the one made from the URL. lws takes one
+value for the header, the SNI and the certificate check, so over https the
+certificate is checked against that name, as in Node and Bun. Do not forward a
+`host` header you did not choose.
+
 ## Redirects
 
 libwebsockets does not follow them (`LCCSCF_HTTP_NO_FOLLOW_REDIRECT`):

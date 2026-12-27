@@ -30,6 +30,25 @@ function echoServer(port, handler) {
 }
 
 await tests({
+  async 'fetch() sends the host header of the caller, but not to another origin'() {
+    const echo = () => serve({ port: 0, hostname: '127.0.0.1' }, req => {
+      const url = new URL(req.url);
+
+      if(url.pathname == '/same') return new Response('', { status: 302, headers: { location: '/seen' } });
+      if(url.pathname == '/away') return new Response('', { status: 302, headers: { location: `http://127.0.0.1:${other.port}/seen` } });
+      return new Response(req.headers.get('host'));
+    });
+    const server = echo();
+    const other = echo();
+    const get = async path => (await fetch(`http://127.0.0.1:${server.port}${path}`, { headers: { host: 'other.example:81' }, h2: false })).text();
+
+    eq(await get('/seen'), 'other.example:81');
+    eq(await get('/same'), 'other.example:81');
+    eq(await get('/away'), `127.0.0.1:${other.port}`);
+    await server.stop(true);
+    await other.stop(true);
+  },
+
   async 'fetch() rejects instead of leaving out headers that do not fit'() {
     let seen = 0;
     const server = serve({ port: 0, hostname: '127.0.0.1' }, () => (seen++, new Response('')));
