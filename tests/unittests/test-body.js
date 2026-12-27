@@ -1,3 +1,4 @@
+import { WritableStream, ReadableStream } from '../../lib/lws/streams.js';
 import { tests, eq, assert, assertStrictEquals, fail, needs } from './tinytest.js';
 import { Body } from '../../lib/lws/body.js';
 import { TextEncoder } from '../utf8.js';
@@ -125,5 +126,19 @@ await tests({
     await of('text/plain').formData().catch(e => (error = e));
     assert(error instanceof TypeError, 'text/plain');
     eq('1', (await of('application/x-www-form-urlencoded;charset=UTF-8').formData()).get('a'));
+  },
+
+  async 'pipeTo() rejects and cancels the source when write() of the sink throws'() {
+    let cancelled = false,
+      error;
+    const source = new ReadableStream({ start: c => c.enqueue(1), cancel: () => void (cancelled = true) });
+    const sink = new WritableStream({
+      write() {
+        throw new Error('sink');
+      },
+    });
+    await source.pipeTo(sink).catch(e => (error = e));
+    eq('sink', error?.message);
+    eq(true, cancelled);
   },
 });

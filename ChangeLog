@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/streams.js (WritableStreamDefaultControllerProcessWrite): a
+	failing write() used an unknown variable and settled nothing.
+
 	* BUGS (test-serve-ws-backpressure-flaky): New.
 
 	* lws-socket.c (lwsjs_socket_get): New property unframedBody.

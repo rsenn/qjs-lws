@@ -89,10 +89,6 @@
 
         await request.formData(); // curl -F a=1
 
-- streams-pipeto-sink-throws-hangs (lib/lws/streams.js:3212): pipeTo() never settles and does not cancel the source when write() of the sink throws.
-
-        await new ReadableStream({ start(c) { c.enqueue(1); } }).pipeTo(new WritableStream({ write() { throw new Error('sink'); } }));
-
 - app-head-404 (lib/lws/app.js:143): HEAD on a GET route of an App answers 404.
 
         // app.get(path, ...), curl -I path
