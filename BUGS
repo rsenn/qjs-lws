@@ -21,10 +21,6 @@
 - h2-client-streams-close-together (lib/lws/protocols.js:631, cause not looked into): httpClient requests with LCCSCF_PIPELINE that join one h2 connection while it is being made end each other, when the first response is complete the others fail with closed or dropped. curl -Z gets all three from the same serve(), so it is the client. fetch() no longer shares a connection.
 
         await Promise.all(['/slow', '/a', '/b'].map(p => request(url + p))); // one vhost, serve() with tls
-- fetch-lowercase-method-hangs (lib/lws/protocols.js:294): the options are spread over the method the Request normalized, lws gets 'get' as given and the promise does not settle.
-
-        await fetch(url, { method: 'get' });
-
 - fetch-other-methods-hang (libwebsockets/lib/io/client/connect2.c:29): lws sends only get, post, options, head, put, patch, delete and connect, a fetch() with another method does not settle.
 
         await fetch(url, { method: 'PROPFIND' });
@@ -152,10 +148,6 @@
 - serve-websocket-offered-subprotocol-400 (lib/serve.js:1024): an upgrade that offers a subprotocol, which the server does not name, is answered 400. Bun accepts it and picks the offered one.
 
         new WebSocket(url, 'chat'); // close 1002
-
-- fetch-method-undefined-upgrades (lib/lws/protocols.js:294): an options object with method: undefined overwrites the method of the Request, lws sends a websocket upgrade, the response is logged as RangeError status 101 and the promise does not settle.
-
-        await fetch(url, { method: undefined });
 
 - serve-h2-upload-never-finishes-with-node (lib/serve.js:676, cause not looked into): an h2 request body of 1 MiB or more from a node http2 client gets the response bytes but the stream never closes, and later requests on the connection get nothing. 100 kB and curl with 3 MiB work.
 

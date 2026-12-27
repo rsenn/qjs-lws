@@ -1,5 +1,9 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/protocols.js (HttpClientProtocol.connect), lib/fetch.js
+	(fetchOnce): send the method of the Request, not the one of the options,
+	which may be lowercase or undefined and left the request hanging.
+
 	* CLAUDE.md: test, install, commit and push after every task or fix.
 
 	* lib/lws/body.js (Body.blob): the type of the blob is the content-type.

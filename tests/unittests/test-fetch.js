@@ -11,6 +11,7 @@
 import { tests, eq, assert, assertStrictEquals } from './tinytest.js';
 import { createServer, toString, LWSMPRO_CALLBACK, LWS_WRITE_HTTP_FINAL, LWS_SERVER_OPTION_ONLY_RAW, LWS_SERVER_OPTION_FALLBACK_TO_APPLY_LISTEN_ACCEPT_CONFIG } from 'lws.so';
 import { fetch } from '../../lib/fetch.js';
+import { Request } from '../../lib/lws/request.js';
 import { freePort } from './subprocess-utils.js';
 import * as os from 'os';
 import * as std from 'std';
@@ -167,6 +168,24 @@ await tests({
     eq(paths.join(), (await Promise.all(resps.map(r => r.text()))).join());
     eq(paths.join(), [...seen].sort((a, b) => a.length - b.length).join());
 
+    server.destroy();
+  },
+
+  async 'fetch(): a lowercase or undefined method is sent, and the request settles'() {
+    const port = freePort();
+    const seen = [];
+    const server = echoServer(port, wsi => {
+      seen.push(wsi.method);
+      wsi.respond(200, { 'content-length': '2' });
+      wsi.write('ok', LWS_WRITE_HTTP_FINAL);
+    });
+    const url = `http://127.0.0.1:${port}/`;
+    const within = p => Promise.race([p, new Promise((_, reject) => os.setTimeout(() => reject(new Error('did not settle')), 3000))]);
+
+    for(const init of [{ method: 'get' }, { method: undefined }]) await within(fetch(url, { ...init, keepAlive: false }));
+    await within(fetch(new Request(url, { method: 'PUT', body: 'x' }), { method: undefined, keepAlive: false }));
+
+    eq('GET,GET,PUT', seen.join());
     server.destroy();
   },
 });
