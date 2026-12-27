@@ -6,8 +6,14 @@
   empty websocket message, h2 upload). Open from them: serve-request-url-encoded-slash, and PROPFIND and other
   methods lws does not know are rejected, not sent.
 
-- [ ] IN PROGRESS: finish the remaining BUGS entries, one commit each. JS fixes first, then C options,
-  gzip last. Entries that need a libwebsockets change stay in BUGS; ask about them together at the end.
+- [ ] PAUSED 2026-12-27: finish the remaining BUGS entries, one commit each (a test, full build and install,
+  push). Done in this round: pipeTo, headers, GET with a body, URLSearchParams, chunked 413, App HEAD,
+  multipart formData (2), udpSocket. Next, C and option side (notes are in the BUGS entries): no-cache
+  headers, statusText both ways, long URL, serve body close error; recheck fetch repeated response header;
+  then gzip (design first), ipv4 forms, punycode. To look into and maybe ask about, as they may need a
+  libwebsockets change: certificate alt names, %2F in paths, PROPFIND 501, offered websocket subprotocol,
+  h2 (paused reader, node server, client streams). fetch() failing after 15 s: see BUGS. Leave open:
+  the flaky tests and test-fetch-idle-gap-hang.
 - [ ] fix the bug hunt findings of 2026-12-27 (BUGS; the redirect entries are done, hanging requests next). Not probed in depth: WebSocket over TLS and h2, UDP, backpressure under load, the CLI of serve.js.
 - [ ] connection reuse of the client side, httpClient() and fetch() (targets: doc/js/fetch-connections.md, tests: tests/client/). Done: scenarios, OpenAIClient baseline (phalanx/tests/net/), the fetch() pool, abort, cancel and exit. Open: the h2 client entries in BUGS, idle connections of fetch() close after 5 s (T2) and response headers are awaited 15 s (T5). The migration of phalanx from httpClient() to fetch() is dropped.
 - [ ] socket registries (postponed): a `{ vhost }` filter.

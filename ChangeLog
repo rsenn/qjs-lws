@@ -1,5 +1,12 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* doc/js/bun.md, doc/js/middleware.md: the error answers, the 413, body
+	reading and formData(), the socket end handler and error codes, HEAD,
+	udpSocket().
+
+	* BUGS, TODO.md: what is known about the open entries, where the work
+	stopped.
+
 	* lib/udpsocket.js (udpSocket): New. Bun.udpSocket().
 	(UDPSocket.send): take a view like a Uint8Array.
 

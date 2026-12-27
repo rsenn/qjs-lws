@@ -35,6 +35,8 @@ Matches Bun:
   method dispatch with an automatic 405 (`allow` header) and `HEAD` ->
   `GET` fallback, matching Bun.
 - Returned `Server` has `.stop()`, `.port`, `.hostname`.
+- A handler that throws is answered `500` with `Internal Server Error`, and
+  the error is logged; `development: true` sends the stack instead.
 - A response with no `content-length` header streams as
   `Transfer-Encoding: chunked` as the body is produced, not buffered
   first to compute a length - same as Bun. Set `content-length` yourself
@@ -59,7 +61,13 @@ Not from Bun, additive (documented in `serve()`'s own doc comment,
 Standard WHATWG `fetch()` shapes (same classes `fetch()`, `lib/fetch.js`,
 uses on the client side) - `new Request(url, {method, headers, body})`,
 `new Response(body, {status, headers})`, `.text()`/`.json()`/
-`.arrayBuffer()`/`.formData()`, `Response.json()`/`.redirect()`. `Response`
+`.arrayBuffer()`/`.formData()`, `Response.json()`/`.redirect()`. A body is
+read once, a second read is a `TypeError`. `formData()` parses
+`application/x-www-form-urlencoded` and `multipart/form-data` (a part with a
+filename becomes a file with `name`, `type`, `size`, `arrayBuffer()`,
+`text()`, `stream()`), any other content type is a `TypeError`. A
+`URLSearchParams` body is sent form encoded. With `fetch()` a body needs a
+method other than `GET`/`HEAD`; `httpClient()` still makes it a `POST`. `Response`
 also carries a couple of Express-style conveniences Bun doesn't have
 (`.status(code)`/`.cookie()`/`.clearCookie()`, chainable) - additive, not a
 conflict, since `status` used as a *property* (not called) is a WHATWG
@@ -203,8 +211,9 @@ a `ServerWebSocket` feature.
   every WebSocket message.
 - `maxRequestBodySize` (serve option) - bytes; a request whose
   Content-Length exceeds it is answered `413` without calling the handler.
-  A chunked body that grows past it fails the request body stream with a
-  `RangeError`. No default limit (Bun: 128 MiB).
+  A chunked body that grows past it is answered `413` as well, and the
+  request body stream fails with a `RangeError`. No default limit (Bun:
+  128 MiB).
 - `websocket.idleTimeout` - same mechanism, per-WS-handler; takes
   precedence over `server.timeout()` when both are set on the same
   connection.
@@ -268,13 +277,16 @@ Design decisions (recorded before the implementation, 2026-12-08):
   callbacks arriving for an unregistered wsi belong to the connection being
   created right now (single-threaded, `clientConnect` is synchronous).
 - Handlers get a `Socket` object, not `TCPSocket`: `write(string|Uint8Array)`
-  returns the bytes accepted, `end(data)`, `flush()` (no-op), `data`,
+  returns the bytes accepted, `end(data)` (writes `data`, then closes),
+  `flush()` (no-op), `data`,
   `remoteAddress` (the path for UNIX), `readyState`.
 - `data(socket, Uint8Array)` receives every raw read exactly as lws
   delivered it: no re-framing, no joining, no splitting (the ollama-repl
   control socket is newline-delimited JSON and frames it itself).
 - The promise resolves after `open`; on a failed connect it rejects with an
-  Error and calls `connectError(socket, err)` if given, else `error`.
+  Error and calls `connectError(socket, err)` if given, else `error`. The
+  error has `code` (`ECONNREFUSED`, `ENOTFOUND`, ...). `end` fires, before
+  `close`, when the peer ends the connection, not after our own `end()`.
   Later errors call `error`. `close` fires once per socket.
 - `write()` puts the bytes on the socket before it returns, as Bun does, so
   what was written survives a `process.exit()` or `stop()` in the same tick.
@@ -289,14 +301,22 @@ Design decisions (recorded before the implementation, 2026-12-08):
   into the rejection plus `connectError`/`error`. `TCPSocket` also works
   over `+path` now (its 'open' is delivered on a microtask, since lws
   opens a UNIX connection inside the constructor).
-- Not wired (documented gaps): `end` handler, `timeout`, `reload`, `ref`/
-  `unref`.
+- Not wired (documented gaps): `reload`, `ref`/`unref`.
 - `tls` (2026-12-25): `true` or `{ ca, cert, key, rejectUnauthorized,
   serverName }`. The server certificate and its name are verified unless
   `rejectUnauthorized` is false; `serverName` defaults to `hostname`
   (`localhost` for a UNIX path). No client certificate is made up. Each TLS
   connection has its own `LWSContext`, since `ca` belongs to a context.
   `open` and the resolve come after the handshake, a failed one rejects.
+
+## `udpSocket(options)` - Bun.udpSocket() (`lib/udpsocket.js`)
+
+`{ port, hostname, socket: { data(socket, bytes, port, address),
+error(socket, error) }, connect: { hostname, port } }`; every member is
+optional. It resolves when the socket is open, `socket.port` is the local
+port. `send()` takes a string, an `ArrayBuffer` or a view. A bound socket
+keeps the process running until it is closed. `drain`, `sendMany()` and
+`binaryType` of Bun are missing.
 
 ## `server.reload(options)`
 

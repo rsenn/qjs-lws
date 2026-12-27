@@ -62,7 +62,9 @@ app.listen({ port: 8080, vhostName: 'localhost' });
   and doesn't call `next()` ends the chain.
 - A handler that does nothing falls through to the next layer.
 - If the stack drains without a response, the chain emits a 404.
-- If the stack drains with an unhandled error, the chain emits a 500.
+- If the stack drains with an unhandled error, the chain emits a 500 with
+  `Internal Server Error` and logs the error.
+- A `HEAD` request runs the `GET` routes too and is answered without a body.
 
 ## The request object
 

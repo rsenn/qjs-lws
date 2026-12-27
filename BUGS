@@ -1,4 +1,4 @@
-- self-signed-cert-alt-names-ignored (lws-tls.c:215): generateSelfSignedCert() writes one name into the certificate, the common name or else the first of altNames, the rest is dropped without an error, so verification against another name fails.
+- self-signed-cert-alt-names-ignored (lws-tls.c:215): generateSelfSignedCert() writes one name into the certificate, the common name or else the first of altNames, the rest is dropped without an error, so verification against another name fails. lws_x509_create_cert() takes one name, so this needs a change in libwebsockets or our own certificate code.
 
         generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] }); // no 127.0.0.1 in it
 
@@ -17,15 +17,15 @@
 
         (await fetch(url)).headers.get('x-m'); // '1' for x-m: 1 and x-m: 2
 
-- fetch-status-text-empty (lib/lws/protocols.js:535): response.statusText of fetch() is always '', the reason phrase of the server is dropped.
+- fetch-status-text-empty (lib/lws/protocols.js:535): response.statusText of fetch() is always '', the reason phrase of the server is dropped. lws keeps the status line in WSI_TOKEN_HTTP, which lwsjs_socket_headers() leaves out.
 
         (await fetch(url)).statusText; // server sent 299 Custom Thing
 
-- fetch-no-content-decoding (lib/lws/protocols.js:568): a gzip response is handed out compressed.
+- fetch-no-content-decoding (lib/lws/protocols.js:568): a gzip response is handed out compressed. needs a decompressor exposed to js, lws.so links zlib already.
 
         await (await fetch(url + '/gzip')).text(); // gzip bytes
 
-- fetch-adds-no-cache-headers (lib/lws/protocols.js:294): every request carries pragma: no-cache and cache-control: no-cache, which the caller did not ask for.
+- fetch-adds-no-cache-headers (lib/lws/protocols.js:294): every request carries pragma: no-cache and cache-control: no-cache, which the caller did not ask for. lws has LCCSCF_HTTP_NO_CACHE_CONTROL for it, exported already, fetch() only has to pass it.
 
         await fetch(url); // see the headers the server got
 
@@ -41,7 +41,7 @@
 
         // GET /items/a%2Fb does not match /items/:id
 
-- serve-status-text-dropped (lib/serve.js:367): a statusText of the Response is not put on the status line.
+- serve-status-text-dropped (lib/serve.js:367): a statusText of the Response is not put on the status line. lwsjs_fix_reason_phrase() (lws-socket.c) rewrites the status line already and could take the text.
 
         return new Response('x', { status: 599, statusText: 'Custom Thing' }); // HTTP/1.1 599
 
@@ -49,11 +49,11 @@
 
         // curl -X PROPFIND
 
-- serve-body-close-error-logged (lib/lws/request.js:250): TypeError: The stream is not in a state that permits close, logged twice from onHttpBodyCompletion during a run of mixed requests. the request that triggers it was not found.
+- serve-body-close-error-logged (lib/lws/request.js:250): TypeError: The stream is not in a state that permits close, logged twice from onHttpBodyCompletion during a run of mixed requests. the request that triggers it was not found. guess: onHttpBodyCompletion() keeps the request in its map, so a second completion closes the body again.
 
         // not reduced
 
-- fetch-long-url-fails (lib/lws/protocols.js:294): a url with a 5000 character query fails with TypeError role transport up failed and is not sent.
+- fetch-long-url-fails (lib/lws/protocols.js:294): a url with a 5000 character query fails with TypeError role transport up failed and is not sent. still so on 2026-12-27: 3000 characters work, 5000 do not. not looked into, guess: the pt_serv_buf_size of the client context.
 
         await fetch(url + '/x?' + 'q'.repeat(5000));
 
