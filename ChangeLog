@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/body.js (Body.formData): a body that is no form is a
+	TypeError.
+
 	* lib/lws/body.js (Body): the stream of a string body yields a
 	Uint8Array.
 

@@ -118,4 +118,12 @@ await tests({
     eq(3, value.byteLength);
     eq('é', await new Body('é').text());
   },
+
+  async 'formData() of another content type is a TypeError'() {
+    const of = type => Object.assign(new Body('a=1'), { headers: new Headers({ 'content-type': type }) });
+    let error;
+    await of('text/plain').formData().catch(e => (error = e));
+    assert(error instanceof TypeError, 'text/plain');
+    eq('1', (await of('application/x-www-form-urlencoded;charset=UTF-8').formData()).get('a'));
+  },
 });

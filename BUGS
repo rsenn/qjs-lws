@@ -133,10 +133,6 @@
 
         await request.formData(); // curl -F a=1
 
-- body-formdata-wrong-type-accepted (lib/lws/body.js:205): formData() of a text/plain body resolves with entries instead of a TypeError.
-
-        await new Response('x', { headers: { 'content-type': 'text/plain' } }).formData();
-
 - streams-pipeto-sink-throws-hangs (lib/lws/streams.js:3212): pipeTo() never settles and does not cancel the source when write() of the sink throws.
 
         await new ReadableStream({ start(c) { c.enqueue(1); } }).pipeTo(new WritableStream({ write() { throw new Error('sink'); } }));
