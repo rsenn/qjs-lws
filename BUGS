@@ -69,10 +69,6 @@
 
         (await new Response('abc').body.getReader().read()).value.constructor.name; // String
 
-- body-text-keeps-bom (lib/lws/body.js:177): text() does not strip a leading utf-8 byte order mark.
-
-        (await new Response(new Uint8Array([0xef, 0xbb, 0xbf, 0x61])).text()).length; // 2
-
 - body-blob-type-empty (lib/lws/body.js:137): blob() does not take its type from content-type.
 
         (await new Response('a', { headers: { 'content-type': 'text/x' } }).blob()).type; // ''

@@ -82,4 +82,10 @@ await tests({
       assert(e instanceof TypeError, 'expected TypeError, got ' + e);
     }
   },
+
+  async 'text() and json() strip a leading byte order mark'() {
+    const bytes = new Uint8Array([0xef, 0xbb, 0xbf, 0x31]);
+    eq('1', await new Body(bytes).text());
+    eq(1, await new Body(bytes).json());
+  },
 });
