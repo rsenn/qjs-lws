@@ -3,7 +3,25 @@
  * socket they are only remembered, test-udp-multicast.js tries them on one.
  */
 import { tests, assert } from './tinytest.js';
-import { UDPSocket } from '../../lib/udpsocket.js';
+import { UDPSocket, udpSocket } from '../../lib/udpsocket.js';
+import { setTimeout } from 'os';
+import { exit } from 'std';
+
+/* Bun.udpSocket() */
+{
+  let got;
+  const received = new Promise(resolve => (got = resolve));
+  const server = await udpSocket({ hostname: '127.0.0.1', socket: { data: (s, buf, port, address) => got([buf.length, address, port > 0].join()) } });
+  const client = await udpSocket({ connect: { hostname: '127.0.0.1', port: server.port } });
+  client.send(new Uint8Array([1, 2, 3]));
+  const result = await Promise.race([received, new Promise(resolve => setTimeout(() => resolve('timeout'), 3000))]);
+  if(result !== '3,127.0.0.1,true') {
+    console.log('FAIL udpSocket()', result, server.port);
+    exit(1);
+  }
+  server.close();
+  client.close();
+}
 
 await tests({
   'setBroadcast: exists and returns this for chaining'() {
@@ -77,3 +95,6 @@ await tests({
     assert(result === socket, 'All socket option methods should be chainable');
   },
 });
+
+/* the bound socket of udpSocket() keeps the loop alive */
+exit(0);

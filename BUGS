@@ -53,10 +53,6 @@
 
         // not reduced
 
-- udpsocket-function-missing (lib/udpsocket.js:18): there is no udpSocket() function as of Bun.udpSocket(), only the class is exported.
-
-        const { udpSocket } = await import('udpsocket.js'); // undefined
-
 - fetch-long-url-fails (lib/lws/protocols.js:294): a url with a 5000 character query fails with TypeError role transport up failed and is not sent.
 
         await fetch(url + '/x?' + 'q'.repeat(5000));

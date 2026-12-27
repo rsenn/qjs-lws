@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/udpsocket.js (udpSocket): New. Bun.udpSocket().
+	(UDPSocket.send): take a view like a Uint8Array.
+
 	* BUGS (fetch-response-after-15s-fails): New.
 
 	* lib/lws/body.js (Body.formData): parse multipart/form-data, for a
