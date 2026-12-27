@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/headers.js (forEach): visit the headers in the sorted order
+	of the iterators.
+
 	* BUGS, CLAUDE.md: chat-bridge keeps its bugs in
 	examples/chat-bridge/BUGS.
 

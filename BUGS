@@ -81,10 +81,6 @@
 
         await new Response(body, { headers: { 'content-type': 'multipart/form-data; boundary=b' } }).formData();
 
-- headers-foreach-unsorted (lib/lws/headers.js:138): forEach() keeps insertion order while iteration is sorted.
-
-        new Headers({ b: '1', a: '2' }).forEach((v, k) => console.log(k)); // b, a
-
 - headers-accept-invalid-values (lib/lws/headers.js:46): a name from an object init with a space and a value with a NUL byte are accepted.
 
         new Headers({ 'bad name': 'x' }); new Headers({ x: 'a\0b' });

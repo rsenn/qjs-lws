@@ -145,4 +145,13 @@ await tests({
     eq(2, obj['set-cookie'].length);
     eq('1', obj['x-a']);
   },
+
+  'forEach() visits in the sorted order of iteration'() {
+    const seen = [];
+    const h = new Headers({ b: '1', a: '2' });
+    h.append('set-cookie', 'x=1');
+    h.append('set-cookie', 'y=2');
+    h.forEach((value, name) => seen.push(name + ':' + value));
+    eq('a:2,b:1,set-cookie:x=1,set-cookie:y=2', seen.join());
+  },
 });
