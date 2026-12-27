@@ -1,5 +1,9 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-context.c (context_creation_info_fromobj): New option
+	pt_serv_buf_size. lib/fetch.js uses 32768, a url of 5000 characters
+	failed. BUGS (serve-long-url-414): New.
+
 	* lib/fetch.js (fetchOnce): no pragma and cache-control: no-cache of
 	lws on every request.
 

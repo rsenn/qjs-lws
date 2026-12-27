@@ -588,6 +588,11 @@ lwsjs_context_creation_info_fromobj(JSContext* ctx, JSValueConst obj, struct lws
   /* size (bytes, lws caps it at 32768) of the buffer one HTTP header block
      has to fit in; lws's default of 4096 is too small for e.g. github.com's
      response headers ("Ran out of header data space") */
+  /* size of the buffer a client builds its request line and headers in,
+     4096 by default */
+  value = js_get_property(ctx, obj, "pt_serv_buf_size");
+  ci->pt_serv_buf_size = to_uint32free(ctx, value);
+
   value = js_get_property(ctx, obj, "max_http_header_data");
   ci->max_http_header_data = to_uint32free(ctx, value);
 

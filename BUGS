@@ -45,10 +45,6 @@
 
         // not reduced
 
-- fetch-long-url-fails (lib/lws/protocols.js:294): a url with a 5000 character query fails with TypeError role transport up failed and is not sent. still so on 2026-12-27: 3000 characters work, 5000 do not. not looked into, guess: the pt_serv_buf_size of the client context.
-
-        await fetch(url + '/x?' + 'q'.repeat(5000));
-
 - serve-websocket-offered-subprotocol-400 (lib/serve.js:1024): an upgrade that offers a subprotocol, which the server does not name, is answered 400. Bun accepts it and picks the offered one.
 
         new WebSocket(url, 'chat'); // close 1002
@@ -70,3 +66,7 @@
   of chat-bridge fail on slow replies.
 
         // serve() answering after 20 s, fetch() of it rejects after 15.0 s
+
+- serve-long-url-414 (lib/serve.js:676): a request line of 5000 characters is answered 414, the header buffer keeps the lws default of 4096, the maxHttpHeaderData option raises it. node and bun take 16 KiB.
+
+        // fetch(url + '/x?' + 'q'.repeat(5000))

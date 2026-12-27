@@ -133,6 +133,12 @@ r = await fetch(`http://127.0.0.1:${cache.port}/`, { h2: false });
 assertEquals('null,null', await r.text(), 'no cache headers of its own');
 cache.stop();
 
+/* a url of several kilobytes is sent */
+const long = serve({ port: 0, hostname: '127.0.0.1', maxHttpHeaderData: 32768 }, req => new Response(String(req.url.length)));
+r = await fetch(`http://127.0.0.1:${long.port}/x?` + 'q'.repeat(8000), { h2: false });
+assertEquals(true, +(await r.text()) > 8000, 'long url');
+long.stop();
+
 console.log('5 tests succeeded.');
 server.stop();
 exit(0);
