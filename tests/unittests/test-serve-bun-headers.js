@@ -106,6 +106,20 @@ assertEquals(false, head.includes('the-body'), 'HEAD has no body');
 probe.end();
 headContext.destroy();
 
+/* file uploads through request.formData() */
+const upload = serve({ port: 0, hostname: '127.0.0.1' }, async req => {
+  const form = await req.formData();
+  return new Response(form.get('a') + ':' + (await form.get('f').text()));
+});
+r = await fetch(`http://127.0.0.1:${upload.port}/`, {
+  method: 'POST',
+  headers: { 'content-type': 'multipart/form-data; boundary=XX' },
+  body: '--XX\r\ncontent-disposition: form-data; name="a"\r\n\r\n1\r\n--XX\r\ncontent-disposition: form-data; name="f"; filename="x"\r\n\r\nhi\r\n--XX--\r\n',
+  h2: false,
+});
+assertEquals('1:hi', await r.text(), 'multipart through serve()');
+upload.stop();
+
 console.log('5 tests succeeded.');
 server.stop();
 exit(0);

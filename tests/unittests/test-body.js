@@ -152,4 +152,21 @@ await tests({
       eq('a=1&b=x+y', await message.text());
     }
   },
+
+  async 'formData() parses a multipart body, files with their bytes, readable twice'() {
+    const bytes = [0, 13, 10, 45, 45, 255];
+    const text = s => [...s].map(c => c.charCodeAt(0));
+    const body = new Uint8Array([
+      ...text('--XX\r\nContent-Disposition: form-data; name="a"\r\n\r\n1\r\n--XX\r\n'),
+      ...text('Content-Disposition: form-data; name="f"; filename="x.bin"\r\nContent-Type: application/x-test\r\n\r\n'),
+      ...bytes,
+      ...text('\r\n--XX--\r\n'),
+    ]);
+    const form = await new Response(body, { headers: { 'content-type': 'multipart/form-data; boundary=XX' } }).formData();
+    eq('1', form.get('a'));
+    const file = form.get('f');
+    eq('x.bin,application/x-test,6', [file.name, file.type, file.size].join());
+    eq(bytes.join(), new Uint8Array(await file.arrayBuffer()).join());
+    eq(bytes.join(), new Uint8Array(await file.arrayBuffer()).join());
+  },
 });
