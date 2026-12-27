@@ -677,6 +677,20 @@ Do not add or extend a `tools/site/`, Pages workflow or `publish.sh` in this rep
 existing ones are superseded and slated for removal), and do
 not edit `gh-pages` by hand.
 
+## After every task or fix: test, install, commit, push
+
+Every finished task or fix goes through these steps, without being asked:
+
+1. Write a test for it and run it.
+2. Re-install: `cmake --build build/x86_64-linux-gnu && cmake --install
+   build/x86_64-linux-gnu`. It installs the working tree, so look first for
+   unfinished edits of another session.
+3. Commit, following "Git commits" below.
+4. Push to both remotes: `git push origin main && git push local main`.
+
+A change with nothing to test or install (docs only) is still committed and
+pushed. If a test fails, do not install or push; report it.
+
 ## Git commits
 
 Do not add the `Co-Authored-By:` or `Claude-Session:` trailers (or any other

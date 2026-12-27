@@ -1,5 +1,7 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CLAUDE.md: test, install, commit and push after every task or fix.
+
 	* lib/lws/body.js (Body.blob): the type of the blob is the content-type.
 
 	* lib/lws/body.js (Body.text): strip a leading byte order mark.
