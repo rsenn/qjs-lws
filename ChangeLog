@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/body.js (Body): the stream of a string body yields a
+	Uint8Array.
+
 	* lib/lws/body.js (Body.arrayBuffer, Body.blob): reading a used body is
 	a TypeError.
 

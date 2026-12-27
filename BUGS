@@ -57,10 +57,6 @@
 
         await fetch(url, { method: 'POST', body: new URLSearchParams('a=1') }); // TypeError bad body
 
-- body-string-chunks (lib/lws/body.js:43): the body stream of a string body yields a String, not a Uint8Array.
-
-        (await new Response('abc').body.getReader().read()).value.constructor.name; // String
-
 - body-formdata-multipart-response (lib/lws/body.js:208): formData() of a multipart Response throws, so a multipart answer cannot be parsed.
 
         await new Response(body, { headers: { 'content-type': 'multipart/form-data; boundary=b' } }).formData();

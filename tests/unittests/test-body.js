@@ -111,4 +111,11 @@ await tests({
     eq('', await empty.text());
     eq('', await empty.text());
   },
+
+  async 'the stream of a string body yields a Uint8Array'() {
+    const { value } = await new Body('abc').body.getReader().read();
+    assert(value instanceof Uint8Array, 'chunk type');
+    eq(3, value.byteLength);
+    eq('é', await new Body('é').text());
+  },
 });
