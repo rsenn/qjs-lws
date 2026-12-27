@@ -1,5 +1,9 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-socket.c (lwsjs_socket_respond): the statusText property of the
+	socket is the reason phrase. New getter reasonPhrase.
+	lib/serve.js, lib/lws/response.js set it, lib/lws/protocols.js reads it.
+
 	* lws-context.c (context_creation_info_fromobj): New option
 	pt_serv_buf_size. lib/fetch.js uses 32768, a url of 5000 characters
 	failed. BUGS (serve-long-url-414): New.

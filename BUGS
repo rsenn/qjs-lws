@@ -13,10 +13,6 @@
 - h2-client-streams-close-together (lib/lws/protocols.js:631, cause not looked into): httpClient requests with LCCSCF_PIPELINE that join one h2 connection while it is being made end each other, when the first response is complete the others fail with closed or dropped. curl -Z gets all three from the same serve(), so it is the client. fetch() no longer shares a connection.
 
         await Promise.all(['/slow', '/a', '/b'].map(p => request(url + p))); // one vhost, serve() with tls
-- fetch-status-text-empty (lib/lws/protocols.js:535): response.statusText of fetch() is always '', the reason phrase of the server is dropped. lws keeps the status line in WSI_TOKEN_HTTP, which lwsjs_socket_headers() leaves out.
-
-        (await fetch(url)).statusText; // server sent 299 Custom Thing
-
 - fetch-no-content-decoding (lib/lws/protocols.js:568): a gzip response is handed out compressed. needs a decompressor exposed to js, lws.so links zlib already.
 
         await (await fetch(url + '/gzip')).text(); // gzip bytes
@@ -32,10 +28,6 @@
 - serve-request-url-encoded-slash (lib/lws/request.js:185): lws decodes the path, so %2F becomes / and an App route :id with a %2F answers 404, and %00 answers 403. a %3D in a query key becomes =.
 
         // GET /items/a%2Fb does not match /items/:id
-
-- serve-status-text-dropped (lib/serve.js:367): a statusText of the Response is not put on the status line. lwsjs_fix_reason_phrase() (lws-socket.c) rewrites the status line already and could take the text.
-
-        return new Response('x', { status: 599, statusText: 'Custom Thing' }); // HTTP/1.1 599
 
 - serve-other-methods-501 (lib/serve.js:676): lws answers 501 to methods it does not know, such as PROPFIND, the handler never sees them.
 

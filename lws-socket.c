@@ -23,7 +23,7 @@ JSClassID lwsjs_socket_class_id;
    Rewrites the first line in [start, *pp) when the standard phrase is known
    and differs. */
 static void
-lwsjs_fix_reason_phrase(uint8_t* start, uint8_t** pp, uint8_t* end, unsigned code) {
+lwsjs_fix_reason_phrase(uint8_t* start, uint8_t** pp, uint8_t* end, unsigned code, const char* own) {
   const char* phrase = 0;
 
   switch(code) {
@@ -39,8 +39,15 @@ lwsjs_fix_reason_phrase(uint8_t* start, uint8_t** pp, uint8_t* end, unsigned cod
     case 303: phrase = "See Other"; break;
     case 307: phrase = "Temporary Redirect"; break;
     case 308: phrase = "Permanent Redirect"; break;
-    default: return;
+    default: break;
   }
+
+  /* the statusText of the caller, not one that would end the line */
+  if(own && *own && !strpbrk(own, "\r\n"))
+    phrase = own;
+
+  if(!phrase)
+    return;
 
   uint8_t *p = *pp, *eol = start;
 
@@ -1181,7 +1188,7 @@ lwsjs_socket_respond(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
   /* the header block of a response has to fit in here: with the 2 KB lws
      recommends, a response with more headers than that silently lost the
      ones that did not fit */
-  size_t space = LWS_RECOMMENDED_MIN_HEADER_SPACE + 32;
+  size_t space = LWS_RECOMMENDED_MIN_HEADER_SPACE + 32 + 512; /* 512 for a statusText */
   uint8_t* hbuf = NULL; /* heap buffer when the headers do not fit the stack one */
 
   if(!view && header_arg != -1)
@@ -1246,7 +1253,15 @@ lwsjs_socket_respond(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
     RESPOND_RETURN(JS_ThrowInternalError(ctx, "lws_add_http_common_headers failed"));
   }
 
-  lwsjs_fix_reason_phrase(start, &p, end, code);
+  JSValue text = JS_GetPropertyStr(ctx, this_val, "statusText");
+  const char* own = JS_IsString(text) && !s->wsi->mux_substream ? JS_ToCString(ctx, text) : NULL;
+
+  lwsjs_fix_reason_phrase(start, &p, end, code, own);
+
+  if(own)
+    JS_FreeCString(ctx, own);
+
+  JS_FreeValue(ctx, text);
 
   JSPropertyEnum* tab = 0;
   uint32_t tab_len;
@@ -1755,6 +1770,7 @@ enum {
   PROP_REDIRECTED_TO_GET,
   PROP_BUFFERED_AMOUNT,
   PROP_PROTOCOL,
+  PROP_REASON_PHRASE,
   PROP_VHOST,
   PROP_TAG,
   PROP_TLS,
@@ -1883,6 +1899,17 @@ lwsjs_socket_get(JSContext* ctx, JSValueConst this_val, int magic) {
     case PROP_FD: {
       int32_t fd = s->wsi ? (int32_t)lws_get_socket_fd(s->wsi) : -1;
       ret = JS_NewInt32(ctx, fd);
+      break;
+    }
+
+    case PROP_REASON_PHRASE: {
+      char line[256];
+      const char* sp;
+
+      /* the status line without the version, as in "299 Custom Thing" */
+      if(lws_hdr_copy(s->wsi, line, sizeof(line), WSI_TOKEN_HTTP) > 0)
+        ret = JS_NewString(ctx, (sp = strchr(line, ' ')) ? sp + 1 : "");
+
       break;
     }
 
@@ -2474,6 +2501,7 @@ static const JSCFunctionListEntry lws_socket_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("peerWriteAllowance", lwsjs_socket_get, 0, PROP_PEER_WRITE_ALLOWANCE),
     JS_CGETSET_MAGIC_DEF("protocol", lwsjs_socket_get, 0, PROP_PROTOCOL),
     JS_CGETSET_MAGIC_DEF("method", lwsjs_socket_get, 0, PROP_METHOD),
+    JS_CGETSET_MAGIC_DEF("reasonPhrase", lwsjs_socket_get, 0, PROP_REASON_PHRASE),
     JS_CGETSET_MAGIC_DEF("uri", lwsjs_socket_get, 0, PROP_URI),
     JS_CGETSET_MAGIC_DEF("client", lwsjs_socket_get, 0, PROP_CLIENT),
     JS_CGETSET_MAGIC_DEF("response", lwsjs_socket_get, 0, PROP_RESPONSE_CODE),

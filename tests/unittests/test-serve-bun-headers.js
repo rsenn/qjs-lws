@@ -139,6 +139,14 @@ r = await fetch(`http://127.0.0.1:${long.port}/x?` + 'q'.repeat(8000), { h2: fal
 assertEquals(true, +(await r.text()) > 8000, 'long url');
 long.stop();
 
+/* the statusText of the Response is on the status line, and fetch() reads it */
+const phrase = serve({ port: 0, hostname: '127.0.0.1' }, req => new Response('x', req.url.endsWith('/own') ? { status: 299, statusText: 'Custom Thing' } : { status: 201 }));
+r = await fetch(`http://127.0.0.1:${phrase.port}/own`, { h2: false });
+assertEquals('299 Custom Thing', r.status + ' ' + r.statusText, 'own status text');
+r = await fetch(`http://127.0.0.1:${phrase.port}/`, { h2: false });
+assertEquals('201 Created', r.status + ' ' + r.statusText, 'standard status text');
+phrase.stop();
+
 console.log('5 tests succeeded.');
 server.stop();
 exit(0);
