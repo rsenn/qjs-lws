@@ -1,5 +1,9 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/serve.js (respond): a failing handler answers 500 without the
+	stack and file paths, which are logged; development: true sends them.
+	BUGS: a handler that throws synchronously is never answered.
+
 	* lib/websocket.js (WebSocket.send): take a view.
 
 	* lib/connect.js (Socket.end): write the data given to it.

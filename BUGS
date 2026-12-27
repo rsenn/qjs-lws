@@ -85,10 +85,6 @@
 
         new URL('blob:http://h/x').origin;
 
-- serve-error-response-shows-stack (lib/serve.js:437): a handler that throws answers 500 with its stack trace, including file paths, to any client.
-
-        serve({ fetch() { throw new Error('boom'); } });
-
 - serve-request-url-redecoded (lib/lws/protocols.js:104): request.url is put together from decoded parts: a %26 in the query becomes &, adding parameters, + becomes %20, %2B becomes +, the value of %23 is lost, %2F in the path becomes /, so an App route :id with a %2F answers 404, and %00 answers 403.
 
         // GET /q?c=%26x%3D1 gives request.url ending in ?c=&x=1
@@ -176,3 +172,11 @@
 - test-fetch-idle-gap-hang (tests/unittests/test-fetch-idle-gap.js:25, cause unknown): failed twice on 2026-12-27, under ctest -j8 and once alone, with ECONNREFUSED after 61 s: a request hung until the test server ended itself and the retry found none. not reproduced in 2000 runs of the test, 24 at a time, nor in 7700 requests with pauses at the keep-warm and idle times shortened to 1 and 2 s. the helper server starts in 50 ms and ends at once on SIGTERM, so it was not the test. whether the connection pool causes it is unknown.
 
         // the test prints the time of each post and answer
+
+- serve-sync-throw-never-answered (lib/serve.js:753): a fetch or route handler that throws synchronously, not from an async function, is not caught, the request gets no answer and the client times out.
+
+        serve({ fetch() { throw new Error('x'); } }); // curl hangs
+
+- test-serve-http2-request-body-flaky (tests/unittests/test-serve-http2.js, cause unknown): requestIP() and a request body over HTTP/2 got an empty answer once under ctest -j8, the test passes alone.
+
+        // ctest -j8

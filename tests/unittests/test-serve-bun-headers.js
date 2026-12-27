@@ -8,6 +8,8 @@ import { assertEquals } from './tinytest.js';
 import { serve, Response } from '../../lib/serve.js';
 import { fetch } from '../../lib/fetch.js';
 import { URL } from '../../lib/lws/url.js';
+import { App } from '../../lib/lws/app.js';
+import { freePort } from './subprocess-utils.js';
 
 const many = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`x-h-${i}`, 'v'.repeat(100)]));
 
@@ -39,6 +41,17 @@ assertEquals(null, r.headers.get('content-length'), '204 has no content-length')
 
 r = await get('/many');
 assertEquals('ok', await r.text(), 'many headers body');
+
+/* an error of a handler reaches the client only with development: true */
+for(const development of [false, true]) {
+  const failing = serve({ port: 0, hostname: '127.0.0.1', development }, async () => {
+    throw new Error('secret-detail');
+  });
+  r = await fetch(`http://127.0.0.1:${failing.port}/`, { h2: false });
+  assertEquals(500, r.status, 'serve() error status');
+  assertEquals(development, (await r.text()).includes('test-serve-bun-headers'), `serve() error body, development: ${development}`);
+  failing.stop();
+}
 
 console.log('5 tests succeeded.');
 server.stop();
