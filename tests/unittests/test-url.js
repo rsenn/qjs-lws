@@ -185,4 +185,10 @@ await tests({
       assert(error instanceof TypeError, input);
     }
   },
+
+  'a non-ascii host name becomes punycode'() {
+    eq('xn--mnchen-3ya.de', new URL('http://München.de/').host);
+    eq('xn--r8jz45g.xn--zckzah', new URL('http://例え。テスト/').host);
+    eq('xn--fiqs8s', new URL('http://%E4%B8%AD%E5%9B%BD/').host);
+  },
 });

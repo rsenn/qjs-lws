@@ -17,10 +17,6 @@
 
         await (await fetch(url + '/gzip')).text(); // gzip bytes
 
-- url-no-idna (lib/lws/url.js:1082): a non-ascii host name stays as written instead of becoming punycode.
-
-        new URL('http://münchen.de/').host; // 'münchen.de'
-
 - serve-request-url-encoded-slash (lib/lws/request.js:185): lws decodes the path, so %2F becomes / and an App route :id with a %2F answers 404, and %00 answers 403. a %3D in a query key becomes =.
 
         // GET /items/a%2Fb does not match /items/:id
