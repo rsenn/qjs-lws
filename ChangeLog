@@ -1,5 +1,18 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* examples/chat-bridge/tool-calls.js (extractCalls): WRITE_FILE: and
+	PATCH_FILE: code blocks are write_file and edit_file calls, so a web
+	chat shows sources and diffs highlighted. PAGE_TEXT moved here from
+	chat-bridge.js; it fences each <pre> where it is, with a fence longer
+	than any inside.
+
+	* examples/chat-bridge/chat-bridge.js (toolPreamble, TOOL_REMINDER):
+	ask for the blocks on a site with fileBlocks (deepseek); holdIndex
+	holds them back from a streamed reply.
+
+	* examples/chat-bridge/README.md: File blocks. test-tool-calls.js:
+	their cases.
+
 	* BUGS: add last-tab-closed-on-rate-limit of chat-bridge.
 
 2026-12-26  Roman Senn  <roman.l.senn@gmail.com>

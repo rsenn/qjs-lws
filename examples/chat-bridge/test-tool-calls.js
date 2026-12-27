@@ -1,4 +1,4 @@
-import { extractCalls } from './tool-calls.js';
+import { extractCalls, fileTools, PAGE_TEXT } from './tool-calls.js';
 
 const tools = [
   { type: 'function', function: { name: 'read_file', parameters: { type: 'object', properties: { path: {}, offset: {} }, required: ['path'] } } },
@@ -42,4 +42,46 @@ t('xml, json inside a value is no call', xml('read_file', ['path', '{"name":"add
 t('xml, two calls', xml('add', ['a', '1'], ['b', '2']) + '\n' + xml('read_file', ['path', 'x']), [{ name: 'add', arguments: { a: 1, b: 2 } }, { name: 'read_file', arguments: { path: 'x' } }]);
 t('xml then json, in order', xml('read_file', ['path', 'x']) + '\n{"name":"add","a":1,"b":2}', [{ name: 'read_file', arguments: { path: 'x' } }, { name: 'add', arguments: { a: 1, b: 2 } }]);
 t('hermes json in tool_call tags', '<tool_call>\n{"name":"read_file","arguments":{"path":"slug.js"}}\n</tool_call>', [rf]);
+/* file blocks */
+const str = { type: 'string' };
+const tool = (name, props) => ({ type: 'function', function: { name, parameters: { type: 'object', properties: Object.fromEntries(props.map(p => [p, str])), required: ['path'] } } });
+const ft = [...tools, tool('write_file', ['path', 'content']), tool('edit_file', ['path', 'old_string', 'new_string', 'edits'])];
+const f = (label, text, want, set = ft) => {
+  const got = JSON.stringify(extractCalls(text, set));
+  if(got != JSON.stringify(want)) { fail++; console.log('FAIL', label, got); } else console.log('ok  ', label);
+};
+const F = '```';
+const nb = String.fromCharCode(0xa0);
+const write = (path, content) => ({ name: 'write_file', arguments: { path, content } });
+const edit = (path, old_string, new_string) => ({ name: 'edit_file', arguments: { path, old_string, new_string } });
+const wf = (path, body, lang = 'c', fence = F) => `WRITE_FILE: ${path}\n${fence}${lang}\n${body}\n${fence}\nEND_FILE`;
+const pf = (path, body) => `PATCH_FILE: ${path}\n${F}diff\n${body}\n${F}\nEND_FILE`;
+
+f('write', wf('`src/__init__.py`', 'a\n\tb  \n\nc'), [write('src/__init__.py', 'a\n\tb  \n\nc\n')]);
+f('write, rendered: labels before the fence', `WRITE_FILE: a.c\nc\nCopy\nDownload\n${F}\nint x;\n${F}\n\nEND_FILE`, [write('a.c', 'int x;\n')]);
+f('write, inner fences', wf('d.md', `# t\n${F}sh\nls\n${F}\nmore`, 'md'), [write('d.md', `# t\n${F}sh\nls\n${F}\nmore\n`)]);
+f('write, no-break spaces kept', wf('a', `x${nb}y`), [write('a', `x${nb}y\n`)]);
+f('write, JSON inside is content', wf('a.json', '{"name":"add","a":1,"b":2}'), [write('a.json', '{"name":"add","a":1,"b":2}\n')]);
+f('no END_FILE, nothing runs', `WRITE_FILE: a.json\n${F}\n{"name":"add","a":1,"b":2}\n${F}`, []);
+f('a mention without a block', 'Use WRITE_FILE: for that.\nWRITE_FILE: x\nand prose.', []);
+f('two files and a call, in order', `${wf('a', '1')}\n\n{"name":"now"}\n${wf('b', '2')}`, [write('a', '1\n'), { name: 'now', arguments: {} }, write('b', '2\n')]);
+f('no write tool, no block', wf('a', '1'), [], tools);
+f('patch, one hunk', pf('a.c', '--- a/a.c\n+++ b/a.c\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n\n c'), [edit('a.c', 'a\nb\n\nc\n', 'a\nB\n\nc\n')]);
+f('patch, deletion', pf('a.c', '@@\n a\n-b\n c'), [edit('a.c', 'a\nb\nc\n', 'a\nc\n')]);
+f('patch, a line of dashes is content', pf('q.sql', '@@\n a\n--- old\n+-- new'), [edit('q.sql', 'a\n-- old\n', 'a\n-- new\n')]);
+f('patch, no newline at end', pf('a', '@@\n-b\n\\ No newline at end of file\n+c\n\\ No newline at end of file'), [edit('a', 'b', 'c')]);
+f('patch, two hunks in one call', pf('a', '@@\n-1\n+2\n@@\n-3\n+4'), [{ name: 'edit_file', arguments: { path: 'a', edits: [{ old_string: '1\n', new_string: '2\n' }, { old_string: '3\n', new_string: '4\n' }] } }]);
+f('patch, two calls where the schema has no edits', pf('a', '@@\n-1\n+2\n@@\n-3\n+4'), [edit('a', '1\n', '2\n'), edit('a', '3\n', '4\n')], [tool('edit_file', ['path', 'old_string', 'new_string'])]);
+f('patch, other parameter names', pf('a', '-1\n+2'), [{ name: 'edit_file', arguments: { file_path: 'a', old: '1\n', new: '2\n' } }], [tool('edit_file', ['file_path', 'old', 'new'])]);
+f('patch with no hunk is refused by the tool', pf('a', ''), [edit('a', '', '')]);
+if(fileTools(tools).write || !fileTools(ft).patch) { fail++; console.log('FAIL fileTools'); }
+
+/* PAGE_TEXT: fences put back into what innerText gave */
+const pre = body => ({ innerText: body, className: '', querySelector: () => null });
+const el = (innerText, ...pres) => ({ innerText, tagName: 'DIV', querySelectorAll: () => pres });
+const page = new Function(`return ${PAGE_TEXT}`)();
+const same = (label, got, want) => { if(got != want) { fail++; console.log('FAIL', label, JSON.stringify(got)); } else console.log('ok  ', label); };
+same('page text, a repeated block', page(el('x\nx\nx', pre('x'), pre('x')), null), `${F}\nx\n${F}\n${F}\nx\n${F}\nx`);
+same('page text, a longer fence round a fence', page(el(`${F}\na\n${F}`, pre(`${F}\na\n${F}`)), null), `\`${F}\n${F}\na\n${F}\n\`${F}`);
+
 console.log(fail ? `${fail} failed` : 'all passed');

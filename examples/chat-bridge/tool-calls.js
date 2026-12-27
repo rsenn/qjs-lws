@@ -7,7 +7,9 @@
      {"name":..,"path":".."}        flat: the keys the schema lists
      {"function":{"name":..,..}}    OpenAI shape
      <tool_call><function=..><parameter=..>value</parameter>..   Qwen xml, values coerced by the schema type
-   a call without the arguments its schema requires is dropped */
+   a call without the arguments its schema requires is dropped
+
+   WRITE_FILE: and PATCH_FILE: code blocks are calls too, see README.md "File blocks" */
 
 const ARG_KEYS = ['arguments', 'parameters', 'args', 'input'];
 
@@ -79,12 +81,130 @@ function xmlCalls(text, tools) {
   return out;
 }
 
+/* page-side function: the text of a message element, without the elements the
+   site's `drop` selects. innerText loses the code fences (and keeps the labels
+   of copy buttons), so they are put back from the <pre> elements, longer than
+   any fence in the block */
+export const PAGE_TEXT = `(el, drop) => { const hidden = drop ? [...el.querySelectorAll(drop)].map(e => [e, e.style.display]) : [];
+  for(const [e] of hidden) e.style.display = 'none';
+  let text = el.tagName == 'TEXTAREA' ? el.value : el.innerText; /* deepai keeps a sent prompt in one */
+  let done = 0; /* a block repeating an earlier one is looked for after it */
+  for(const pre of el.querySelectorAll('pre')) {
+    const code = pre.querySelector('code'), raw = pre.innerText, at = text.indexOf(raw, done);
+    if(!raw || at < 0) continue;
+    const lang = ((code ?? pre).className.match(/language-([\\w+-]+)/) ?? [])[1] ?? '';
+    const body = (code ?? pre).innerText.replace(/\\n$/, '');
+    const fence = '\\x60'.repeat(Math.max(3, ...(body.match(/^\\x60{3,}/gm) ?? []).map(f => f.length + 1)));
+    const block = fence + lang + '\\n' + body + '\\n' + fence;
+    text = text.slice(0, at) + block + text.slice(at + raw.length);
+    done = at + block.length;
+  }
+  for(const [e, display] of hidden) e.style.display = display;
+  return text.trim(); }`;
+
+const WRITE_TOOLS = ['write_file', 'create_file'];
+const EDIT_TOOLS = ['edit_file'];
+
+const PARAMS = {
+  path: ['path', 'file_path', 'filename', 'file'],
+  content: ['content', 'text', 'contents'],
+  old: ['old_string', 'old', 'old_str'],
+  new: ['new_string', 'new', 'new_str']
+};
+
+/* the first tool of `names` whose schema has all of `keys`: { name, path: 'file_path', .., edits } */
+function blockTool(tools, names, keys) {
+  for(const t of tools) {
+    const name = (t.function ?? t).name,
+      props = schemaOf(t).properties ?? {};
+    if(!names.includes(name)) continue;
+    const out = { name, edits: !!props.edits };
+    for(const k of keys) out[k] = PARAMS[k].find(p => props[p]);
+    if(keys.every(k => out[k])) return out;
+  }
+  return null;
+}
+
+/* which file blocks the offered tools can carry out */
+export const fileTools = tools => ({ write: blockTool(tools, WRITE_TOOLS, ['path', 'content']), patch: blockTool(tools, EDIT_TOOLS, ['path', 'old', 'new']) });
+
+/* a unified diff as [{ old, new }], one per hunk */
+function hunksOf(lines) {
+  const first = lines.findIndex(l => l.startsWith('@@'));
+  const body = first < 0 ? lines.filter(l => !/^(diff |index |--- |\+\+\+ )/.test(l)) : lines.slice(first);
+  const groups = [[]];
+  for(const l of body)
+    if(l.startsWith('@@')) groups.push([]);
+    else groups[groups.length - 1].push(l);
+
+  const out = [];
+  for(const g of groups) {
+    while(g.length && g[g.length - 1] === '') g.pop();
+    if(!g.length) continue;
+    let was = '', is = '', last = ' ';
+    for(const l of g) {
+      if(l.startsWith('\\')) {
+        /* "\ No newline at end of file" is about the line before it */
+        if(last != '+') was = was.replace(/\n$/, '');
+        if(last != '-') is = is.replace(/\n$/, '');
+        continue;
+      }
+      const mark = l[0] == '+' || l[0] == '-' ? l[0] : ' ',
+        rest = (mark != ' ' || l[0] == ' ' ? l.slice(1) : l) + '\n';
+      if(mark != '+') was += rest;
+      if(mark != '-') is += rest;
+      last = mark;
+    }
+    out.push({ old: was, new: is });
+  }
+  return out;
+}
+
+function patchCalls(tool, path, lines) {
+  let hunks = hunksOf(lines);
+  if(!hunks.length) hunks = [{ old: '', new: '' }];
+  const one = h => ({ [tool.old]: h.old, [tool.new]: h.new });
+  if(hunks.length > 1 && tool.edits) return [{ name: tool.name, arguments: { [tool.path]: path, edits: hunks.map(one) } }];
+  return hunks.map(h => ({ name: tool.name, arguments: { [tool.path]: path, ...one(h) } }));
+}
+
+/* the file blocks of a reply: { calls: [{ at, name, arguments }], text }, the
+   blocks blanked in `text` so nothing inside them is read as a call. A block
+   whose end is missing blanks the rest of the reply and gives no call */
+function fileBlocks(text, tools) {
+  const can = fileTools(tools),
+    calls = [];
+  const header = /^[ \t]*(?:\*\*)?(WRITE_FILE|PATCH_FILE):[ \t]*`?([^`\n]+?)`?(?:\*\*)?[ \t]*$/gm;
+  for(let m; (m = header.exec(text)); ) {
+    const tool = m[1] == 'WRITE_FILE' ? can.write : can.patch;
+    if(!tool) continue;
+    /* between header and fence only blank lines and code block labels */
+    const open = /^(?:\n[^\n`~{]{0,30}){0,6}\n[ \t]*(`{3,}|~{3,})[^\n`]*\n/.exec(text.slice(header.lastIndex));
+    if(!open) continue;
+    const from = header.lastIndex + open[0].length;
+    const close = new RegExp('(?:^|\\n)[ \\t]*' + open[1] + '[ \\t]*\\n(?:[ \\t]*\\n)*[ \\t]*END_FILE[ \\t]*(?=\\n|$)', 'g');
+    close.lastIndex = from - 1;
+    const c = close.exec(text);
+    const end = c ? close.lastIndex : text.length;
+    if(c) {
+      const body = text.slice(from, Math.max(from, c.index));
+      const found = m[1] == 'WRITE_FILE' ? [{ name: tool.name, arguments: { [tool.path]: m[2], [tool.content]: c.index < from ? '' : body + '\n' } }] : patchCalls(tool, m[2], body.split('\n'));
+      for(const call of found) calls.push({ at: m.index, ...call });
+    }
+    text = text.slice(0, m.index) + ' '.repeat(end - m.index) + text.slice(end);
+    header.lastIndex = end;
+  }
+  return { calls, text };
+}
+
 export function extractCalls(text, tools) {
+  const files = fileBlocks(text, tools);
+  text = files.text;
   text = text.replace(new RegExp('[' + [0xa0, 0x200b, 0x2028, 0x2029].map(c => String.fromCharCode(c)).join('') + ']', 'g'), ' '); /* rendered code blocks */
   const xml = xmlCalls(text, tools);
   /* blank the xml calls: a JSON object inside a parameter value is no call of its own */
   for(const x of xml) text = text.slice(0, x.start) + ' '.repeat(x.end - x.start) + text.slice(x.end);
-  const calls = xml.map(x => ({ at: x.start, ...x.call }));
+  const calls = [...files.calls, ...xml.map(x => ({ at: x.start, ...x.call }))];
   for(let i = text.indexOf('{'); i >= 0; i = text.indexOf('{', i + 1)) {
     let depth = 0, str = false, esc = false, j = i;
     for(; j < text.length; j++) {

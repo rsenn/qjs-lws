@@ -440,6 +440,43 @@ site's `toolFormat` (default `json`; set it in the `CHAT_BRIDGE_SITES` file like
 reminder and replayed calls of earlier turns (`line()`) use the asked format;
 matching of a request against a chat's history does not depend on it.
 
+### File blocks (decided 2026-12-27)
+
+A file or a patch inside JSON is one long escaped string in the web chat. A site
+with `fileBlocks: true` (today `deepseek`) is also told to write them as code
+blocks, which the page highlights and offers to copy or download:
+
+````
+WRITE_FILE: `src/midi.c`
+```c
+whole content of a new file
+```
+END_FILE
+
+PATCH_FILE: `src/midi.c`
+```diff
+@@
+ context
+-old line
++new line
+```
+END_FILE
+````
+
+| Block | Becomes |
+|---|---|
+| `WRITE_FILE:` | `write_file {path, content}` (or `create_file`), content ends with a newline |
+| `PATCH_FILE:` | `edit_file {path, old_string, new_string}`; several hunks: `edits` if the schema has it, else a call per hunk |
+
+- offered and read only when the request has such a tool, with its parameter
+  names; JSON calls keep working
+- the closing fence followed by `END_FILE` ends a block, so inner fences are
+  content; without it (a cut off reply) nothing from the header on is run
+- `@@` line numbers are ignored; a hunk without old lines, or a patch without
+  hunks, gives an empty `old_string`, which `edit_file` refuses, so the model
+  hears about it
+- the parser reads blocks on every site; only the asking is per site
+
 ### Selftest
 
 `selftest.js` (`qjsm selftest.js [--port 8089] [--stages chat,tools,image,audio]

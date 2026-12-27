@@ -50,7 +50,7 @@ import { WebSocketStream } from '../../lib/websocketstream.js';
 import { ReadableStream } from '../../lib/lws/streams.js';
 import { URL } from '../../lib/lws/url.js';
 import { ownBrowser, profilePid } from './browser.js';
-import { extractCalls } from './tool-calls.js';
+import { extractCalls, fileTools, PAGE_TEXT } from './tool-calls.js';
 import { formatCall, heldPrefix, line, strip } from './history.js';
 import { chatId, idIn, newId, titleFor } from './chat-name.js';
 import { attachmentParts, loadAttachments } from './attachments.js';
@@ -65,7 +65,7 @@ import { getenv, exit, loadFile, open as fopen } from 'std';
    adopted (see ACTIVE below). input = prompt box, reply = assistant messages (the
    last one is read) */
 const SITES = {
-  deepseek: { name: 'DeepSeek', rank: 1, rename: true, chat: 'https://chat.deepseek.com/a/chat/s/{id}', host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', input: 'textarea', reply: '.ds-markdown', user: '.ds-message:not(:has(.ds-markdown))', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  deepseek: { name: 'DeepSeek', rank: 1, rename: true, fileBlocks: true, chat: 'https://chat.deepseek.com/a/chat/s/{id}', host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', input: 'textarea', reply: '.ds-markdown', user: '.ds-message:not(:has(.ds-markdown))', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   qwen: { name: 'Qwen', rank: 2, rename: true, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   gemini: { name: 'Gemini', rank: 3, rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
   kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', input: 'div[contenteditable="true"], textarea', reply: '.markdown', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
@@ -259,20 +259,6 @@ class CDP {
     return r.result.value;
   }
 }
-
-/* page-side function: the text of a message element, without the elements the site's `drop` selects. innerText loses the code fences (and keeps the copy-button
-   labels of a code block): put the fences back from the <pre> elements */
-const PAGE_TEXT = `(el, drop) => { const hidden = drop ? [...el.querySelectorAll(drop)].map(e => [e, e.style.display]) : [];
-  for(const [e] of hidden) e.style.display = 'none';
-  let text = el.tagName == 'TEXTAREA' ? el.value : el.innerText; /* deepai keeps a sent prompt in one */
-  for(const pre of el.querySelectorAll('pre')) {
-    const code = pre.querySelector('code'), raw = pre.innerText, at = text.indexOf(raw);
-    if(at < 0) continue;
-    const lang = ((code ?? pre).className.match(/language-([\\w+-]+)/) ?? [])[1] ?? '';
-    text = text.slice(0, at) + '\\x60\\x60\\x60' + lang + '\\n' + (code ?? pre).innerText.replace(/\\n$/, '') + '\\n\\x60\\x60\\x60' + text.slice(at + raw.length);
-  }
-  for(const [e, display] of hidden) e.style.display = display;
-  return text.trim(); }`;
 
 /* page-side function: the matches of a selector that are not inside another match (one element per message) */
 const OUTERMOST = `sel => { const n = [...document.querySelectorAll(sel)]; return n.filter(e => !n.some(o => o != e && o.contains(e))); }`;
@@ -729,7 +715,24 @@ function exampleCall(tools) {
    their own system prompt around ours and answer "I have no such tools", so
    the text says whose tools these are, shows a worked exchange, and
    TOOL_REMINDER is added at the end of every prompt (what is read last wins). */
-function toolPreamble(tools, format = 'json') {
+/* how to write a file or a patch as a code block instead of a call, '' where the tools cannot take it */
+function fileNotes(tools) {
+  const { write, patch } = fileTools(tools);
+  const fence = '\x60\x60\x60',
+    notes = [];
+  if(write) notes.push(`A new file (instead of a ${write.name} call):\n\nWRITE_FILE: \`path/to/file\`\n${fence}c\nthe whole content of the file\n${fence}\nEND_FILE`);
+  if(patch) notes.push(`A change to an existing file (instead of a ${patch.name} call):\n\nPATCH_FILE: \`path/to/file\`\n${fence}diff\n@@\n unchanged line before\n-the line as it is now\n+the line as it shall be\n unchanged line after\n${fence}\nEND_FILE`);
+  if(!notes.length) return '';
+  return `\n\nFiles are written as code blocks, not as JSON. These shapes replace the one above for them:\n\n${notes.join('\n\n')}\n\nKeep the path in backquotes and the END_FILE line. Copy indentation and unchanged lines exactly; every hunk needs enough unchanged lines to be found once. If the content itself holds ${fence}, fence the block with four backquotes. Several blocks may follow each other; each call and each hunk gets its result, in order.`;
+}
+
+const fileReminder = tools => {
+  const { write, patch } = fileTools(tools);
+  const shapes = [write && 'a new file as WRITE_FILE: `path` + code block + END_FILE', patch && 'a change as PATCH_FILE: `path` + diff block + END_FILE'].filter(Boolean);
+  return shapes.length ? ` Write ${shapes.join(', ')}, not as JSON.` : '';
+};
+
+function toolPreamble(tools, format = 'json', blocks = false) {
   const list = tools.map(t => `- ${(t.function ?? t).name}: ${(t.function ?? t).description ?? ''}\n  parameters: ${JSON.stringify((t.function ?? t).parameters ?? {})}`).join('\n');
   const ex = exampleCall(tools);
   const call = formatCall(ex.name, ex.arguments, format);
@@ -752,10 +755,10 @@ program: [tool result]
 (whatever the tool printed)
 you: (the answer, in plain text, once no further tool is needed)
 
-Rules: never search the web, never say you lack tools or file access, never describe a call in prose instead of making it, never invent what a tool would return - call it. Use only the tools listed, in exactly this format. When no tool is needed, answer in plain text.`;
+Rules: never search the web, never say you lack tools or file access, never describe a call in prose instead of making it, never invent what a tool would return - call it. Use only the tools listed, in exactly this format. When no tool is needed, answer in plain text.${blocks ? fileNotes(tools) : ''}`;
 }
 
-const TOOL_REMINDER = (format = 'json') => `\n\n(Reminder: if you need a tool, your whole reply is one ${format == 'xml' ? '<tool_call> element' : 'tool_call block'}. Never say you cannot use the tools; call them.)`;
+const TOOL_REMINDER = (format = 'json', tools = null) => `\n\n(Reminder: if you need a tool, your whole reply is one ${format == 'xml' ? '<tool_call> element' : 'tool_call block'}.${tools ? fileReminder(tools) : ''} Never say you cannot use the tools; call them.)`;
 
 /* returns { prompt, fresh }: only what is new (the user turn, or the tool results of a tool round) if the chat already
    holds the start of the conversation, else the whole transcript flattened into one prompt */
@@ -1640,13 +1643,13 @@ function refusalResponse(err, retry = err.retry, extra = {}) {
    the next poll may complete). The calls themselves are only known once the reply is whole (extractCalls) */
 function holdIndex(t) {
   let n = t.length;
-  for(const m of ['{', '```', 'tool_call', '<tool_call', '<function']) {
+  for(const m of ['{', '```', 'tool_call', '<tool_call', '<function', 'WRITE_FILE:', 'PATCH_FILE:']) {
     const i = t.indexOf(m);
     if(i >= 0 && i < n) n = i;
   }
   const head = t.slice(0, n);
   if(n == t.length) {
-    for(const m of ['```', 'tool_call', '<tool_call', '<function']) {
+    for(const m of ['```', 'tool_call', '<tool_call', '<function', 'WRITE_FILE:', 'PATCH_FILE:']) {
       for(let k = Math.min(m.length - 1, n); k > 0; k--) {
         if(head.endsWith(m.slice(0, k))) return n - k;
       }
@@ -2046,8 +2049,9 @@ function completions(bridge) {
       const send = !resume && attachmentParts(plan.sent).length ? files.slice(files.length - attachmentParts(plan.sent).length) : [];
       if(send.length && !force && !ACTIVE[name]?.capabilities?.vision) throw new BridgeError('attachments_not_supported', `${name} is not marked as taking attachments (capabilities.vision), the request has images, audio or files`);
       if(plan.fresh) await chat.newChat(pick);
-      const body = tools ? plan.prompt + TOOL_REMINDER(format) : plan.prompt;
-      full = plan.fresh && tools ? `${toolPreamble(tools, format)}\n\n${body}` : body;
+      const blocks = !!ACTIVE[name]?.fileBlocks;
+      const body = tools ? plan.prompt + TOOL_REMINDER(format, blocks ? tools : null) : plan.prompt;
+      full = plan.fresh && tools ? `${toolPreamble(tools, format, blocks)}\n\n${body}` : body;
       const max = ACTIVE[name]?.maxPrompt;
       if(!resume && ctx.attempts.length && full.length > bridge.o.maxReplay) {
         const e = new BridgeError('context_length_exceeded', `the conversation is ${full.length} characters, more than the ${bridge.o.maxReplay} the bridge replays on another site after a failure (--max-replay)`);
