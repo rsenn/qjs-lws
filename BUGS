@@ -41,10 +41,6 @@
 
         await new Response(body, { headers: { 'content-type': 'multipart/form-data; boundary=b' } }).formData();
 
-- headers-accept-invalid-values (lib/lws/headers.js:46): a name from an object init with a space and a value with a NUL byte are accepted.
-
-        new Headers({ 'bad name': 'x' }); new Headers({ x: 'a\0b' });
-
 - url-ipv4-forms-rejected (lib/lws/url.js:18): the short, hex and numeric ipv4 forms and ipv4-mapped ipv6 addresses are invalid urls here, the standard normalizes them. the header comment of url.js states the limitation.
 
         new URL('http://127.1/'); new URL('http://[::ffff:1.2.3.4]/'); // TypeError

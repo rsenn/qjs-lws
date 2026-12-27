@@ -154,4 +154,17 @@ await tests({
     h.forEach((value, name) => seen.push(name + ':' + value));
     eq('a:2,b:1,set-cookie:x=1,set-cookie:y=2', seen.join());
   },
+
+  'an object init with an invalid name or value throws'() {
+    for(const init of [{ 'bad name': 'x' }, { x: 'a\0b' }]) {
+      let error;
+      try {
+        new Headers(init);
+      } catch(e) {
+        error = e;
+      }
+      assert(error instanceof TypeError, JSON.stringify(init));
+    }
+    eq('1', Headers.fromWire({ ':path': '/', 'bad name': 'x', a: '1' }).get('a'));
+  },
 });

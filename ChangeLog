@@ -1,5 +1,9 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/headers.js (Headers): an invalid name or value of an object
+	init is a TypeError. New fromWire() keeps what lws received lenient,
+	used by lib/lws/protocols.js and lib/serve.js.
+
 	* lib/lws/streams.js (WritableStreamDefaultControllerProcessWrite): a
 	failing write() used an unknown variable and settled nothing.
 
