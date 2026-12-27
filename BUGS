@@ -104,3 +104,7 @@
 - test-serve-http2-request-body-flaky (tests/unittests/test-serve-http2.js, cause unknown): requestIP() and a request body over HTTP/2 got an empty answer once under ctest -j8, the test passes alone.
 
         // ctest -j8
+
+- test-serve-ws-backpressure-flaky (tests/unittests/test-serve-ws-backpressure.js, cause unknown): closeOnBackpressureLimit saw no 1009 close frame at a load average of 11, also without local changes, the test passes on a rerun.
+
+        // ctest -j8 on a loaded machine

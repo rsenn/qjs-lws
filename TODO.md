@@ -6,8 +6,8 @@
   empty websocket message, h2 upload). Open from them: serve-request-url-encoded-slash, and PROPFIND and other
   methods lws does not know are rejected, not sent.
 
-- [ ] bugs with a clear fix: two batches of 10 are done. Open: the other BUGS entries, among
-  them the cookie jar (security, needs a domain/path design) and serve-sync-throw-never-answered.
+- [ ] IN PROGRESS: finish the remaining BUGS entries, one commit each. JS fixes first, then C options,
+  gzip last. Entries that need a libwebsockets change stay in BUGS; ask about them together at the end.
 - [ ] fix the bug hunt findings of 2026-12-27 (BUGS; the redirect entries are done, hanging requests next). Not probed in depth: WebSocket over TLS and h2, UDP, backpressure under load, the CLI of serve.js.
 - [ ] connection reuse of the client side, httpClient() and fetch() (targets: doc/js/fetch-connections.md, tests: tests/client/). Done: scenarios, OpenAIClient baseline (phalanx/tests/net/), the fetch() pool, abort, cancel and exit. Open: the h2 client entries in BUGS, idle connections of fetch() close after 5 s (T2) and response headers are awaited 15 s (T5). The migration of phalanx from httpClient() to fetch() is dropped.
 - [ ] socket registries (postponed): a `{ vhost }` filter.
