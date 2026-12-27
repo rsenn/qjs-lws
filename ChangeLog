@@ -1,5 +1,7 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS, TODO.md: why the remaining entries are open.
+
 	* lib/lws/protocols.js (HttpClientProtocol): acknowledge the SETTINGS of
 	an h2 server once, a node server dropped the connection.
 

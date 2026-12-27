@@ -2,22 +2,22 @@
 
         generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] }); // no 127.0.0.1 in it
 
-- serve-h2-paused-reader-reset (libwebsockets/lib/sansio/h2/http2.c:653, cause not looked into): a node http2 client that pauses an 8 MiB response gets the stream reset with FLOW_CONTROL_ERROR, curl reads the same response.
+- serve-h2-paused-reader-reset (libwebsockets/lib/sansio/h2/http2.c:653, cause not looked into): a node http2 client that pauses an 8 MiB response gets the stream reset with FLOW_CONTROL_ERROR, curl reads the same response. not looked into again on 2026-12-27.
 
         client.request({ ':path': '/big' }).on('response', function () { this.pause(); });
 
-- h2-client-streams-close-together (lib/lws/protocols.js:631, cause not looked into): httpClient requests with LCCSCF_PIPELINE that join one h2 connection while it is being made end each other, when the first response is complete the others fail with closed or dropped. curl -Z gets all three from the same serve(), so it is the client. fetch() no longer shares a connection.
+- h2-client-streams-close-together (lib/lws/protocols.js:631, cause not looked into): httpClient requests with LCCSCF_PIPELINE that join one h2 connection while it is being made end each other, when the first response is complete the others fail with closed or dropped. curl -Z gets all three from the same serve(), so it is the client. fetch() no longer shares a connection. not looked into again on 2026-12-27.
 
         await Promise.all(['/slow', '/a', '/b'].map(p => request(url + p))); // one vhost, serve() with tls
-- serve-request-url-encoded-slash (lib/lws/request.js:185): lws decodes the path, so %2F becomes / and an App route :id with a %2F answers 404, and %00 answers 403. a %3D in a query key becomes =.
+- serve-request-url-encoded-slash (lib/lws/request.js:185): lws decodes the path, so %2F becomes / and an App route :id with a %2F answers 404, and %00 answers 403. a %3D in a query key becomes =. lws decodes the path while it parses it (lib/sansio/http/parsers.c) and keeps no raw copy, so this needs a change there.
 
         // GET /items/a%2Fb does not match /items/:id
 
-- serve-other-methods-501 (lib/serve.js:676): lws answers 501 to methods it does not know, such as PROPFIND, the handler never sees them.
+- serve-other-methods-501 (lib/serve.js:676): lws answers 501 to methods it does not know, such as PROPFIND, the handler never sees them. the parser of lws knows a fixed list of methods, so this needs a change there.
 
         // curl -X PROPFIND
 
-- serve-websocket-offered-subprotocol-400 (lib/serve.js:1024): an upgrade that offers a subprotocol, which the server does not name, is answered 400. Bun accepts it and picks the offered one.
+- serve-websocket-offered-subprotocol-400 (lib/serve.js:1024): an upgrade that offers a subprotocol, which the server does not name, is answered 400. Bun accepts it and picks the offered one. the choice is made in libwebsockets/lib/sansio/ws/server-ws.c, which refuses a list naming none of the vhost protocols and has no option, so this needs a change there.
 
         new WebSocket(url, 'chat'); // close 1002
 
