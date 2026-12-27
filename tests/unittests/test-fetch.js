@@ -30,6 +30,15 @@ function echoServer(port, handler) {
 }
 
 await tests({
+  async 'fetch() rejects a method lws cannot send'() {
+    for(const method of ['PROPFIND', 'TRACE']) {
+      let error;
+
+      await fetch('http://127.0.0.1:9/', { method, h2: false }).catch(e => (error = e));
+      eq(String(error), `TypeError: method '${method}' is not supported`);
+    }
+  },
+
   async 'fetch() sends the host header of the caller, but not to another origin'() {
     const echo = () => serve({ port: 0, hostname: '127.0.0.1' }, req => {
       const url = new URL(req.url);

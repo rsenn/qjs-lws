@@ -21,10 +21,6 @@
 - h2-client-streams-close-together (lib/lws/protocols.js:631, cause not looked into): httpClient requests with LCCSCF_PIPELINE that join one h2 connection while it is being made end each other, when the first response is complete the others fail with closed or dropped. curl -Z gets all three from the same serve(), so it is the client. fetch() no longer shares a connection.
 
         await Promise.all(['/slow', '/a', '/b'].map(p => request(url + p))); // one vhost, serve() with tls
-- fetch-other-methods-hang (libwebsockets/lib/io/client/connect2.c:29): lws sends only get, post, options, head, put, patch, delete and connect, a fetch() with another method does not settle.
-
-        await fetch(url, { method: 'PROPFIND' });
-
 - fetch-get-with-body-sends-post (lib/lws/protocols.js:275): a body without a method is sent as a post instead of a TypeError.
 
         await fetch(url, { body: 'zz' });

@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/protocols.js (HttpClientProtocol.connect): reject a method lws
+	has no role for, such a fetch() never settled.
+
 	* lib/lws/protocols.js (hostOption): New. Send the host header of the
 	caller, it was replaced by the host of the url without a word.
 	* doc/js/fetch-connections.md: what it does over https.
