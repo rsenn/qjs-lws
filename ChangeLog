@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/url.js (URL.origin): a blob url has the origin of the http or
+	https url inside.
+
 	* lib/lws/body.js (Body.formData): a body that is no form is a
 	TypeError.
 

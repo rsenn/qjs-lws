@@ -73,10 +73,6 @@
 
         new URL('http://münchen.de/').host; // 'münchen.de'
 
-- url-blob-origin-null (lib/lws/url.js:1029): the origin of a blob url with an http url inside is 'null'.
-
-        new URL('blob:http://h/x').origin;
-
 - serve-request-url-redecoded (lib/lws/protocols.js:104): request.url is put together from decoded parts: a %26 in the query becomes &, adding parameters, + becomes %20, %2B becomes +, the value of %23 is lost, %2F in the path becomes /, so an App route :id with a %2F answers 404, and %00 answers 403.
 
         // GET /q?c=%26x%3D1 gives request.url ending in ?c=&x=1

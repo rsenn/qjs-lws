@@ -164,4 +164,11 @@ await tests({
     sp.set('a', '1');
     eq('a=1', sp.toString());
   },
+
+  'the origin of a blob url is the one of the url inside'() {
+    eq('http://h', new URL('blob:http://h/x').origin);
+    eq('https://h:8443', new URL('blob:https://h:8443/x').origin);
+    eq('null', new URL('blob:d3adb33f').origin);
+    eq('null', new URL('blob:ftp://h/x').origin);
+  },
 });
