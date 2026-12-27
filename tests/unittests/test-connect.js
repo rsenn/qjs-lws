@@ -229,6 +229,12 @@ async function main() {
     listener.stop();
   }
 
+  for(const [hostname, code] of [['127.0.0.1', 'ECONNREFUSED'], ['no-such-host.invalid', 'ENOTFOUND']]) {
+    let error;
+    await connect({ hostname, port: 1, socket: {} }).catch(e => (error = e));
+    check('failed connect has the code ' + code, error?.code === code, String(error?.code));
+  }
+
   console.log(failed ? failed + ' FAILED' : 'all passed');
   exit(failed ? 1 : 0);
 }

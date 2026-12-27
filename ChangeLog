@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/connect.js: the error of a failed connect has the code
+	ECONNREFUSED, ENOTFOUND and so on.
+
 	* lib/connect.js (Socket): call the end handler when the server ends the
 	connection.
 

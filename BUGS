@@ -97,10 +97,6 @@
 
         const w = new WebSocket(url); w.send('x'); // InvalidStateError expected
 
-- connect-error-without-code (lib/connect.js:231): a refused connection or unknown host rejects with a plain Error, without the code ECONNREFUSED or ENOTFOUND.
-
-        await Bun.connect({ hostname: '127.0.0.1', port: 1, socket: { data() {} } });
-
 - udpsocket-function-missing (lib/udpsocket.js:18): there is no udpSocket() function as of Bun.udpSocket(), only the class is exported.
 
         const { udpSocket } = await import('udpsocket.js'); // undefined
