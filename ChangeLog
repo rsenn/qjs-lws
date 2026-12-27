@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/protocols.js (HttpClientProtocol): reject a request whose
+	headers do not fit, they were left out.
+
 	* lib/lws/cookies.js (CookieJar): New. Cookies of fetch() by domain,
 	path, scheme and time; they went to every host.
 	* lib/fetch.js, lib/lws/protocols.js (HttpClientProtocol): use it for

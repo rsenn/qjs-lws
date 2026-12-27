@@ -29,10 +29,6 @@
 
         await fetch(url, { headers: { host: 'other.example' } }); // server: host=127.0.0.1
 
-- fetch-request-header-dropped-silently (lib/lws/protocols.js:440): headers that do not fit the header buffer of lws are left out and the request goes out without them, only an InternalError is logged. 100 headers of 50 bytes: 67 arrive.
-
-        await fetch(url, { headers: { 'x-long': 'y'.repeat(9000), 'x-after': 'z' } }); // x-long never arrives
-
 - fetch-get-with-body-sends-post (lib/lws/protocols.js:275): a body without a method is sent as a post instead of a TypeError.
 
         await fetch(url, { body: 'zz' });

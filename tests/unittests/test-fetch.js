@@ -30,6 +30,17 @@ function echoServer(port, handler) {
 }
 
 await tests({
+  async 'fetch() rejects instead of leaving out headers that do not fit'() {
+    let seen = 0;
+    const server = serve({ port: 0, hostname: '127.0.0.1' }, () => (seen++, new Response('')));
+    let error;
+
+    await fetch(`http://127.0.0.1:${server.port}/`, { headers: { 'x-long': 'y'.repeat(40000), 'x-z': 'z' }, h2: false }).catch(e => (error = e));
+    eq(String(error), 'TypeError: the request headers do not fit');
+    eq(seen, 0);
+    await server.stop(true);
+  },
+
   'the jar keeps cookies to their host, path, scheme and time'() {
     const jar = new CookieJar();
     const now = Date.parse('2026-12-27T00:00:00Z');
