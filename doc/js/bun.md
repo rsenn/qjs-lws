@@ -268,7 +268,7 @@ Design decisions (recorded before the implementation, 2026-12-08):
   callbacks arriving for an unregistered wsi belong to the connection being
   created right now (single-threaded, `clientConnect` is synchronous).
 - Handlers get a `Socket` object, not `TCPSocket`: `write(string|Uint8Array)`
-  returns the bytes accepted, `end()`, `flush()` (no-op), `data`,
+  returns the bytes accepted, `end(data)`, `flush()` (no-op), `data`,
   `remoteAddress` (the path for UNIX), `readyState`.
 - `data(socket, Uint8Array)` receives every raw read exactly as lws
   delivered it: no re-framing, no joining, no splitting (the ollama-repl

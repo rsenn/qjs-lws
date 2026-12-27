@@ -86,12 +86,12 @@ async function roundTrip(label, target, srv) {
   check(label + ': server saw both writes', srv.received.join('') === 'hello é\nworld\n', JSON.stringify(srv.received));
 
   sock.write('last\n');
-  sock.end();
+  sock.end(new Uint8Array([0x62, 0x79, 0x65, 0x0a]));
   await withTimeout(closed, 3000, label + ' close');
   check(label + ': write/end/close order', events[0] === 'open' && events.at(-1) === 'close' && events.filter(e => e === 'close').length === 1, events.join(','));
   check(label + ': readyState closed', sock.readyState === 3);
   await sleep(100);
-  check(label + ': data written before end() reaches the server', srv.received.join('').endsWith('last\n'), JSON.stringify(srv.received));
+  check(label + ': data written before end() and end(data) reach the server', srv.received.join('').endsWith('last\nbye\n'), JSON.stringify(srv.received));
 }
 
 async function main() {

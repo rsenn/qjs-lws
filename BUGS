@@ -109,17 +109,9 @@
 
         // not reduced
 
-- websocket-send-view-throws (lib/websocket.js:142): send() of a Uint8Array or another view throws TypeError, only strings and ArrayBuffers go.
-
-        ws.send(new Uint8Array([1, 2]));
-
 - websocket-close-and-send-states (lib/websocket.js:124): close(1005) is accepted, send() while connecting is accepted, send() after close throws InternalError and CloseEvent.wasClean is empty.
 
         const w = new WebSocket(url); w.send('x'); // InvalidStateError expected
-
-- socket-end-drops-data (lib/connect.js:86): end(data) of a Bun.connect() or Bun.listen() socket ignores the data.
-
-        s.end('bye'); // the peer receives nothing
 
 - connect-no-end-handler-call (lib/connect.js:86): the end handler of a client socket is not called when the server ends the connection, only close.
 

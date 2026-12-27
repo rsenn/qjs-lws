@@ -59,6 +59,29 @@ await tests({
     server.destroy();
   },
 
+  async 'WebSocket (client): send() takes a view and sends only its bytes'() {
+    const port = freePort();
+    const server = mockEchoServer(port);
+    const ws = new WebSocket(`ws://localhost:${port}/echo`, ['echo']);
+
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', resolve, { once: true });
+      ws.addEventListener('error', e => reject(new Error(e.message)), { once: true });
+    });
+
+    const bytes = new Uint8Array([0x61, 0x62, 0x63, 0x64, 0x65]);
+
+    for(const view of [bytes.subarray(1, 4), new DataView(bytes.buffer, 1, 3)]) {
+      const received = new Promise(resolve => ws.addEventListener('message', e => resolve(asText(e.data)), { once: true }));
+
+      ws.send(view);
+      eq('bcd', await received);
+    }
+
+    ws.close();
+    server.destroy();
+  },
+
   async 'WebSocket (client): the close event carries the code the peer sent'() {
     // Mirrors test-websocketstream.js's equivalent test: closing from the
     // client's own side doesn't reliably report a code back, so this

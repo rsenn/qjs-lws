@@ -1,5 +1,15 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/websocket.js (WebSocket.send): take a view.
+
+	* lib/connect.js (Socket.end): write the data given to it.
+
+	* BUGS: remove the two entries of these.
+
+	* doc/js/bun.md: end(data).
+
+	* tests/unittests/test-websocket.js, test-connect.js: check both.
+
 	* CLAUDE.md: a test goes into the test file of its facility, if any.
 
 	* lib/lws/protocols.js (HttpClientProtocol.connect), lib/fetch.js
