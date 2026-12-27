@@ -85,10 +85,6 @@
 
         new WebSocket(url, 'chat'); // close 1002
 
-- serve-h2-upload-never-finishes-with-node (lib/serve.js:676, cause not looked into): an h2 request body of 1 MiB or more from a node http2 client gets the response bytes but the stream never closes, and later requests on the connection get nothing. 100 kB and curl with 3 MiB work.
-
-        client.request({ ':method': 'POST', ':path': '/' }).end('a'.repeat(1 << 20)); // serve() with tls
-
 - serve-formdata-multipart-throws (lib/lws/body.js:208): request.formData() of a serve() handler throws for multipart/form-data, so file uploads cannot be read the Bun way.
 
         await request.formData(); // curl -F a=1

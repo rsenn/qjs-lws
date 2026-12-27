@@ -1,5 +1,10 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-socket.c (lwsjs_socket_get): New property unframedBody.
+	* lib/lws/protocols.js (HttpProtocol.onHttp): read the body of an h2
+	request without content-length, it arrived empty and a large one never
+	ended.
+
 	* lws-context.c (client_connect_info_from_uri): put an IPv6 literal in
 	brackets in the Host header.
 

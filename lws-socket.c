@@ -1768,6 +1768,7 @@ enum {
   PROP_NETWORK,
   PROP_EXTENSIONS,
   PROP_H2,
+  PROP_UNFRAMED_BODY,
   PROP_HTTP_IDLE,
   PROP_PIPELINE_LEADER,
   PROP_IS_PIPELINE_LEADER,
@@ -2104,6 +2105,15 @@ lwsjs_socket_get(JSContext* ctx, JSValueConst this_val, int magic) {
     case PROP_H2: {
       if(s->wsi)
         ret = JS_NewBool(ctx, lws_wsi_is_h2(s->wsi));
+
+      break;
+    }
+
+    /* a request body of unknown length is coming: an h2 stream that did not end with its headers. lws gives
+       one that did a length of 0 */
+    case PROP_UNFRAMED_BODY: {
+      if(s->wsi)
+        ret = JS_NewBool(ctx, s->wsi->mux_substream && !s->wsi->http.content_length_given);
 
       break;
     }
@@ -2473,6 +2483,7 @@ static const JSCFunctionListEntry lws_socket_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("redirectedToGet", lwsjs_socket_get, 0, PROP_REDIRECTED_TO_GET),
     JS_CGETSET_MAGIC_DEF("extensions", lwsjs_socket_get, 0, PROP_EXTENSIONS),
     JS_CGETSET_MAGIC_DEF("h2", lwsjs_socket_get, 0, PROP_H2),
+    JS_CGETSET_MAGIC_DEF("unframedBody", lwsjs_socket_get, 0, PROP_UNFRAMED_BODY),
     JS_CGETSET_MAGIC_DEF("httpIdle", lwsjs_socket_get, 0, PROP_HTTP_IDLE),
     JS_CGETSET_MAGIC_DEF("bufferedAmount", lwsjs_socket_get, 0, PROP_BUFFERED_AMOUNT),
     JS_CGETSET_MAGIC_DEF("pipelineLeader", lwsjs_socket_get, 0, PROP_PIPELINE_LEADER),

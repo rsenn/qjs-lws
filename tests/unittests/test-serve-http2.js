@@ -139,6 +139,29 @@ await tests({
     }
   },
 
+  async 'a request body without content-length, small and large, then the next request'() {
+    if(!node) return console.log('skipped: no node');
+
+    const script = `
+      const c = require('http2').connect('https://127.0.0.1:${server.port}', { rejectUnauthorized: false });
+      const send = (method, body) => new Promise(done => {
+        const r = c.request({ ':method': method, ':path': '/' }, { endStream: body === null });
+        let data = '';
+        r.on('data', d => (data += d));
+        r.on('close', () => done(JSON.parse(data).length));
+        if(body !== null) r.end(body);
+      });
+      (async () => {
+        const got = [];
+        for(const [method, body] of [['POST', 'a'.repeat(10)], ['POST', 'a'.repeat(1 << 20)], ['PUT', 'abc'], ['POST', ''], ['POST', null], ['GET', null]]) got.push(await send(method, body));
+        process.stdout.write(got.join());
+        process.exit(0);
+      })();
+      setTimeout(() => { process.stdout.write('timeout'); process.exit(0); }, 6000);`;
+
+    eq(await run(`node -e "${script}"`), '10,1048576,3,0,0,0');
+  },
+
   async 'fetch() with http1: false takes HTTP/2 or nothing'() {
     const init = { http1: false, method: 'POST', body: 'abc', tls: { rejectUnauthorized: false } };
     const res = await fetch(`https://127.0.0.1:${h2only.port}/`, init);

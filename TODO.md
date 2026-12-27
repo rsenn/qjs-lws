@@ -2,9 +2,9 @@
 
 ## Open threads
 
-- [ ] IN PROGRESS: 8 serious bugs, one commit each, in this order: request.url, cookie jar (doc/js design
-  first), dropped request headers, host header, other methods, h2c prior knowledge, websocket empty message,
-  h2 upload with node (the last two: cause unknown).
+- [x] 8 serious bugs, one commit each (request.url, cookie jar, dropped headers, host header, other methods, h2c,
+  empty websocket message, h2 upload). Open from them: serve-request-url-encoded-slash, and PROPFIND and other
+  methods lws does not know are rejected, not sent.
 
 - [ ] bugs with a clear fix: two batches of 10 are done. Open: the other BUGS entries, among
   them the cookie jar (security, needs a domain/path design) and serve-sync-throw-never-answered.
