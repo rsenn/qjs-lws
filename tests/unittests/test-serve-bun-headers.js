@@ -65,6 +65,14 @@ assertEquals(500, r.status, 'App error status');
 assertEquals('Internal Server Error', await r.text(), 'App error body');
 appContext.destroy();
 
+/* a handler that throws without being async is answered too */
+const sync = serve({ port: 0, hostname: '127.0.0.1' }, () => {
+  throw new Error('sync');
+});
+r = await fetch(`http://127.0.0.1:${sync.port}/`, { h2: false });
+assertEquals(500, r.status, 'sync throw status');
+sync.stop();
+
 console.log('5 tests succeeded.');
 server.stop();
 exit(0);

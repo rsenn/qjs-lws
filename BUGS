@@ -169,10 +169,6 @@
 
         // the test prints the time of each post and answer
 
-- serve-sync-throw-never-answered (lib/serve.js:753): a fetch or route handler that throws synchronously, not from an async function, is not caught, the request gets no answer and the client times out.
-
-        serve({ fetch() { throw new Error('x'); } }); // curl hangs
-
 - test-serve-http2-request-body-flaky (tests/unittests/test-serve-http2.js, cause unknown): requestIP() and a request body over HTTP/2 got an empty answer once under ctest -j8, the test passes alone.
 
         // ctest -j8

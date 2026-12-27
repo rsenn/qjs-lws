@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/serve.js (serve): a handler that throws synchronously is answered
+	500 instead of not at all.
+
 	* TODO.md: the first batch of clear bugs is done.
 
 	* lib/lws/app.js (App.dispatch, App.listen): a failing route answers
