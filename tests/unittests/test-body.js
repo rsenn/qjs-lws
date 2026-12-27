@@ -97,4 +97,18 @@ await tests({
     eq('text/x', (await typed(null).blob()).type);
     eq('', (await new Body('a').blob()).type);
   },
+
+  async 'a body is read once, a second read is a TypeError'() {
+    for(const first of ['text', 'arrayBuffer']) {
+      const b = new Body('x');
+      await b[first]();
+      let error;
+      await b.text().catch(e => (error = e));
+      assert(error instanceof TypeError, 'second read after ' + first);
+    }
+
+    const empty = new Body(null);
+    eq('', await empty.text());
+    eq('', await empty.text());
+  },
 });
