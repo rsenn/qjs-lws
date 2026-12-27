@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/abort.js (AbortSignal.timeout): the reason is named
+	TimeoutError.
+
 	* lib/lws/abort.js (AbortSignal.dispatchEvent, AbortController.abort):
 	call onabort once, ignore a second abort().
 

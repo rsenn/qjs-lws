@@ -85,4 +85,10 @@ await tests({
     eq('1,1', handler + ',' + listener);
     eq('first', c.signal.reason);
   },
+
+  async 'AbortSignal.timeout(): the reason is named TimeoutError'() {
+    const s = AbortSignal.timeout(1);
+    await new Promise(resolve => s.addEventListener('abort', resolve));
+    eq('TimeoutError', s.reason.name);
+  },
 });
