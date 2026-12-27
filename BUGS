@@ -85,10 +85,6 @@
 
         new Headers({ 'bad name': 'x' }); new Headers({ x: 'a\0b' });
 
-- abortsignal-fires-twice (lib/lws/abort.js:16): one abort() calls onabort and the listeners twice, a second abort() calls them again.
-
-        const c = new AbortController(); let n = 0; c.signal.onabort = () => n++; c.abort(); n; // 2
-
 - abortsignal-timeout-reason (lib/lws/abort.js:45): the reason of AbortSignal.timeout() is an Error named Error, not a DOMException or an error named TimeoutError.
 
         const s = AbortSignal.timeout(1); s.onabort = () => s.reason.name; // 'Error'

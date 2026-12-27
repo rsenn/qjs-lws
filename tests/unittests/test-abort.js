@@ -73,4 +73,16 @@ await tests({
     assertStrictEquals(true, combined.aborted);
     eq('early', combined.reason);
   },
+
+  'one abort() calls onabort and each listener once, a second abort() nothing'() {
+    const c = new AbortController();
+    let handler = 0,
+      listener = 0;
+    c.signal.onabort = () => handler++;
+    c.signal.addEventListener('abort', () => listener++);
+    c.abort('first');
+    c.abort('second');
+    eq('1,1', handler + ',' + listener);
+    eq('first', c.signal.reason);
+  },
 });

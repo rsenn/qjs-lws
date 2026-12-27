@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/abort.js (AbortSignal.dispatchEvent, AbortController.abort):
+	call onabort once, ignore a second abort().
+
 	* lib/lws/headers.js (forEach): visit the headers in the sorted order
 	of the iterators.
 
