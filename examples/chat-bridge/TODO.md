@@ -23,6 +23,26 @@ Spec: ~/Sources/phalanx/doc/web-planner-design.md; rules as decided here: README
 
 ## Open threads (2026-12-10)
 
+Queued 2026-12-27, in this order (the last three are user requests relayed by phalanx-x and phalanx-y):
+
+- [ ] IN PROGRESS (paused 2026-12-27 ~22:50 on the user's word): photo/audio/file upload.
+  - built, NOT committed or installed: each file goes to the input whose `accept` takes it (chat-bridge.js
+    `attach()`), selftest stage `file`, README line, fake page and run.sh for it.
+  - tested with that code: run.sh 40, browser.sh 13, unit tests pass; bind.sh 115, 1 fails (BUGS
+    bind-test-input-held, run it on the committed code next to see whether it is from this change).
+  - live (--force, deepseek, qwen, kimi; BUGS): qwen drops the file silently, kimi fails the image upload,
+    deepseek shows an attached png but refused sends. gemini not tried live (a bridge of another session used
+    it). only gemini is flagged `vision`.
+  - open: check the upload arrived before sending, per-site; per-kind capabilities; try gemini live; audio
+    (no speech synthesizer here).
+  - to do when the browser is used again: the kimi tab still holds the test draft with the failed image.
+  - phalanx-y waits to hear when this is committed and installed.
+- [ ] deepseek "Send failed. Try again later." is not seen as a refusal: the request ends as a 504.
+- [ ] housekeeping before a new tab: take over an open unused tab (empty new chat, nothing typed or sent), close
+  the other unused ones, keep 1 per provider. Never take or close a tab another bridge process holds: several
+  share the Chrome on 9223.
+- [ ] two Google logins for gemini (gemini.google.com/u/N/app): move to the other one on "Limit reached" (429).
+
 1. [done 2026-12-10] XML tool calls (`toolFormat`), README "Tool call formats":
    parser, `formatCall()`, preamble/reminder/replay/hold follow the format,
    headers `x-chat-bridge-tool-format` and `x-chat-bridge-force`; unit tests

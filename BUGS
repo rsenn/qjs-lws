@@ -76,3 +76,9 @@
 - test-serve-ws-backpressure-flaky (tests/unittests/test-serve-ws-backpressure.js, cause unknown): closeOnBackpressureLimit saw no 1009 close frame at a load average of 11, also without local changes, the test passes on a rerun.
 
         // ctest -j8 on a loaded machine
+
+- fetch-response-after-15s-fails (lib/fetch.js:54, cause not looked into): a response that takes longer than 15 s
+  to start makes fetch() reject with Timed out waiting server reply, there is no option for it. made selftest.js
+  of chat-bridge fail on slow replies.
+
+        // serve() answering after 20 s, fetch() of it rejects after 15.0 s

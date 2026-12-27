@@ -1,5 +1,7 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS (fetch-response-after-15s-fails): New.
+
 	* lib/lws/body.js (Body.formData): parse multipart/form-data, for a
 	Response and for the requests of serve().
 
