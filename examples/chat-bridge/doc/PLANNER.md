@@ -5,7 +5,8 @@ phalanx for review; a point is decided once phalanx accepted it.
 
 "Exists" meant in the code on 2026-12-26. Everything else is new. Times are unix seconds.
 
-Built: the `input_busy` rule of section 1 and section 0. Not yet: watch, delete, limits, the fake page control.
+Built: the `input_busy` rule of section 1, section 0, the fake page control and `--clock` (section 6). Not yet: watch,
+delete, limits.
 
 Settled after the first draft:
 
@@ -120,5 +121,17 @@ that site; a bound chat with `auto` is 400 `invalid_chat`. A client's own failov
                      "clock": 1798300000 }
     GET  /log      every prompt the page took: [ { "text": "...", "at": 1798300000 } ]
 
-The bridge takes `--clock FILE` (unix seconds, written by the fake server) for the limits and `next_send_at`.
-Idle and timeout waits stay real time.
+The bridge takes `--clock FILE` (unix seconds, written by the fake server) for the limits, `next_send_at` and the
+cooldown of a refusing site. Idle and timeout waits stay real time.
+
+How the fake behaves (decided 2026-12-27):
+
+- the server decides what happens to each prompt (`POST /send` from the page), so limits, clock and log hold across
+  tabs. `fake-chats-server.js PORT DIR [CLOCKFILE]`; without control calls the page behaves as before
+- `/control` replaces the keys it names. `replies`: the first whose `match` fits, until replaced
+- `limits`: 0 is off. Over `max_chars` the text stays in the box with a notice; `cut_at` shortens the turn silently;
+  `gap_s` and `window` refuse with a notice, counted on the fake clock
+- `user_turn` and `box` are events: one open tab gets each once, with `"chat": ID` only that chat's tab
+- `notice` holds until set to null: `captcha` hides the prompt box behind a challenge, `model_switched` adds a
+  notice to each reply. All notice texts are invented, not seen on live sites
+- `clock` freezes the time until set again; null returns to real time

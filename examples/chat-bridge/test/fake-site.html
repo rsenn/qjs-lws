@@ -217,32 +217,60 @@ if(location.pathname.startsWith('/c/')) {
   else setTimeout(restore, +localStorage.getItem('fakelate') || 0);
 }
 
-box.addEventListener('keydown', e => {
-  if(e.key != 'Enter' || e.shiftKey) return;
-  e.preventDefault();
-  const t = box.value;
+/* take(t): a prompt, typed here or by the person the control API plays. The server says what becomes of it
+   (fake-chats-server.js); without that server the markers alone decide */
+let busy = false;
+async function take(t, typed) {
+  if(busy || !t.trim()) return;
   /* refuse(marker): true unless the marker is absent or was meant for the first time only */
   const refuse = m => t.includes(m) && !(t.includes('[[once]]') && localStorage.getItem('once:' + t));
-  if(!t.trim()) return;
   if(t.includes('[[ignore]]') || localStorage.getItem('fakeignore')) return;
-  box.value = '';
-  add('user', t);
+  busy = true;
+  const s = window.controlled ? await (await fetch('/send', { method: 'POST', body: JSON.stringify({ text: t }) })).json() : { text: t };
+  busy = false;
+  if(s.keep) return add('notice', s.refuse);
+  if(typed) box.value = '';
+  add('user', s.text ?? t);
   if(names && !location.pathname.startsWith('/c/')) sidebar(true);
   keep();
+  if(s.refuse) return add('notice', s.refuse);
   if(t.includes('[[mute]]')) return;
   if(t.includes('[[title]]')) document.body.insertAdjacentHTML('beforeend', '<nav><a>Daily limit reached last resort</a></nav>');
   if(refuse('[[limit]]') || t.includes(`[[limit@${location.port}]]`)) {
     localStorage.setItem('once:' + t, 1);
     return add('notice', 'You have reached your daily message limit. Please try again in 3 hours.');
   }
+  if(s.switched) add('notice', "You've been switched to a smaller model.");
 
-  const full = text(t) + (attached ? ` [files: ${attached}]` : ''), d = add(cls, '');
+  const full = (s.reply ?? text(s.text ?? t)) + (attached ? ` [files: ${attached}]` : ''),
+    step = s.chunks ? Math.ceil(full.length / s.chunks) : 6,
+    d = add(cls, '');
   attached = '';
   let n = 0;
-  const timer = setInterval(() => {
-    d.textContent = full.slice(0, (n += 6));
-    keep();
-    if(n >= full.length) clearInterval(timer);
-  }, 80);
+  setTimeout(() => {
+    const timer = setInterval(() => {
+      d.textContent = full.slice(0, (n += step));
+      keep();
+      if(n >= full.length) clearInterval(timer);
+    }, 80);
+  }, s.delay_ms ?? 0);
+}
+
+box.addEventListener('keydown', e => {
+  if(e.key != 'Enter' || e.shiftKey) return;
+  e.preventDefault();
+  take(box.value, true);
 });
+
+/* what the control API does to this tab: a challenge, a person's turn, text left in the box */
+if(window.controlled) setInterval(async () => {
+  const s = await fetch('/events?path=' + encodeURIComponent(location.pathname))
+    .then(r => r.json());
+  const challenge = document.getElementById('challenge');
+  if(s.captcha && !challenge) document.body.insertAdjacentHTML('afterbegin', '<div id="challenge" class="notice">Verify you are human</div>');
+  if(!s.captcha) challenge?.remove();
+  box.hidden = s.captcha || (box.hidden && !challenge);
+  if(s.event?.box !== undefined) box.value = s.event.box;
+  if(s.event?.user_turn !== undefined) take(s.event.user_turn);
+}, 300);
 </script>

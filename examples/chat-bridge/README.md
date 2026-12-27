@@ -647,6 +647,8 @@ Open work is tracked in [TODO.md](TODO.md); bugs in `BUGS` at the repo root.
 ## Testing
 
 `test/browser.sh` checks the own-browser rule and `test/bind.sh` chat binding, both headless against the fake site.
+`bind.sh` also scripts that site (replies, limits, captcha, a person's turn, a fake clock read with `--clock FILE`),
+see [doc/PLANNER.md](doc/PLANNER.md) section 6.
 
 `test/run.sh` runs the bridge against a fake chat site (`test/fake-site.html`)
 in a throwaway headless Chrome with its own profile and CDP port (9333), so

@@ -1,3 +1,7 @@
+2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
+
+	* BUGS: add last-tab-closed-on-rate-limit of chat-bridge.
+
 2026-12-26  Roman Senn  <roman.l.senn@gmail.com>
 
 	* CMakeLists.txt: install browser.js of chat-bridge.

@@ -16,7 +16,8 @@ Spec: ~/Sources/phalanx/doc/web-planner-design.md; rules as decided here: README
 - [x] contract in doc/PLANNER.md, accepted by phalanx-x
 - [x] own browser only (browser.js, test/browser.sh); no launch with a real display tried yet
 - [x] never type into a prompt box that holds text (bind.sh, fake page only; not tried on live sites)
-- [ ] IN PROGRESS, in this order: fake page control and clock, watch with chat_bridge.turns, limits and errors, delete
+- [x] fake page control and `--clock` (bind.sh); `--clock` moves only cooldowns until the limits are built
+- [ ] in this order: watch with chat_bridge.turns, limits and errors, delete
 
 ## Open threads (2026-12-10)
 

@@ -13,7 +13,8 @@
  *   --profile DIR (the bridge's own browser, ~/.chat-bridge-profile, or
  *   CHAT_BRIDGE_PROFILE)  --port N (its CDP port if it has to be started, 9222,
  *   or the next free one)  --attach (use the browser on --host:--port as it
- *   is)  --host H (CDP, 127.0.0.1)  --listen N (serve,
+ *   is)  --host H (CDP, 127.0.0.1)  --clock FILE (tests: the time for cooldowns,
+ *   unix seconds)  --listen N (serve,
  *   8089, 0 = any free port)  --max N (serve: chat tabs per site, 3)  --idle SEC (reply
  *   unchanged this long = done, 2.5)  --timeout SEC (180)
  *   --allow-paid (serve: also use pay-as-you-go sites such as openrouter,
@@ -195,6 +196,11 @@ const BLANK_RE = /^(about:blank|chrome:\/\/(newtab|new-tab-page)\/?|edge:\/\/new
 const CHECK_PROMPT = 'Reply with the single word: pong';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* the time (ms) for cooldowns and limits: the file of --clock (unix seconds, for tests) when it holds one.
+   Waits for a reply stay on the real clock */
+let clockFile = null;
+const now = () => (clockFile && +loadFile(clockFile) * 1000) || Date.now();
 
 class CDP {
   #id = 0;
@@ -1100,7 +1106,7 @@ class Stats {
     } else {
       s.failed++;
       s.refusals[kind] = (s.refusals[kind] ?? 0) + 1;
-      s.lastError = { kind, message: String(message ?? '').slice(0, 200), at: new Date().toISOString() };
+      s.lastError = { kind, message: String(message ?? '').slice(0, 200), at: new Date(now()).toISOString() };
     }
     this.save();
   }
@@ -1151,7 +1157,7 @@ class Bridge {
 
     /* a limit that was still running when the bridge stopped */
     for(const [name, c] of Object.entries(this.stats.data.cooldowns))
-      if(c.until > Date.now() && ACTIVE[name]) this.cooldown.set(name, { until: c.until, err: new SiteRefusal(c.kind, c.message, c.retry) });
+      if(c.until > now() && ACTIVE[name]) this.cooldown.set(name, { until: c.until, err: new SiteRefusal(c.kind, c.message, c.retry) });
       else this.stats.setCooldown(name, null);
   }
 
@@ -1365,14 +1371,14 @@ class Bridge {
   /* a site that refused, until it is worth asking again */
   cooling(name) {
     const c = this.cooldown.get(name);
-    if(c && c.until > Date.now()) return c;
+    if(c && c.until > now()) return c;
     if(c) this.stats.setCooldown(name, null);
     this.cooldown.delete(name);
   }
 
   refused(name, err) {
     if(err.retry) {
-      const c = { until: Date.now() + err.retry * 1000, err };
+      const c = { until: now() + err.retry * 1000, err };
       this.cooldown.set(name, c);
       this.stats.setCooldown(name, c);
     }
@@ -1412,7 +1418,7 @@ class Bridge {
      probably out of date, so auto routing leaves it out (a request to it by name still goes through) */
   broken(id) {
     const k = this.stats.data.sites[id]?.lastCheck;
-    return !!k && !k.ok && Date.now() - Date.parse(k.at) < 3600_000;
+    return !!k && !k.ok && now() - Date.parse(k.at) < 3600_000;
   }
 
   /**
@@ -1459,7 +1465,7 @@ class Bridge {
     }
 
     r.ms = Date.now() - t0;
-    this.stats.site(name).lastCheck = { ok: r.ok, at: new Date().toISOString(), ms: r.ms, stage: r.stage, ...(r.error ? { error: r.error.slice(0, 200) } : {}) };
+    this.stats.site(name).lastCheck = { ok: r.ok, at: new Date(now()).toISOString(), ms: r.ms, stage: r.stage, ...(r.error ? { error: r.error.slice(0, 200) } : {}) };
     this.stats.save();
     return r;
   }
@@ -1529,7 +1535,7 @@ class Bridge {
       const b = this.budget(id);
       if(!b) continue;
       const c = this.cooling(id);
-      pools.push({ platform: id, pool: id, limit: b.limit, used: b.limit - b.remaining, remaining: b.remaining, remaining_pct: b.pct, reset_at: c ? new Date(c.until).toISOString() : null, low_balance: b.pct <= 20, seconds_until_reset: c ? Math.max(0, Math.round((c.until - Date.now()) / 1000)) : null, rate_per_min: null, estimated_exhaustion_at: null, learned: true });
+      pools.push({ platform: id, pool: id, limit: b.limit, used: b.limit - b.remaining, remaining: b.remaining, remaining_pct: b.pct, reset_at: c ? new Date(c.until).toISOString() : null, low_balance: b.pct <= 20, seconds_until_reset: c ? Math.max(0, Math.round((c.until - now()) / 1000)) : null, rate_per_min: null, estimated_exhaustion_at: null, learned: true });
     }
 
     return { object: 'quota_forecast', source: 'chat-bridge', generated_at: new Date().toISOString(), low_balance_threshold: { pct: 0.2, absolute: 0, absolute_min_limit: 0 }, pools };
@@ -1955,7 +1961,7 @@ function completions(bridge) {
     const cool = bridge.cooling(name);
     if(cool) {
       fail(cool.err.kind, cool.err.message);
-      return refusalResponse(cool.err, (cool.until - Date.now()) / 1000, { 'x-routed-via': via });
+      return refusalResponse(cool.err, (cool.until - now()) / 1000, { 'x-routed-via': via });
     }
 
     let chat, gen, full, fresh, bound, turn, plan, unlock;
@@ -2289,8 +2295,8 @@ function completions(bridge) {
 
     /* nothing answered: the gateway's wording, so a client that reads its errors (the harness skip) understands it */
     const trail = ctx.attempts.map(a => `${a.site}/default key1: ${a.kind}`).join('; ');
-    const soonest = Math.min(...[...bridge.cooldown.values()].map(c => c.until).filter(u => u > Date.now()));
-    const retry = Number.isFinite(soonest) ? Math.ceil((soonest - Date.now()) / 1000) : null;
+    const soonest = Math.min(...[...bridge.cooldown.values()].map(c => c.until).filter(u => u > now()));
+    const retry = Number.isFinite(soonest) ? Math.ceil((soonest - now()) / 1000) : null;
     const limited = !ctx.attempts.length || ctx.attempts.every(a => ['rate_limit', 'login', 'billing'].includes(a.kind));
     const message = ctx.attempts.length
       ? `All models ${limited ? 'rate-limited' : 'failed'} after ${ctx.attempts.length} attempt${ctx.attempts.length == 1 ? '' : 's'}.${retry ? ` Soonest cooldown reset ~${retry}s.` : ''} Attempt trail: ${trail}. Last error: ${ctx.attempts.at(-1).message ?? ctx.attempts.at(-1).kind}`
@@ -2304,7 +2310,7 @@ function completions(bridge) {
 }
 
 function parseArgs(argv) {
-  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, rest: [] };
+  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, clock: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, rest: [] };
   const num = new Set(['port', 'listen', 'max', 'idle', 'timeout', 'maxReplay']);
   for(let i = 0; i < argv.length; i++) {
     if(argv[i] == '--allow-paid') {
@@ -2337,6 +2343,7 @@ async function main() {
   const [cmd, arg] = o.rest;
   if(!cmd) throw new Error('usage: chat-bridge.js [options] serve|send|read|eval|list [arg]');
 
+  clockFile = o.clock;
   const bridge = new Bridge(o);
 
   if(cmd == 'chats') {

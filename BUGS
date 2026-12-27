@@ -33,3 +33,9 @@
 - fetch-process-does-not-exit (lib/fetch.js:131): a qjsm script that did one fetch() does not end by itself, the shared context keeps the event loop alive.
 
         await (await fetch(url)).text(); // no exit()
+- last-tab-closed-on-rate-limit (examples/chat-bridge/chat-bridge.js:1394): after a
+  site's limit notice retire() closes its tabs, also the browser's last one; an
+  attached browser then answers every request with "Failed to open new tab - no
+  browser is open" (seen headless in test/bind.sh, which now keeps a spare tab).
+
+      a rate limited reply in a browser whose only tab is the site's, then any request

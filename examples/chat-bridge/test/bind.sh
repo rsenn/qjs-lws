@@ -25,7 +25,7 @@ mkdir -p "$HOME"
 
 wait_port() { for _ in $(seq 100); do (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 0; sleep 0.2; done; echo "nothing on port $1" >&2; return 1; }
 start_bridge() {
-  qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 8 serve >>"$W/bridge.log" 2>&1 </dev/null &
+  qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 8 --clock "$W/clock" serve >>"$W/bridge.log" 2>&1 </dev/null &
   BPID=$!
   wait_port "$BRIDGE" || { cat "$W/bridge.log"; exit 2; }
 }
@@ -35,7 +35,7 @@ page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --site fakename e
 
 "${CHROME:-google-chrome}" --headless=new --remote-debugging-port="$CDP" --user-data-dir="$W/p" --no-first-run about:blank >"$W/chrome.log" 2>&1 &
 PIDS+=($!)
-qjsm "$HERE/fake-chats-server.js" "$SITE" "$HERE" >"$W/site.log" 2>&1 </dev/null &
+qjsm "$HERE/fake-chats-server.js" "$SITE" "$HERE" "$W/clock" >"$W/site.log" 2>&1 </dev/null &
 PIDS+=($!)
 wait_port "$CDP" && wait_port "$SITE" || exit 2
 start_bridge
@@ -292,6 +292,43 @@ R=$(box | jq -R .); check "the typed text survives it" '. == ["my own words"]'
 draft ''
 ask "$DID" false "$D2"
 check "the same turn is typed once the box is free" '.[0].choices[0].message.content == "echo: draft two"'
+
+# the fake page's control API (doc/PLANNER.md section 6) and the bridge's --clock
+control() { curl -s -X POST "$URL/control" -d "$1" >/dev/null; }
+turn() { ask "$DID" false "[{\"role\":\"user\",\"content\":\"draft one\"},{\"role\":\"assistant\",\"content\":\"echo: draft one\"},{\"role\":\"user\",\"content\":\"draft two\"},{\"role\":\"assistant\",\"content\":\"echo: draft two\"}$1]"; }
+control '{"replies":[{"match":"scripted","text":"as the script says","delay_ms":1500,"chunks":3}]}'
+ask new false '[{"role":"user","content":"a scripted one"}]'
+check "a scripted reply" '.[0].choices[0].message.content == "as the script says"'
+R=$(curl -s "$URL/log"); check "the log has the prompt" '.[0] | map(.text) | index("a scripted one") != null'
+# a tab of no site, so that closing a limited site's tabs does not close the browser (BUGS)
+curl -s -X PUT "http://127.0.0.1:$CDP/json/new?data:text/html,keep" >/dev/null
+control '{"replies":[],"clock":4000000000,"limits":{"window":{"count":1,"seconds":600}}}'
+ask new false '[{"role":"user","content":"window one"}]'
+check "first send of the window" '.[0].choices[0].message.content == "echo: window one"'
+ask new false '[{"role":"user","content":"window two"}]'
+check "the second is over quota" '.[0].error.code == "rate_limit_exceeded"'
+ask new false '[{"role":"user","content":"window three"}]'
+check "cooldown: not sent again" '.[0].error.code == "rate_limit_exceeded"'
+R=$(curl -s "$URL/log"); check "the page never took it" '.[0] | map(.text) | index("window three") == null and index("window two") == null'
+control '{"clock":4000000700}'
+ask new false '[{"role":"user","content":"window four"}]'
+check "the clock passed the window" '.[0].choices[0].message.content == "echo: window four"'
+control '{"limits":{},"clock":null}'
+control "{\"user_turn\":\"a person writes\",\"chat\":\"$(basename "$(curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg p "$URL/c/" '[.[] | select(.url | startswith($p))][0].url')")\"}"
+sleep 3
+R=$(curl -s "$URL/log"); check "a person's turn reaches the page" '.[0] | map(.text) | index("a person writes") != null'
+for t in $(curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg p "$URL/" '[.[] | select(.type == "page" and (.url | startswith($p)))][1:][].id'); do curl -s "http://127.0.0.1:$CDP/json/close/$t" >/dev/null; done
+sleep 1
+control '{"box":"left by the control"}'
+sleep 2
+R=$(box | jq -R .); check "text left in the box by the control" '. == ["left by the control"]'
+control '{"notice":"captcha"}'
+sleep 2
+R=$(page "[!!document.getElementById('challenge'), document.getElementById('prompt').hidden]" | jq -c .); check "captcha hides the box" '.[0] == [true,true]'
+control '{"notice":null}'
+sleep 2
+R=$(page "[!!document.getElementById('challenge'), document.getElementById('prompt').hidden]" | jq -c .); check "and is lifted" '.[0] == [false,false]'
+page "document.getElementById('prompt').value = ''" >/dev/null
 
 # the browser goes away
 kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null
