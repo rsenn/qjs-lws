@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/protocols.js (HttpProtocol.onHttpBodyCompletion): forget the
+	request, a second completion closed its body again.
+
 	* lws-socket.c (lwsjs_socket_respond): the statusText property of the
 	socket is the reason phrase. New getter reasonPhrase.
 	lib/serve.js, lib/lws/response.js set it, lib/lws/protocols.js reads it.

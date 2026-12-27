@@ -1,3 +1,4 @@
+import { HttpProtocol } from '../../lib/lws/protocols.js';
 import { tests, eq, assert, assertStrictEquals, fail } from './tinytest.js';
 import { Response, ServerResponse } from '../../lib/lws/response.js';
 
@@ -95,5 +96,13 @@ await tests({
     eq('http://example.com/', c.url);
     c.headers.set('x-a', '2');
     eq('1', r.headers.get('x-a'), 'clone must not share the Headers instance');
+  },
+
+  'a second completion of a request body is ignored'() {
+    const protocol = new HttpProtocol(() => {});
+    const wsi = { method: 'POST', uri: '/', headers: { 'content-length': '1' } };
+    protocol.onHttp(wsi);
+    protocol.onHttpBodyCompletion(wsi);
+    protocol.onHttpBodyCompletion(wsi);
   },
 });

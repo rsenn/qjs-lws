@@ -33,10 +33,6 @@
 
         // curl -X PROPFIND
 
-- serve-body-close-error-logged (lib/lws/request.js:250): TypeError: The stream is not in a state that permits close, logged twice from onHttpBodyCompletion during a run of mixed requests. the request that triggers it was not found. guess: onHttpBodyCompletion() keeps the request in its map, so a second completion closes the body again.
-
-        // not reduced
-
 - serve-websocket-offered-subprotocol-400 (lib/serve.js:1024): an upgrade that offers a subprotocol, which the server does not name, is answered 400. Bun accepts it and picks the offered one.
 
         new WebSocket(url, 'chat'); // close 1002
