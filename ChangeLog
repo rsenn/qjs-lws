@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/protocols.js (HttpClientProtocol): acknowledge the SETTINGS of
+	an h2 server once, a node server dropped the connection.
+
 	* lws-buffer.c (LWSInflate): New. Inflates gzip and deflate piece by
 	piece. lws.c, lws-runtime.c: register it.
 	lib/fetch.js (decompressed): ask for gzip and deflate and hand the body

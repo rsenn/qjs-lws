@@ -6,10 +6,6 @@
 
         client.request({ ':path': '/big' }).on('response', function () { this.pause(); });
 
-- fetch-h2-node-server-closed (lib/fetch.js:186, cause not looked into): an https request that negotiates h2 with a node http2 server fails with TypeError closed and never reaches the server's request handler, curl gets an answer. serve() and http/1.1 work.
-
-        await fetch('https://127.0.0.1:48443/', { tls: { rejectUnauthorized: false } }); // node http2.createSecureServer()
-
 - h2-client-streams-close-together (lib/lws/protocols.js:631, cause not looked into): httpClient requests with LCCSCF_PIPELINE that join one h2 connection while it is being made end each other, when the first response is complete the others fail with closed or dropped. curl -Z gets all three from the same serve(), so it is the client. fetch() no longer shares a connection.
 
         await Promise.all(['/slow', '/a', '/b'].map(p => request(url + p))); // one vhost, serve() with tls

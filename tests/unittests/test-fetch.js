@@ -9,7 +9,7 @@
  * protocol-matrix coverage.
  */
 import { tests, eq, assert, assertStrictEquals } from './tinytest.js';
-import { createServer, toString, LWSMPRO_CALLBACK, LWS_WRITE_HTTP_FINAL, LWS_SERVER_OPTION_ONLY_RAW, LWS_SERVER_OPTION_FALLBACK_TO_APPLY_LISTEN_ACCEPT_CONFIG } from 'lws.so';
+import { createServer, toString, LWSMPRO_CALLBACK, LWS_WRITE_HTTP_FINAL, LWS_SERVER_OPTION_ONLY_RAW, LWS_SERVER_OPTION_FALLBACK_TO_APPLY_LISTEN_ACCEPT_CONFIG, generateSelfSignedCert } from 'lws.so';
 import { fetch } from '../../lib/fetch.js';
 import { URL } from '../../lib/lws/url.js';
 import { Request } from '../../lib/lws/request.js';
@@ -319,6 +319,38 @@ await tests({
       await Promise.race([fetch('http://127.0.0.1:1/', init), new Promise((_, reject) => os.setTimeout(() => reject(new Error('did not settle')), 3000))]).catch(e => (error = e));
       assert(error instanceof TypeError && /body/.test(error.message), String(error?.message));
     }
+  },
+
+  async 'fetch(): h2 with a node http2 server, which drops a client that acknowledges its settings twice'() {
+    if(os.exec(['sh', '-c', 'command -v node >/dev/null'])) return console.log('skipped: no node');
+
+    const { cert, key } = generateSelfSignedCert({ commonName: 'localhost' });
+    const port = freePort(),
+      dir = `/tmp/qjslws-h2-${port}`;
+    const save = (path, data) => {
+      const f = std.open(path, 'w');
+      f.write(data, 0, data.byteLength);
+      f.close();
+    };
+
+    os.mkdir(dir);
+    save(dir + '/cert.pem', cert);
+    save(dir + '/key.pem', key);
+
+    const script = `const fs = require('fs');
+      require('http2').createSecureServer({ cert: fs.readFileSync('${dir}/cert.pem'), key: fs.readFileSync('${dir}/key.pem') }, (req, res) => res.end('from node ' + req.httpVersion))
+        .listen(${port}, '127.0.0.1');
+      setTimeout(() => process.exit(), 8000);`;
+    const pid = os.exec(['node', '-e', script], { block: false });
+
+    await new Promise(resolve => os.setTimeout(resolve, 700));
+
+    const response = await fetch(`https://127.0.0.1:${port}/`, { tls: { rejectUnauthorized: false } });
+
+    eq('from node 2.0', await response.text());
+    os.kill(pid, os.SIGTERM);
+    os.waitpid(pid, 0);
+    for(const name of ['/cert.pem', '/key.pem', '']) os.remove(dir + name);
   },
 });
 
