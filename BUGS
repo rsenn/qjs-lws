@@ -97,10 +97,6 @@
 
         const w = new WebSocket(url); w.send('x'); // InvalidStateError expected
 
-- connect-no-end-handler-call (lib/connect.js:86): the end handler of a client socket is not called when the server ends the connection, only close.
-
-        // server: s.end(); client handlers: open, close
-
 - connect-error-without-code (lib/connect.js:231): a refused connection or unknown host rejects with a plain Error, without the code ECONNREFUSED or ENOTFOUND.
 
         await Bun.connect({ hostname: '127.0.0.1', port: 1, socket: { data() {} } });

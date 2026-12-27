@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/connect.js (Socket): call the end handler when the server ends the
+	connection.
+
 	* lib/lws/url.js (URL.origin): a blob url has the origin of the http or
 	https url inside.
 

@@ -1,5 +1,6 @@
 /* Bun.connect() (lib/connect.js): TCP and UNIX against in-process lws raw
    echo servers. Run: qjsm tests/unittests/test-connect.js */
+import { listen } from '../../lib/listen.js';
 import { connect } from '../../lib/connect.js';
 import { TCPSocket } from '../../lib/tcpsocket.js';
 import { setTimeout, remove } from 'os';
@@ -214,6 +215,19 @@ async function main() {
   let thrown;
   await connect({}).catch(e => (thrown = e));
   check('missing target rejects with TypeError', thrown instanceof TypeError);
+
+  /* the end handler runs when the server ends the connection, not when the client does */
+  for(const [who, expected] of [['server', 'open,end,close'], ['client', 'open,close']]) {
+    const port = freePort();
+    const listener = listen({ hostname: '127.0.0.1', port, socket: { data() {}, open: s => who == 'server' && s.end() } });
+    const events = [];
+    const s = await connect({ hostname: '127.0.0.1', port, socket: { data() {}, open: () => events.push('open'), end: () => events.push('end'), close: () => events.push('close') } });
+
+    if(who == 'client') s.end();
+    await sleep(300);
+    check('end handler, closed by the ' + who, events.join() === expected, events.join());
+    listener.stop();
+  }
 
   console.log(failed ? failed + ' FAILED' : 'all passed');
   exit(failed ? 1 : 0);
