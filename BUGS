@@ -29,10 +29,6 @@
 
         await fetch(url); // see the headers the server got
 
-- body-urlsearchparams-rejected (lib/lws/body.js:46): a URLSearchParams cannot be a body: with the one of qjsm, fetch(), Request and Response throw TypeError bad body, with the one of lib/lws/url.js reading the body throws RangeError invalid array length.
-
-        await fetch(url, { method: 'POST', body: new URLSearchParams('a=1') }); // TypeError bad body
-
 - body-formdata-multipart-response (lib/lws/body.js:208): formData() of a multipart Response throws, so a multipart answer cannot be parsed.
 
         await new Response(body, { headers: { 'content-type': 'multipart/form-data; boundary=b' } }).formData();

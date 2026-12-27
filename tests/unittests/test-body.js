@@ -1,3 +1,6 @@
+import { Response } from '../../lib/lws/response.js';
+import { Request } from '../../lib/lws/request.js';
+import { URLSearchParams } from '../../lib/lws/url.js';
 import { WritableStream, ReadableStream } from '../../lib/lws/streams.js';
 import { tests, eq, assert, assertStrictEquals, fail, needs } from './tinytest.js';
 import { Body } from '../../lib/lws/body.js';
@@ -140,5 +143,13 @@ await tests({
     await source.pipeTo(sink).catch(e => (error = e));
     eq('sink', error?.message);
     eq(true, cancelled);
+  },
+
+  async 'a URLSearchParams body is form encoded'() {
+    const type = 'application/x-www-form-urlencoded;charset=UTF-8';
+    for(const message of [new Request('http://h/', { method: 'POST', body: new URLSearchParams('a=1&b=x y') }), new Response(new URLSearchParams('a=1&b=x y'))]) {
+      eq(type, message.headers.get('content-type'));
+      eq('a=1&b=x+y', await message.text());
+    }
   },
 });

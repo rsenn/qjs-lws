@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/body.js, request.js, response.js: a URLSearchParams is a
+	form encoded body with its content type.
+
 	* lib/fetch.js (fetchOnce): a body with GET or HEAD, or without a
 	method, is a TypeError instead of a POST.
 
