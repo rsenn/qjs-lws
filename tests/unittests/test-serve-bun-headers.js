@@ -120,6 +120,13 @@ r = await fetch(`http://127.0.0.1:${upload.port}/`, {
 assertEquals('1:hi', await r.text(), 'multipart through serve()');
 upload.stop();
 
+/* a repeated response header keeps both values, set-cookie each its own */
+const repeated = serve({ port: 0, hostname: '127.0.0.1' }, () => new Response('x', { headers: [['x-m', '1'], ['x-m', '2'], ['set-cookie', 'a=1'], ['set-cookie', 'b=2']] }));
+r = await fetch(`http://127.0.0.1:${repeated.port}/`, { h2: false });
+assertEquals('1, 2', r.headers.get('x-m'), 'repeated header');
+assertEquals('a=1|b=2', r.headers.getSetCookie().join('|'), 'repeated set-cookie');
+repeated.stop();
+
 console.log('5 tests succeeded.');
 server.stop();
 exit(0);

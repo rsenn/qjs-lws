@@ -1,5 +1,7 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS (fetch-repeated-response-header-lost): fixed earlier, test added.
+
 	* doc/js/bun.md, doc/js/middleware.md: the error answers, the 413, body
 	reading and formData(), the socket end handler and error codes, HEAD,
 	udpSocket().
