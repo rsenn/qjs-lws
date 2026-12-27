@@ -1,6 +1,7 @@
 import { tests, eq, assert, assertStrictEquals, fail, needs } from './tinytest.js';
 import { Body } from '../../lib/lws/body.js';
 import { TextEncoder } from '../utf8.js';
+import { Headers } from '../../lib/lws/headers.js';
 
 await tests({
   'null/undefined body means no body'() {
@@ -87,5 +88,13 @@ await tests({
     const bytes = new Uint8Array([0xef, 0xbb, 0xbf, 0x31]);
     eq('1', await new Body(bytes).text());
     eq(1, await new Body(bytes).json());
+  },
+
+  async 'blob() takes its type from content-type'() {
+    await needs('blob');
+    const typed = body => Object.assign(new Body(body), { headers: new Headers({ 'content-type': 'Text/X' }) });
+    eq('text/x', (await typed('a').blob()).type);
+    eq('text/x', (await typed(null).blob()).type);
+    eq('', (await new Body('a').blob()).type);
   },
 });

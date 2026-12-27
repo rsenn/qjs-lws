@@ -69,10 +69,6 @@
 
         (await new Response('abc').body.getReader().read()).value.constructor.name; // String
 
-- body-blob-type-empty (lib/lws/body.js:137): blob() does not take its type from content-type.
-
-        (await new Response('a', { headers: { 'content-type': 'text/x' } }).blob()).type; // ''
-
 - body-formdata-multipart-response (lib/lws/body.js:208): formData() of a multipart Response throws, so a multipart answer cannot be parsed.
 
         await new Response(body, { headers: { 'content-type': 'multipart/form-data; boundary=b' } }).formData();

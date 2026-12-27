@@ -1,5 +1,7 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/body.js (Body.blob): the type of the blob is the content-type.
+
 	* lib/lws/body.js (Body.text): strip a leading byte order mark.
 
 	* lib/lws/abort.js (AbortSignal.timeout): the reason is named
