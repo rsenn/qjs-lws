@@ -73,6 +73,13 @@ r = await fetch(`http://127.0.0.1:${sync.port}/`, { h2: false });
 assertEquals(500, r.status, 'sync throw status');
 sync.stop();
 
+/* request.headers holds what the client sent, without lws's uri-args */
+const query = serve({ port: 0, hostname: '127.0.0.1' }, req => Response.json({ keys: [...req.headers.keys()], url: req.url }));
+r = await (await fetch(`http://127.0.0.1:${query.port}/q?c=d`, { h2: false })).json();
+assertEquals(false, r.keys.includes('uri-args'), 'no uri-args header');
+assertEquals(true, r.url.endsWith('/q?c=d'), 'query kept in the url');
+query.stop();
+
 console.log('5 tests succeeded.');
 server.stop();
 exit(0);

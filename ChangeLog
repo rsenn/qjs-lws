@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/request.js (ServerRequest): leave the uri-args entry of lws
+	out of the headers.
+
 	* lib/serve.js (serve): a handler that throws synchronously is answered
 	500 instead of not at all.
 

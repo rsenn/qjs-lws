@@ -129,10 +129,6 @@
 
         await fetch(url + '/x?' + 'q'.repeat(5000));
 
-- serve-fake-uri-args-header (lib/lws/request.js:182): request.headers of a request with a query has a uri-args entry that the client did not send.
-
-        // GET /q?c=d, [...request.headers.keys()] includes 'uri-args'
-
 - serve-websocket-offered-subprotocol-400 (lib/serve.js:1024): an upgrade that offers a subprotocol, which the server does not name, is answered 400. Bun accepts it and picks the offered one.
 
         new WebSocket(url, 'chat'); // close 1002
