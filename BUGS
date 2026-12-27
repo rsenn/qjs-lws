@@ -6,10 +6,6 @@
 
         client.request({ ':path': '/big' }).on('response', function () { this.pause(); });
 
-- client-host-header-ipv6 (lws-context.c:429): the Host header of a client connection to an IPv6 literal is built without brackets, ::1:9222 instead of [::1]:9222. Seen with chrome on [::1], whose webSocketDebuggerUrl then came back as ws://[::1:9222]/...
-
-        await fetch('http://[::1]:9222/json/version');
-
 - fetch-h2-node-server-closed (lib/fetch.js:186, cause not looked into): an https request that negotiates h2 with a node http2 server fails with TypeError closed and never reaches the server's request handler, curl gets an answer. serve() and http/1.1 work.
 
         await fetch('https://127.0.0.1:48443/', { tls: { rejectUnauthorized: false } }); // node http2.createSecureServer()

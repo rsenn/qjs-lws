@@ -60,6 +60,55 @@ await tests({
     server.destroy();
     assertEquals(`localhost:${port}`, body);
   },
+  async 'the Host header of an IPv6 literal request brackets the address with a non-default port'() {
+    const port = freePort();
+    const server = createServer({
+      port,
+      iface: '::1',
+      vhostName: 'localhost',
+      mounts: [{ mountpoint: '/', protocol: 'http', originProtocol: LWSMPRO_CALLBACK }],
+      protocols: [
+        {
+          name: 'http',
+          onHttp(wsi) {
+            const host = String(wsi.headers.host);
+
+            wsi.respond(200, host.length, {});
+            wsi.write(host, LWS_WRITE_HTTP_FINAL);
+          },
+        },
+      ],
+    });
+    let ctx;
+    const body = await new Promise(resolve => {
+      ctx = new LWSContext({
+        protocols: [
+          {
+            name: 'http',
+            onReceiveClientHttp(wsi) {
+              const buf = new ArrayBuffer(4096);
+
+              if(wsi.httpClientRead(buf)) this.onReceiveClientHttpRead(wsi, buf);
+            },
+            onReceiveClientHttpRead(wsi, buf, len) {
+              ctx.cancelService();
+              resolve(toString(buf, 0, len));
+            },
+            onClientConnectionError(wsi, msg) {
+              ctx.cancelService();
+              resolve('error: ' + msg);
+            },
+          },
+        ],
+      });
+      ctx.clientConnect(`http://[::1]:${port}/`, { protocol: 'http' });
+      os.setTimeout(() => resolve('timeout'), 3000);
+    });
+
+    ctx.destroy();
+    server.destroy();
+    assertEquals(`[::1]:${port}`, body);
+  },
 });
 
 exit(0);

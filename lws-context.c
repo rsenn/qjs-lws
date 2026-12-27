@@ -428,14 +428,24 @@ client_connect_info_from_uri(JSContext* ctx, char* uri, struct lws_client_connec
        it a server that builds URLs from Host (chromium's devtools
        webSocketDebuggerUrl) hands out urls with the wrong port */
     str_replace(ctx, &info->address, js_strdup(ctx, host));
+    size_t host_len = strlen(host);
+    BOOL is_ipv6 = strchr(host, ':') != NULL;
+    BOOL has_brackets = host_len >= 2 && host[0] == '[' && host[host_len - 1] == ']';
+    BOOL need_brackets = is_ipv6 && !has_brackets;
+    BOOL add_port = port && port != (scheme && (!strcmp(scheme, "https") || !strcmp(scheme, "wss")) ? 443 : 80);
+    char* hp = js_malloc(ctx, host_len + (need_brackets ? 2 : 0) + (add_port ? 12 : 0) + 1);
+    char* p = hp;
 
-    if(port && port != (scheme && (!strcmp(scheme, "https") || !strcmp(scheme, "wss")) ? 443 : 80)) {
-      char* hp = js_malloc(ctx, strlen(host) + 8);
-
-      sprintf(hp, "%s:%d", host, port);
-      str_replace(ctx, &info->host, hp);
-    } else
-      str_replace(ctx, &info->host, js_strdup(ctx, host));
+    if(need_brackets)
+      *p++ = '[';
+    memcpy(p, host, host_len);
+    p += host_len;
+    if(need_brackets)
+      *p++ = ']';
+    if(add_port)
+      p += sprintf(p, ":%d", port);
+    *p = '\0';
+    str_replace(ctx, &info->host, hp);
   }
 
   info->port = port;

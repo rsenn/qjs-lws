@@ -1,5 +1,8 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-context.c (client_connect_info_from_uri): put an IPv6 literal in
+	brackets in the Host header.
+
 	* lws-protocol.c (is_data_reason): New. Received data is as long as lws
 	says, also at 0: an empty message was read as a NUL-terminated string,
 	which handed receive buffer memory to the handler.
