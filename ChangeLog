@@ -1,5 +1,7 @@
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
+	* TODO.md: the first batch of clear bugs is done.
+
 	* lib/lws/app.js (App.dispatch, App.listen): a failing route answers
 	500 without the stack and file paths, which are logged.
 

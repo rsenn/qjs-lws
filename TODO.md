@@ -2,10 +2,8 @@
 
 ## Open threads
 
-- [ ] IN PROGRESS: the 10 easiest of the bugs with a clear fix, a unit test, install, commit and push each:
-  headers forEach order, abort fires twice, abort timeout reason, BOM, blob type, fetch method (2 entries),
-  serve() and App stack traces, websocket send(view), socket end(data). Lower priority in this batch: all
-  other BUGS entries; the cookie jar (security) needs a domain/path design.
+- [ ] bugs with a clear fix: the first 10 (11 entries) are done. Open: the other BUGS entries, among
+  them the cookie jar (security, needs a domain/path design) and serve-sync-throw-never-answered.
 - [ ] fix the bug hunt findings of 2026-12-27 (BUGS; the redirect entries are done, hanging requests next). Not probed in depth: WebSocket over TLS and h2, UDP, backpressure under load, the CLI of serve.js.
 - [ ] connection reuse of the client side, httpClient() and fetch() (targets: doc/js/fetch-connections.md, tests: tests/client/). Done: scenarios, OpenAIClient baseline (phalanx/tests/net/), the fetch() pool, abort, cancel and exit. Open: the h2 client entries in BUGS, idle connections of fetch() close after 5 s (T2) and response headers are awaited 15 s (T5). The migration of phalanx from httpClient() to fetch() is dropped.
 - [ ] socket registries (postponed): a `{ vhost }` filter.
