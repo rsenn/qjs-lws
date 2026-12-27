@@ -25,13 +25,13 @@ mkdir -p "$HOME"
 
 wait_port() { for _ in $(seq 100); do (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 0; sleep 0.2; done; echo "nothing on port $1" >&2; return 1; }
 start_bridge() {
-  qjsm "$HERE/../chat-bridge.js" --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 8 serve >>"$W/bridge.log" 2>&1 </dev/null &
+  qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 8 serve >>"$W/bridge.log" 2>&1 </dev/null &
   BPID=$!
   wait_port "$BRIDGE" || { cat "$W/bridge.log"; exit 2; }
 }
 stop_bridge() { kill "$BPID"; wait "$BPID" 2>/dev/null; BPID=; }
 # page SCRIPT: run it in the site's tab
-page() { qjsm "$HERE/../chat-bridge.js" --port "$CDP" --site fakename eval "$1"; }
+page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --site fakename eval "$1"; }
 
 "${CHROME:-google-chrome}" --headless=new --remote-debugging-port="$CDP" --user-data-dir="$W/p" --no-first-run about:blank >"$W/chrome.log" 2>&1 &
 PIDS+=($!)
@@ -263,6 +263,35 @@ T0=$SECONDS
 R=$(api "/$HCONV/items?order=asc&limit=2"); check "a slow history read is not cut" '.[0].data[0].content[0].text == "by hand one"'
 R=$((SECONDS - T0)); check "it was slow" '.[0] >= 16'
 page "localStorage.removeItem('fakeboot')" >/dev/null
+
+# text a person left in the input box is never typed over, nor sent along
+box() { page "document.getElementById('prompt').value" | jq -r .; }
+draft() { page "document.getElementById('prompt').value = '$1'" >/dev/null; }
+# one tab, the bridge's
+curl -s -X PUT "http://127.0.0.1:$CDP/json/new?about:blank" >/dev/null
+for t in $(curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg p ":$SITE/" '.[] | select(.type == "page" and (.url | contains($p))) | .id'); do
+  curl -s "http://127.0.0.1:$CDP/json/close/$t" >/dev/null
+done
+sleep 1
+ask new false '[{"role":"user","content":"draft one"}]'
+DID=$(header x-chat-bridge-chat-id)
+D2='[{"role":"user","content":"draft one"},{"role":"assistant","content":"echo: draft one"},{"role":"user","content":"draft two"}]'
+draft 'my own words'
+T=$(typed)
+ask "$DID" false "$D2"
+check "input_busy" '.[0].error | .code == "input_busy" and (.prompt_sent | not) and .retry_after == 5'
+R=$(box | jq -R .); check "the typed text is left" '. == ["my own words"]'
+R=$(typed); check "nothing was sent" ". == [$T]"
+ask new false '[{"role":"user","content":"elsewhere"}]'
+check "another chat takes another tab" '.[0].choices[0].message.content == "echo: elsewhere"'
+# `page` looks at the newest tab, close that one again
+NID=$(header x-chat-bridge-chat-id)
+for t in $(curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg id "$NID" '.[] | select(.url | contains($id)) | .id'); do curl -s "http://127.0.0.1:$CDP/json/close/$t" >/dev/null; done
+sleep 1
+R=$(box | jq -R .); check "the typed text survives it" '. == ["my own words"]'
+draft ''
+ask "$DID" false "$D2"
+check "the same turn is typed once the box is free" '.[0].choices[0].message.content == "echo: draft two"'
 
 # the browser goes away
 kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null

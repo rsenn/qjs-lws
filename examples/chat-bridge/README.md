@@ -32,7 +32,9 @@ Files: `chat-bridge.js` (the program), `README.md` (this document),
 | option | default | meaning |
 |---|---|---|
 | `--site NAME` | first open | site for `send`/`read`/`eval` |
-| `--port N` | 9222 | browser CDP port |
+| `--profile DIR` | `~/.chat-bridge-profile` | the bridge's own browser, see [The browser](#the-browser); also `CHAT_BRIDGE_PROFILE` |
+| `--port N` | 9222 | CDP port of that browser if it has to be started (else the next free one) |
+| `--attach` | off | use the browser on `--host`:`--port` as it is |
 | `--host H` | 127.0.0.1 | browser CDP host |
 | `--listen N` | 8089 | `serve`: HTTP port, 0 = any free port (the startup line prints the real one) |
 | `--max N` | 3 | `serve`: chat tabs per site |
@@ -50,12 +52,22 @@ closed). Keep a few blank tabs open to avoid created tabs altogether. Tabs
 that already show a site (your own chats) are never taken. `--new-tabs`
 always creates.
 
-Prerequisite: a browser with a dedicated profile, logged in once to the
-sites you want, started with remote debugging:
+### The browser
 
-    google-chrome --remote-debugging-port=9222 \
-      --user-data-dir=$HOME/.chat-bridge-profile \
-      https://chat.deepseek.com https://chat.qwen.ai
+(2026-12-26, asked for by the user) The bridge only ever uses its own browser: a Chrome with a profile directory of
+its own, never the person's browser, whatever answers on a CDP port. Log in to the sites in it once.
+
+- the profile's lock names the process; if it runs, the bridge uses it on whatever port it was started with, after
+  asking it over CDP that it is that process
+- else the bridge starts it at the first use, on `--port` or the next free one (free on `127.0.0.1` and `::1`), and
+  leaves it running when it exits
+- if that is not possible: 503 `no_browser` (no executable, a profile open without a debugging port, no free port)
+- `/v1/health` and `/v1/providers` show it as `browser: { host, port, pid, version, profile, launched, running }`,
+  `null` before the first use
+- `CHAT_BRIDGE_BROWSER` names the executable (default: google-chrome or chromium in `PATH`),
+  `CHAT_BRIDGE_BROWSER_ARGS` adds arguments
+- `--attach` takes the browser on `--host`:`--port` as it is, as does a `--host` on another machine; then the body
+  of `browser` is `{ host, port, attached: true }`
 
 From ollama-repl, which can start the bridge itself:
 
@@ -63,15 +75,12 @@ From ollama-repl, which can start the bridge itself:
 
 That runs `serve` on a free port, picks one of the available models in turn
 (or use `--model NAME`), fails over to another when one hits its limit (after
-compacting the conversation, see below), and stops the bridge on exit. `--cdp-host`/`--cdp-port` name the browser. Or run
+compacting the conversation, see below), and stops the bridge on exit. `--cdp-port` is the first port to try for the bridge's browser. Or run
 the bridge yourself:
 
     qjsm chat-bridge.js serve
     OPENAI_API_URL=http://127.0.0.1:8089/v1 OPENAI_API_KEY=x \
       qjsm ../ollama-repl/repl.js --provider openai --model deepseek
-
-`serve` checks the browser first and exits with the command to start one if
-nothing answers on the CDP port.
 
 The **model name selects the site** (`deepseek`, `qwen`, ...): the first
 site whose name the model string contains.
@@ -246,6 +255,10 @@ another site, are refused (400 `invalid_chat`).
   the bridge scrolls back before it decides that a reply is not there
 - a chat the bridge did not create (bound by id or address without a record) is never renamed
 
+**Text a person left in the prompt box** (2026-12-26) is never typed over, sent along or navigated away from: the
+request fails with `input_busy`, header `x-chat-bridge-input-wait: SEC` waits that long for the box to empty first.
+A tab with such text is not taken for another chat, and stays open when the bridge exits.
+
 ### Cached chats and conversations (decided 2026-12-25)
 
 `GET /v1/chats[?model=]` lists the recorded chats: `{ object: "list", data: [{ id, conversation, model, site, title,
@@ -293,7 +306,7 @@ mistral, qwen and deepai. Long chats: deepseek read whole (54 turns, about 200 s
 page and is joined while scrolling, checked on one chat of 8 turns; gemini and kimi kept everything in the chats
 looked at; mistral and qwen long chats are unchecked. duck is untested.
 
-With two browsers on one port (one on `127.0.0.1`, one on `::1`) use `--host '[::1]'` for the second.
+With `--attach` and two browsers on one port (one on `127.0.0.1`, one on `::1`) use `--host '[::1]'` for the second.
 
 ### Errors (decided 2026-12-25)
 
@@ -311,6 +324,8 @@ is an `error` data event.
 | `chat_mismatch` | 409 | the chat's replies do not contain the client's last one |
 | `chat_ahead` | 409 | the chat has newer turns (`error.turns`) |
 | `invalid_chat` | 400 | unusable header value |
+| `no_browser` | 503 | the bridge's own browser cannot be used or started, the message says why |
+| `input_busy` | 409 | the prompt box holds text the bridge did not type; nothing is typed, `retry_after` 5 |
 | `context_length_exceeded` | 400 | prompt too long for the site |
 | `rate_limit_exceeded` | 429 | quota |
 | `reply_timeout` | 504 | no reply in time |
@@ -630,6 +645,8 @@ module dir, `./file.js` of the entry script becomes the absolute path in
 Open work is tracked in [TODO.md](TODO.md); bugs in `BUGS` at the repo root.
 
 ## Testing
+
+`test/browser.sh` checks the own-browser rule and `test/bind.sh` chat binding, both headless against the fake site.
 
 `test/run.sh` runs the bridge against a fake chat site (`test/fake-site.html`)
 in a throwaway headless Chrome with its own profile and CDP port (9333), so

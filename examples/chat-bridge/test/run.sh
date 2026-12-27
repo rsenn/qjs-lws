@@ -50,7 +50,7 @@ wait_port "$CDP" && wait_port "$SITE" && wait_port "$SITEA" && wait_port "$SITEB
 # Chrome starts with one, two more make three chats possible
 for _ in 1 2 3 4; do curl -s -X PUT "http://127.0.0.1:$CDP/json/new?about:blank" >/dev/null; done
 
-HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json" qjsm "$HERE/../chat-bridge.js" --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 10 serve >"$W/bridge.log" 2>&1 </dev/null &
+HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json" qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 10 serve >"$W/bridge.log" 2>&1 </dev/null &
 PIDS+=($!)
 wait_port "$BRIDGE" || { cat "$W/bridge.log"; exit 2; }
 
@@ -73,7 +73,7 @@ fi
 # a restart keeps the limit the probe ran into (state.json): the site is still exhausted, with its reset time
 if [ $rc -eq 0 ]; then
   kill "${PIDS[-1]}"; wait "${PIDS[-1]}" 2>/dev/null; unset 'PIDS[-1]'
-  HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json" qjsm "$HERE/../chat-bridge.js" --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 10 serve >>"$W/bridge.log" 2>&1 </dev/null &
+  HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json" qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 10 serve >>"$W/bridge.log" 2>&1 </dev/null &
   PIDS+=($!)
   wait_port "$BRIDGE" || { cat "$W/bridge.log"; exit 2; }
   if curl -s "http://127.0.0.1:$BRIDGE/v1/models" | grep -q '"execution_status":"exhausted"'; then echo "✅ a restart keeps the cooldown"; else echo "❌ a restart forgot the cooldown"; rc=1; fi

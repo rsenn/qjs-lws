@@ -10,7 +10,10 @@
  *        qjsm chat-bridge.js list                       list page tabs
  *
  * Options: --site NAME (deepseek|qwen|gemini|kimi|chatgpt|duck|deepai|openrouter|mistral, default: first open)
- *   --port N (CDP, 9222)  --host H (CDP, 127.0.0.1)  --listen N (serve,
+ *   --profile DIR (the bridge's own browser, ~/.chat-bridge-profile, or
+ *   CHAT_BRIDGE_PROFILE)  --port N (its CDP port if it has to be started, 9222,
+ *   or the next free one)  --attach (use the browser on --host:--port as it
+ *   is)  --host H (CDP, 127.0.0.1)  --listen N (serve,
  *   8089, 0 = any free port)  --max N (serve: chat tabs per site, 3)  --idle SEC (reply
  *   unchanged this long = done, 2.5)  --timeout SEC (180)
  *   --allow-paid (serve: also use pay-as-you-go sites such as openrouter,
@@ -19,10 +22,8 @@
  *   blank tabs that are already open are navigated first, because some
  *   browsers open a new window for a created target)
  *
- * Prerequisites: a browser with a dedicated profile, logged in once:
- *   google-chrome --remote-debugging-port=9222 \
- *     --user-data-dir=$HOME/.chat-bridge-profile \
- *     https://chat.deepseek.com https://chat.qwen.ai
+ * The browser is the bridge's own (browser.js): a Chrome with the profile
+ * --profile, started when needed. Log in to the sites in it once.
  *
  * Use it from ollama-repl:
  *   qjsm chat-bridge.js serve
@@ -47,6 +48,7 @@ import { serve, Response } from '../../lib/serve.js';
 import { WebSocketStream } from '../../lib/websocketstream.js';
 import { ReadableStream } from '../../lib/lws/streams.js';
 import { URL } from '../../lib/lws/url.js';
+import { ownBrowser, profilePid } from './browser.js';
 import { extractCalls } from './tool-calls.js';
 import { formatCall, heldPrefix, line, strip } from './history.js';
 import { chatId, idIn, newId, titleFor } from './chat-name.js';
@@ -141,6 +143,8 @@ const ERRORS = {
   attachments_not_supported: { status: 400, phase: 'send', type: 'invalid_request_error' },
   reply_timeout: { status: 504, phase: 'reply' },
   reply_truncated: { status: 502, phase: 'reply' },
+  input_busy: { status: 409, phase: 'send' },
+  no_browser: { status: 503, phase: 'browser' },
   bridge_error: { status: 502, phase: null },
 };
 
@@ -152,6 +156,8 @@ class BridgeError extends Error {
     Object.assign(this, extra);
   }
 }
+
+const inputBusy = () => new BridgeError('input_busy', 'the input box holds text the bridge did not type, it is left as it is', { phase: 'send', retry: 5 });
 
 const unreachable = what => new BridgeError('browser_unreachable', `nothing answers on the browser's debugging port (${what})`);
 
@@ -223,6 +229,10 @@ class CDP {
     }
     for(const p of this.#pending.values()) p.reject(unreachable('the connection dropped'));
     this.closed = true;
+  }
+
+  close() {
+    this.#writer?.close().catch(() => {});
   }
 
   send(method, params = {}) {
@@ -325,6 +335,22 @@ class Chat {
       .catch(() => ({ href: '', lines: [] }));
   }
 
+  /* what the input box holds, '' also where there is none */
+  inputText() {
+    return this.cdp.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(this.site.input)})].find(e => e.offsetParent);
+      return e ? (e.value ?? e.innerText).trim() : ''; })()`);
+  }
+
+  /* text a person has typed and not sent; a tab that is still loading holds none */
+  async hasDraft() {
+    return !!(await this.inputText().catch(() => ''));
+  }
+
+  /* throws rather than load another page over typed text */
+  async keepDraft() {
+    if(await this.hasDraft()) throw inputBusy();
+  }
+
   /* remove an unsent prompt, so it does not pile up in front of the next one */
   clearInput() {
     return this.cdp.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(this.site.input)})].find(e => e.offsetParent);
@@ -361,6 +387,7 @@ class Chat {
      clicked in the page) and `reset` (a script for a known start state: leave an image mode, say) run */
   async newChat(model = null) {
     if(this.dirty || this.model !== model) {
+      await this.keepDraft();
       this.dirty = true; /* until the start state is reached: a failed pick leaves the tab to be navigated again */
       await this.cdp.send('Page.navigate', { url: this.startUrl(model) });
       await sleep(500);
@@ -384,6 +411,7 @@ class Chat {
     let { href } = await this.pageState();
 
     if(!want || chatId(href) != want) {
+      await this.keepDraft();
       /* a change of the # part alone would leave the other chat showing */
       if(url?.includes('#')) await this.cdp.send('Page.navigate', { url: 'about:blank' });
       await this.cdp.send('Page.navigate', { url: url ?? this.site.home });
@@ -556,19 +584,29 @@ class Chat {
   /* async generator: yields the reply text as it grows, returns when idle */
   async *#ask(prompt, o = {}) {
     this.stopped = false;
-    this.dirty = true;
     this.phase = 'send';
     this.sent = this.resumed = !!o.resume;
     await this.waitInput();
-    if(o.resume) return yield* this.#reply(o.resume, await this.pageState(), prompt, o);
+    if(o.resume) {
+      this.dirty = true;
+      return yield* this.#reply(o.resume, await this.pageState(), prompt, o);
+    }
+    /* never type into text a person left there; o.inputWait = seconds to wait for them */
+    for(const end = Date.now() + (o.inputWait ?? 0) * 1000; await this.hasDraft(); await sleep(500)) if(Date.now() >= end) throw inputBusy();
+    this.dirty = true;
     if(o.files?.length) await this.attach(o.files);
     const before = await this.readReply();
     const start = await this.pageState();
     const seen = new Set(start.lines);
     const startPath = start.href ? new URL(start.href).pathname : '';
-    await this.cdp.eval(`[...document.querySelectorAll(${JSON.stringify(this.site.input)})].find(e => e.offsetParent).focus()`);
+    /* looked at and focused in one step, the person may have started typing meanwhile */
+    const free = await this.cdp.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(this.site.input)})].find(e => e.offsetParent);
+      if((e.value ?? e.innerText).trim()) return false; e.focus(); return true; })()`);
+    if(!free) throw inputBusy();
     await this.cdp.send('Input.insertText', { text: prompt });
     await sleep(300);
+    const typed = await this.inputText();
+    let left = typed;
     /* Enter, repeated until the input has emptied = the page took it */
     for(let tries = 0; tries < 4; tries++) {
       /* never press Enter anywhere but in the prompt box: with focus on a
@@ -590,10 +628,12 @@ class Chat {
         await sleep(300);
         if(await this.inputEmpty()) break;
       }
-      if(await this.inputEmpty()) break;
+      /* Enter again only while the box holds what was typed: anything else there is a person's */
+      left = await this.inputText();
+      if(!left || left != typed) break;
     }
 
-    if(!(await this.inputEmpty())) {
+    if(left && left == typed) {
       await this.clearInput();
       this.sent = false;
       const st = await this.pageState();
@@ -1125,7 +1165,49 @@ class Bridge {
     return u.replace(/^ws:\/\/[^\/]+/, `ws://${this.o.host}:${this.o.port}`);
   }
 
+  /* whether the browser behind the websocket `url` is process `pid` */
+  async isPid(url, pid) {
+    const cdp = new CDP();
+    try {
+      await cdp.open(url);
+      const { processInfo } = await cdp.send('SystemInfo.getProcessInfo');
+      return processInfo.some(p => p.type == 'browser' && p.id == pid);
+    } catch(e) {
+      return false;
+    } finally {
+      cdp.close();
+    }
+  }
+
+  /* points --host and --port at the bridge's own browser, found or started. Asked before every use: once that
+     process is gone, another browser may answer on its port */
+  async useOwn() {
+    if(this.o.attach || (this.own && profilePid(this.own.profile) == this.own.pid)) return;
+    this.finding ??= ownBrowser({ profile: this.o.profile, first: this.o.port, isPid: (url, pid) => this.isPid(url, pid) })
+      .then(
+        at => {
+          this.own = at;
+          Object.assign(this.o, { host: at.host, port: at.port });
+          console.log(`chat-bridge: ${at.launched ? 'started' : 'using'} ${at.version} on ${at.host}:${at.port}, profile ${at.profile}`);
+        },
+        e => {
+          throw new BridgeError('no_browser', e.message);
+        },
+      )
+      .finally(() => (this.finding = null));
+    await this.finding;
+  }
+
+  /* the browser in use, for /health and /providers; null before the first use of an own one */
+  browserStatus() {
+    if(this.o.attach) return { host: this.o.host, port: this.o.port, attached: true };
+    if(!this.own) return null;
+    const { host, port, pid, version, profile, launched } = this.own;
+    return { host, port, pid, version, profile, launched, running: profilePid(profile) == pid };
+  }
+
   async browserJson(path) {
+    await this.useOwn();
     try {
       return await (await fetch(this.url(path))).json();
     } catch(e) {
@@ -1221,11 +1303,12 @@ class Bridge {
      else wait for one to be released */
   async acquire(name, messages, model = null, url = null) {
     if(!ACTIVE[name]) throw new Error(`unknown model, use one of: ${Object.keys(ACTIVE).join(', ')}`);
+    const drafts = new Set(); /* tabs left alone, a person typed there */
     for(;;) {
       if(!this.pool.has(name)) this.pool.set(name, []);
       const pool = this.pool.get(name); /* same array throughout, open() awaits */
       for(let i = pool.length; i-- > 0; ) if(pool[i].cdp.closed) pool.splice(i, 1);
-      const free = pool.filter(c => !c.busy);
+      const free = pool.filter(c => !c.busy && !drafts.has(c));
       /* the chat holding the history, else an idle one that already has the model, else any idle one; a tab holding
          a named chat only when no other can be had */
       const plain = free.filter(c => !c.boundUrl);
@@ -1242,8 +1325,14 @@ class Bridge {
       chat ??= free[0];
       if(chat) {
         chat.busy = true;
-        return chat;
+        /* the tab of the asked chat is taken as it is, sending there says input_busy */
+        const own = url ? chat.boundUrl && chatKey(name, chat.boundUrl) == chatKey(name, url) : chat.continues(messages, model);
+        if(own || !(await chat.hasDraft())) return chat;
+        chat.busy = false;
+        drafts.add(chat);
+        continue;
       }
+      if(drafts.size && pool.every(c => drafts.has(c))) throw inputBusy();
       await new Promise(r => this.waiters.push(r));
     }
   }
@@ -1256,6 +1345,7 @@ class Bridge {
 
   /* close a tab the bridge created; a borrowed one goes back to blank */
   async dispose(chat) {
+    if(await chat.hasDraft()) return; /* the tab stays, with what was typed into it */
     if(chat.borrowed) await chat.cdp.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
     else await this.#browser?.send('Target.closeTarget', { targetId: chat.targetId }).catch(() => {});
   }
@@ -1428,7 +1518,7 @@ class Bridge {
     const counts = { healthy: 0, rate_limited: 0, invalid: 0, unknown: 0 };
     for(const p of providers) counts[p.status] = (counts[p.status] ?? 0) + 1;
 
-    return { object: 'list', source: 'chat-bridge', counts, providers };
+    return { object: 'list', source: 'chat-bridge', counts, providers, browser: this.browserStatus() };
   }
 
   /* GET /v1/quota-forecast: a pool per site whose limit was learned from a refusal */
@@ -1838,7 +1928,7 @@ function completions(bridge) {
     };
     /* a request's own timeout and idle time (seconds) beat the site's and the bridge's */
     const secs = h => (Number.isFinite(+req.headers.get(h)) && +req.headers.get(h) > 0 ? +req.headers.get(h) : undefined);
-    const over = { timeout: secs('x-chat-bridge-timeout'), idle: secs('x-chat-bridge-idle') };
+    const over = { timeout: secs('x-chat-bridge-timeout'), idle: secs('x-chat-bridge-idle'), inputWait: secs('x-chat-bridge-input-wait') };
     /* the client went away: stop the site's generation (a cancelled request is no failure of the site) */
     let cancelled = false, current = null;
     const cancel = () => {
@@ -1971,14 +2061,15 @@ function completions(bridge) {
       const onSend = bound && !bound.fresh && rec ? before => upsert(sameChat(name, rec.url), { turn: turn.prompt, prev: expected ? line(expected) : '', before: before.text, count: before.count, reply: null, given: null, delivered: false }) : undefined;
       gen = chat.ask(full, { ...over, files: send, resume, onSend, strict: !!bound });
     } catch(e) {
-      bridge.stats.record(name, { ok: false, ms: Date.now() - t0, promptChars: full?.length, kind: e.kind ?? 'error', message: e.message });
+      /* typed text in the box is no failure of the site */
+      if(e.code != 'input_busy') bridge.stats.record(name, { ok: false, ms: Date.now() - t0, promptChars: full?.length, kind: e.kind ?? 'error', message: e.message });
       const res = failed(e);
       release();
       return res;
     }
 
     /* the counters of the site: one record per request that reached it */
-    const done = (ok, reply = '', e) => bridge.stats.record(name, { ok, ms: Date.now() - t0, promptChars: full.length, replyChars: reply.length, kind: e?.kind ?? 'error', message: e?.message });
+    const done = (ok, reply = '', e) => e?.code != 'input_busy' && bridge.stats.record(name, { ok, ms: Date.now() - t0, promptChars: full.length, replyChars: reply.length, kind: e?.kind ?? 'error', message: e?.message });
 
     const id = `chatcmpl-${Date.now().toString(36)}`,
       created = Math.floor(Date.now() / 1000);
@@ -2020,7 +2111,7 @@ function completions(bridge) {
       try {
         for await (const t of gen) text = t;
       } catch(e) {
-        chat.history = [];
+        if(e.code != 'input_busy') chat.history = [];
         done(false, '', e);
         if(bound) refusedTurn(chat, e, ref?.url);
         if(chat.sent) await record(text, null);
@@ -2059,7 +2150,7 @@ function completions(bridge) {
     try {
       first = await gen.next();
     } catch(e) {
-      chat.history = [];
+      if(e.code != 'input_busy') chat.history = [];
       done(false, '', e);
       if(bound) refusedTurn(chat, e, ref?.url);
       if(chat.sent) await record('', null);
@@ -2151,7 +2242,7 @@ function completions(bridge) {
             const named = bound || warning ? { chat_bridge: { ...(bound ? { chat: ref } : {}), ...(warning ? { warning } : {}) } } : {};
             emit(chunk({}, finish) + `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [], usage: usageOf(sent || text), ...named })}\n\n` + 'data: [DONE]\n\n');
           } catch(e) {
-            chat.history = [];
+            if(e.code != 'input_busy') chat.history = [];
             done(false, sent, e);
             if(e instanceof SiteRefusal) bridge.refused(name, e);
             if(bound) refusedTurn(chat, e, ref?.url);
@@ -2188,7 +2279,7 @@ function completions(bridge) {
     for(const name of bridge.route(auto[1] ?? 'balanced', { tools: !!tools, session, vision: !!files.length })) {
       ctx.failed = null;
       const res = await attempt(name, ctx);
-      if(ctx.failed?.kind == 'browser_unreachable') return res;
+      if(ctx.failed?.kind == 'no_browser' || ctx.failed?.kind == 'browser_unreachable' || ctx.failed?.kind == 'input_busy') return res;
       if(!ctx.failed) {
         if(session) bridge.sticky.set(session, name);
         return res;
@@ -2213,11 +2304,15 @@ function completions(bridge) {
 }
 
 function parseArgs(argv) {
-  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, rest: [] };
+  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, rest: [] };
   const num = new Set(['port', 'listen', 'max', 'idle', 'timeout', 'maxReplay']);
   for(let i = 0; i < argv.length; i++) {
     if(argv[i] == '--allow-paid') {
       o.allowPaid = true;
+      continue;
+    }
+    if(argv[i] == '--attach') {
+      o.attach = true;
       continue;
     }
     if(argv[i] == '--new-tabs') {
@@ -2232,6 +2327,8 @@ function parseArgs(argv) {
     if(m && m[1] in o && m[1] != 'rest') o[m[1]] = num.has(m[1]) ? +argv[++i] : argv[++i];
     else o.rest.push(argv[i]);
   }
+  /* a browser on another host cannot be started from here */
+  if(!['127.0.0.1', 'localhost', '[::1]'].includes(o.host)) o.attach = true;
   return o;
 }
 
@@ -2279,9 +2376,10 @@ async function main() {
   if(cmd == 'serve') {
     const handle = completions(bridge);
 
-    /* fail now, with the fix, rather than on the first request */
+    /* a browser to attach to: fail now, with the fix, rather than on the first request. An own one is started
+       when it is first needed */
     try {
-      await fetch(bridge.url('/json/version'));
+      if(o.attach) await fetch(bridge.url('/json/version'));
     } catch(e) {
       throw new Error(`no browser on CDP ${o.host}:${o.port}, start one with: google-chrome --remote-debugging-port=${o.port} --user-data-dir=$HOME/.chat-bridge-profile`);
     }
@@ -2301,7 +2399,7 @@ async function main() {
           if(path == '/usage') return json(bridge.usage());
           if(path == '/providers') return json(bridge.providers());
           if(path == '/quota-forecast') return json(bridge.forecast());
-          if(path == '/health') return json({ status: 'ok', source: 'chat-bridge', ready: bridge.providers().providers.filter(p => p.status == 'healthy').length });
+          if(path == '/health') return json({ status: 'ok', source: 'chat-bridge', ready: bridge.providers().providers.filter(p => p.status == 'healthy').length, browser: bridge.browserStatus() });
           if(path == '/chat/completions' && req.method == 'POST') return handle(req);
           if(path == '/check' && req.method == 'POST') {
             /* body { site: name | [names] }, default every site that can be asked now (one real prompt each) */
@@ -2320,7 +2418,7 @@ async function main() {
     for(const sig of [SIGINT, SIGTERM])
       signal(sig, () => bridge.closeAll().finally(() => exit(0)));
     /* --listen 0 = any free port; this line is how a parent finds it */
-    console.log(`chat-bridge: http://127.0.0.1:${server.port}/v1 (browser CDP ${o.host}:${o.port})`);
+    console.log(`chat-bridge: http://127.0.0.1:${server.port}/v1 (${o.attach ? `browser CDP ${o.host}:${o.port}` : `own browser, profile ${o.profile}`})`);
     return new Promise(() => {}); /* run until killed */
   }
 

@@ -205,6 +205,7 @@ it).
 | `tool-calls.js` | `extractCalls()`: tool calls out of reply text (JSON and Qwen XML) |
 | `history.js` | `line()` / `formatCall()` (a message as typed text), `heldPrefix()` (does a chat hold the start of a request) |
 | `chat-name.js` | designators `cb-xxxxxx`: `newId`, `titleFor`, `idIn`, `chatId` |
+| `browser.js` | `ownBrowser()`: the bridge's browser, found by its profile's lock or started |
 | `chats.js` | `Chats`: list, select, create, rename, delete the chats of a site in its sidebar |
 | `attachments.js` | image, audio, file parts of OpenAI messages to `{ name, mime, b64 }` |
 | `selftest.js` | a client that exercises a running bridge: chat continuity, tools, image, audio |

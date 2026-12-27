@@ -1,5 +1,7 @@
 2026-12-26  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CMakeLists.txt: install browser.js of chat-bridge.
+
 	* lib/fetch.js (fetch), lib/lws/protocols.js (HttpClientProtocol): resend
 	a request only when it did not go out on a connection made for it, a
 	server may have acted on a POST. New done hook; destroy the context made

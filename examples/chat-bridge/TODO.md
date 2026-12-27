@@ -11,6 +11,13 @@ Spec: ~/Sources/phalanx/doc/web-planner-design.md; rules as decided here: README
    should use `Chats.rename()`), chatgpt and mistral rename and pin, live run of pin; live run of kimi, duck, deepai
 4. [done 2026-12-25] CMakeLists.txt `install_example(chat-bridge ...)` installs chats.js
 
+## Web planner watch, delete, limits (2026-12-26, requested by phalanx-x)
+
+- [x] contract in doc/PLANNER.md, accepted by phalanx-x
+- [x] own browser only (browser.js, test/browser.sh); no launch with a real display tried yet
+- [x] never type into a prompt box that holds text (bind.sh, fake page only; not tried on live sites)
+- [ ] IN PROGRESS, in this order: fake page control and clock, watch with chat_bridge.turns, limits and errors, delete
+
 ## Open threads (2026-12-10)
 
 1. [done 2026-12-10] XML tool calls (`toolFormat`), README "Tool call formats":
