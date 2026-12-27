@@ -733,6 +733,22 @@ ws_text_chunk(JSContext* ctx, LWSSocket* s, const uint8_t* in, size_t* lenp, BOO
   return ret;
 }
 
+/* callbacks whose in is received bytes, not a string */
+static BOOL
+is_data_reason(int reason) {
+  switch(reason) {
+    case LWS_CALLBACK_RECEIVE:
+    case LWS_CALLBACK_RECEIVE_PONG:
+    case LWS_CALLBACK_CLIENT_RECEIVE:
+    case LWS_CALLBACK_CLIENT_RECEIVE_PONG:
+    case LWS_CALLBACK_RECEIVE_CLIENT_HTTP_READ:
+    case LWS_CALLBACK_HTTP_BODY:
+    case LWS_CALLBACK_RAW_RX:
+    case LWS_CALLBACK_RAW_RX_FILE: return TRUE;
+    default: return FALSE;
+  }
+}
+
 int
 lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void* user, void* in, size_t len) {
   if(is_loadcerts_reason(reason))
@@ -1068,15 +1084,17 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
 #endif
 
         default: {
-          if(in && (len > 0) && reason != LWS_CALLBACK_FILTER_HTTP_CONNECTION && reason != LWS_CALLBACK_CLIENT_CONNECTION_ERROR) {
+          /* what came off the wire is len bytes long, also when that is 0:
+             it has no NUL, reading it as a string hands out what follows it */
+          if((is_data_reason(reason) || (in && len > 0)) && reason != LWS_CALLBACK_FILTER_HTTP_CONNECTION && reason != LWS_CALLBACK_CLIENT_CONNECTION_ERROR) {
             BOOL is_ws = reason == LWS_CALLBACK_CLIENT_RECEIVE || reason == LWS_CALLBACK_RECEIVE;
 
             size_t n = len;
 
             if(is_ws && !lws_frame_is_binary(wsi))
-              argv[i++] = ws_text_chunk(ctx, s, in, &n, lws_is_final_fragment(wsi));
+              argv[i++] = ws_text_chunk(ctx, s, len ? in : "", &n, lws_is_final_fragment(wsi));
             else
-              argv[i++] = JS_NewArrayBufferCopy(ctx, in, len);
+              argv[i++] = JS_NewArrayBufferCopy(ctx, len ? in : "", len);
 
             argv[i++] = JS_NewInt64(ctx, n);
 

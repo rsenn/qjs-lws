@@ -59,6 +59,40 @@ await tests({
     server.destroy();
   },
 
+  async 'WebSocket: an empty message arrives empty, on both sides'() {
+    const port = freePort();
+    const got = [];
+    const server = createServer({
+      port,
+      vhostName: 'localhost',
+      mounts: [{ mountpoint: '/echo', protocol: 'echo', originProtocol: LWSMPRO_NO_MOUNT }],
+      protocols: [
+        {
+          name: 'echo',
+          /* no return value: lws closes on a non-zero one */
+          onReceive(wsi, data) {
+            got.push(data);
+            wsi.write(data, LWS_WRITE_TEXT);
+          },
+        },
+      ],
+    });
+    const ws = new WebSocket(`ws://localhost:${port}/echo`, ['echo']);
+
+    await new Promise(resolve => ws.addEventListener('open', resolve, { once: true }));
+
+    for(const message of ['h\u00e9llo', '', 'x', '']) {
+      const received = new Promise(resolve => ws.addEventListener('message', e => resolve(asText(e.data)), { once: true }));
+
+      ws.send(message);
+      eq(await received, message);
+      eq(asText(got.pop()), message);
+    }
+
+    ws.close();
+    server.destroy();
+  },
+
   async 'WebSocket (client): send() takes a view and sends only its bytes'() {
     const port = freePort();
     const server = mockEchoServer(port);
