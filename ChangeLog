@@ -33,6 +33,9 @@
 	* lib/serve.js (serve): a handler that throws synchronously is answered
 	500 instead of not at all.
 
+	* CLAUDE.md: always the full build and install, and what to do on a
+	permission error.
+
 	* TODO.md: the first batch of clear bugs is done.
 
 	* lib/lws/app.js (App.dispatch, App.listen): a failing route answers

@@ -684,9 +684,12 @@ Every finished task or fix goes through these steps, without being asked:
 1. Write a test for it and run it. Add it to the test file of the same
    facility if one exists (`tests/`, or an example's own `test/` and
    `test-*.js`), otherwise create a new file.
-2. Re-install: `cmake --build build/x86_64-linux-gnu && cmake --install
-   build/x86_64-linux-gnu`. It installs the working tree, so look first for
-   unfinished edits of another session.
+2. Re-install, always with the full build: `cmake --build
+   build/x86_64-linux-gnu && cmake --install build/x86_64-linux-gnu`. No
+   sudo is needed. On a permission error run
+   ``sudo chown -R `id -u`:staff /usr/local/`` and install again. It
+   installs the working tree, so look first for unfinished edits of another
+   session.
 3. Commit, following "Git commits" below.
 4. Push to both remotes: `git push origin main && git push local main`.
 
