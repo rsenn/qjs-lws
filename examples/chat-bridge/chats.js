@@ -162,8 +162,9 @@ export class Chats {
     }
     await sleep(800);
     await this.#waitInput();
-    const now = await this.current();
-    return now && (!c.id || now.id === c.id) ? { ok: true, id: now.id } : { ok: false, why: `the tab shows ${now?.id ?? 'no chat'} after the select` };
+    let now = null;
+    const there = async () => (now = await this.current()) && (!c.id || now.id === c.id);
+    return (await this.#poll(there, 25)) ? { ok: true, id: now.id } : { ok: false, why: `the tab shows ${now?.id ?? 'no chat'} after the select` };
   }
 
   /* centre of the sidebar entry of chat `c` */
