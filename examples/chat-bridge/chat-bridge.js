@@ -139,7 +139,7 @@ const REFUSALS = {
   payment_page: { status: 402, type: 'billing_error', code: 'payment_page_reached' },
 };
 
-/* error codes of the bridge itself, see README.md, "Errors" */
+/* error codes of the bridge itself, see doc/DESIGN.md, "Errors" */
 const ERRORS = {
   browser_unreachable: { status: 503, phase: 'browser' },
   page_changed: { status: 502, phase: 'find' },
@@ -1037,7 +1037,7 @@ function withJournal(conv, use) {
 
 const unixNow = () => Math.floor(now() / 1000);
 
-/* ---- a chat named by the client (x-chat-bridge-chat), see README.md, "Binding a chat" ---- */
+/* ---- a chat named by the client (x-chat-bridge-chat), see doc/DESIGN.md, "Binding a chat" ---- */
 
 /* what the header value names: { url, conv, ref, model, fresh }. url null and not fresh = look in the sidebar */
 function resolveChat(value, name) {
@@ -2180,7 +2180,7 @@ function completions(bridge) {
        the next one (a refusal, a timeout, a prompt too long); ctx.attempts are the sites that failed before it */
     const attempt = async (name, ctx = { attempts: [] }, pick = null) => {
     const via = `${name}/${pick ?? 'default'}`;
-    /* the format asked for in the prompt: the request's header, else the site's, else json (README, "Tool call formats") */
+    /* the format asked for in the prompt: the request's header, else the site's, else json (doc/SPEC.md, "Tool call formats") */
     const asked = req.headers.get('x-chat-bridge-tool-format');
     const format = asked == 'json' || asked == 'xml' ? asked : ACTIVE[name]?.toolFormat == 'xml' ? 'xml' : 'json';
     /* selftest: try a site whatever its capabilities say */

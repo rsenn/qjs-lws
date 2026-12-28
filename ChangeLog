@@ -8,6 +8,11 @@
 	* CLAUDE.md, doc/README.md, doc/INDEX.md, lib/INDEX.md: point at and
 	follow the new index.
 
+	* CLAUDE.md: read examples/chat-bridge/INDEX.md first and keep it up to
+	date.
+
+	* examples/INDEX.md: point at examples/chat-bridge/INDEX.md.
+
 	* README.md: rewritten as introduction, build instructions and an index
 	of the source tree with every C source.
 	* lib/INDEX.md, doc/INDEX.md, examples/INDEX.md: New. Short per-directory

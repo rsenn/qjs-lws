@@ -2,9 +2,9 @@
 
 ## Chat binding for the phalanx web planner (2026-12-25, requested by the session phalanx-x)
 
-Spec: ~/Sources/phalanx/doc/web-planner-design.md; rules as decided here: README "Binding a chat", "Errors".
+Spec: ~/Sources/phalanx/doc/web-planner-design.md; rules as decided here: doc/DESIGN.md "Binding a chat", "Errors".
 
-- [ ] sidebar (see README "What works per site"): rename and pin on chatgpt and mistral, a live run of pin
+- [ ] sidebar (see doc/DESIGN.md "What works per site"): rename and pin on chatgpt and mistral, a live run of pin
   (except qwen) and of delete, a live run of kimi, duck and deepai
 
 ## Web planner watch, delete, limits (2026-12-26, requested by phalanx-x)
@@ -32,7 +32,7 @@ Queued 2026-12-27, in this order (the last three are user requests relayed by ph
   share the Chrome on 9223.
 - [ ] two Google logins for gemini (gemini.google.com/u/N/app): move to the other one on "Limit reached" (429).
 
-Selftest (`selftest.js`, README "Selftest"), open:
+Selftest (`selftest.js`, doc/SPEC.md "Selftest"), open:
 
 - [ ] run it live on every site (`qjsm selftest.js --force`), then set `toolFormat` and `capabilities` of chatgpt,
   duck and deepai from what it reports, and record the result in doc/PROVIDERS.md
@@ -44,7 +44,7 @@ Selftest (`selftest.js`, README "Selftest"), open:
 
 ## Backlog
 
-Open items, roughly by value. Bugs are tracked in `BUGS`. Design and spec: [README.md](README.md). Move finished
+Open items, roughly by value. Bugs are tracked in `BUGS`. Design: [doc/DESIGN.md](doc/DESIGN.md), spec: [doc/SPEC.md](doc/SPEC.md). Move finished
 items into the Done section. "Idea N" is a number in [doc/PROVIDERS.md](doc/PROVIDERS.md).
 
 ### 1. Models

@@ -1,6 +1,6 @@
 /**
  * selftest: round-trips real prompts through a running chat-bridge, one site at a time, and reports per site and
- * stage what works (see README.md, "Selftest"). Every stage costs messages of the site's quota.
+ * stage what works (see doc/SPEC.md, "Selftest"). Every stage costs messages of the site's quota.
  *
  *   qjsm selftest.js [--port 8089] [--stages chat,tools,image,audio,file] [--formats json,xml] [--force]
  *                    [--allow-paid] [--timeout 150] [--audio FILE --audio-word WORD] [site...]

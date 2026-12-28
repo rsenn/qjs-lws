@@ -20,22 +20,12 @@ try-google.js - experiment: run out.html's scripts against a minimal DOM shim
 out.html - saved Google result page, input of try-google.js
 
 Directories:
-chat-bridge/ - drives chat web pages over CDP; installed as bin/chat-bridge; README.md, TODO.md, BUGS, ChangeLog, doc/, test/
-crawler/ - crawl.js CLI, lib/crawler.js (async iterator), lib/html2md.js; README.md
+chat-bridge/ - drives chat web pages over CDP; installed as bin/chat-bridge; read chat-bridge/INDEX.md
+crawler/ - crawl.js CLI, crawler/lib/crawler.js (async iterator), crawler/lib/html2md.js; README.md
 debugger/ - server.js bridge, target.js sample, demo.html + demo.js browser UI
 dns-server/ - server.js, resolver.js, dns-message.js (codec), cache.js, root-hints.js, bytes.js; README.md
 proxy/ - server.js, lib/ (config, listeners, onward, SOCKS codec); README.md, PLAN.md
 raw-proxy-fallback/ - server.js, mount-origin/ (static files)
 websocket-chat/ - server.js, public/index.html
-
-chat-bridge/ files:
-chat-bridge.js - CLI and HTTP endpoint
-browser.js - the bridge's own Chrome
-chats.js, chat-name.js - list, create, rename, delete chats
-history.js, watch.js - what a chat page holds, watching its turns
-attachments.js, tool-calls.js - files of a message, tool calls in a reply
-selftest.js - real round trips per site
-test-*.js, test/ - tests against a fake site
-doc/HACKING.md (start here), PROVIDERS.md, HARNESS.md, PLANNER.md, DEEPSEEK-TOOLCALL.md
 
 The ollama-repl harness lives in its own repository.

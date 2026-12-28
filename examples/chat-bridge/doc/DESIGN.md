@@ -1,0 +1,345 @@
+# chat-bridge: design
+
+## Design
+
+### Principles
+
+- **Real browser, real session.** No scraping of private endpoints, no
+  credentials handled: the browser already holds the login.
+- **Loopback only.** The endpoint types into logged-in sessions, so `serve`
+  binds `127.0.0.1` and has no authentication.
+- **Never steal focus.** Tabs the bridge opens are background tabs, text is
+  entered with `Input.insertText` and submitted with a real Enter key event
+  dispatched over CDP; the user's own tabs and keyboard focus are left alone.
+- **Own your tabs.** `serve` opens up to `--max` tabs per site and closes
+  them again on SIGINT/SIGTERM. A tab is closed earlier only when it is of no
+  use any more: its site hit a message limit, so it cannot receive a prompt
+  until the limit resets. A chat that was used and can still take a prompt is
+  never closed, and neither is a tab waiting for you to log in or accept a
+  dialog. The browser's last tab is never closed either (an attached browser
+  would end with it): it is set to `about:blank` instead. It never reuses or closes tabs it did not
+  create (`send`/`read`/`eval` are the exception: they attach to an
+  existing tab of the site).
+
+### Components
+
+| piece | role |
+|---|---|
+| `CDP` | one WebSocket to a tab or to the browser, request/response by `id`, `eval()` helper over `Runtime.evaluate` |
+| `SITES` / `ACTIVE` | per-site table (host, home URL, input selector, reply selector); `ACTIVE` is `SITES` without entries that carry a `skip` reason |
+| `Chat` | one browser tab: its CDP session, the `history` it is known to hold, `busy` flag, a promise chain that serializes asks |
+| `Bridge` | the tab pool per site, tab discovery over `/json`, `acquire()`/`release()` |
+| modules | `tool-calls.js`, `history.js`, `chat-name.js`, `chats.js`, `browser.js`, `watch.js`, `attachments.js`; see [doc/HACKING.md](HACKING.md) section 4 |
+| `planPrompt()` | decides between "send only the new turn" and "replay the transcript" |
+| `toolPreamble()` / `extractCalls()` | tool calling emulation |
+| `completions()` | the `/v1/chat/completions` handler |
+
+### Request flow
+
+    client ──POST /v1/chat/completions──▶ completions()
+        pick site from `model`
+        Bridge.acquire(site, messages)   ── tab holding this history,
+                                            else an idle tab,
+                                            else a new tab (≤ --max),
+                                            else wait for a release
+        planPrompt()                     ── continue or fresh
+        Chat.ask(prompt)                 ── type, Enter, poll the DOM
+        ◀── JSON or SSE ──
+        Bridge.release()
+
+### Context handling
+
+OpenAI clients send the **whole message history with every request**. The
+bridge keeps, per tab, the exact message list the open chat holds
+(`chat.history`, including the assistant reply it just produced).
+
+- **Continuation:** if the request minus its last user turn equals a free
+  tab's history, line for line, the request goes to that tab and only the new
+  user turn is typed. The site's own conversation carries on.
+- **New context:** otherwise an idle tab is reset (`newChat()` navigates to
+  the site's home page, only if the tab is dirty) and the entire transcript is
+  flattened into one prompt (`System: … User: … Assistant:`).
+- A new context therefore needs no signal from the client: `/clear`, an edited
+  or rewound history, a different conversation, all simply fail to match.
+- After an error the tab's history is cleared, so the next request replays
+  the transcript instead of trusting a half-sent state.
+
+### Reply detection
+
+The reply text is read by querying the site's `reply` selector and taking the
+**last** match. A reply is *new* when the match count grew or its text
+differs from before the send. It is *finished* when the text stayed unchanged
+for `--idle` seconds. There is no portable "generation done" signal across
+sites, hence the idle timer.
+
+### Streaming
+
+`stream: true` yields an SSE chunk each time the reply text grows, but only
+for **append-only** growth. A rewrite of earlier text (some sites re-render
+markdown) waits until the text is append-only again.
+
+With tools, text streams until what could be the start of a tool call (a
+`{`, a fence, a `tool_call` label or tag, `<function`, DeepSeek's `<｜`,
+`WRITE_FILE:`, `PATCH_FILE:`); the calls follow as `tool_calls` deltas
+once the reply is whole. Such a reply cannot move to another site any more.
+When the client goes away (or `max_tokens` / `stop` ended a stream) the tab
+is navigated home, which stops the site's generation, and the request is not
+counted as a failure.
+
+### Tool calling (emulated)
+
+Web chats have no tool API. For a request with `tools`:
+
+1. On a fresh chat the first prompt is prefixed with `toolPreamble()`: the
+   tools are described, a worked example call is shown, and the model is told
+   to answer a call with only a fenced `tool_call` JSON block. Later requests
+   to the same chat get a short reminder (`TOOL_REMINDER`) appended instead.
+2. Tool results come back as `role: tool` messages and are flattened to
+   `[tool result]` lines; earlier assistant tool calls are re-rendered as the
+   same fenced blocks, so the model sees a consistent transcript.
+3. The reply is scanned by `extractCalls()` for top-level
+   `{"name":…, "arguments":…}` objects whose name is a declared tool, however
+   the page decorated them. Matches become `tool_calls` and
+   `finish_reason: "tool_calls"`.
+4. Calls can only be told apart once the reply is complete, so a streamed
+   request with tools gets the text before a possible call at once and the
+   calls at the end (see [Streaming](DESIGN.md#streaming)).
+
+Measured per site (doc/PROVIDERS.md): deepseek, qwen, gemini, kimi and mistral
+follow the protocol and passed a coding task; chatgpt (logged out), duck and
+deepai still ignore it, even with the worked example (duck sometimes obeys
+with the end-of-prompt reminder).
+
+### Chats the bridge creates
+
+A request that does not extend a tab's history starts a new chat, and every
+chat stays in the site's sidebar. **A session keeps its chat**: the open chat
+holds the start of the request when its history is the start of the request's
+messages, and what follows is new input, a user turn or the tool results of a
+tool round (several results arrive together); only that new part is typed into
+the page (`heldPrefix()` in `history.js`, `planPrompt()`). Before 2026-12-05
+only a request that ended with a user turn continued, so every tool round
+of an agent opened a new chat with the whole transcript. A new chat is still
+right when the history differs (an edited or dropped reply, another site or
+model, a compaction) or an assistant turn is in the new part. Measures: a tool result is not compared
+when matching history (a client that clips old results, like ollama-repl,
+keeps its chat); a site's `maxPrompt` (duck.ai: 16000 characters) is checked
+before sending and answered as `context_length_exceeded` (also listed as
+`max_prompt_chars` in `/v1/models`); every chat is recorded in
+`~/.cache/chat-bridge/chats.json`, and `chat-bridge.js chats` lists them per
+site (`chats forget [site]` drops the records). The bridge does not delete
+chats on the sites yet.
+
+### Naming the chats (decided 2026-12-05, built for deepseek, qwen, gemini and kimi)
+
+A chat the bridge creates is renamed in the site's sidebar to a **designator** the bridge can find again, so a person,
+the bridge and ollama-repl all point at the same chat without guessing from its first prompt (the sites title a chat
+after its first reply, so two chats look alike):
+
+- The title is `cb-<6 hex> <session name>`: the designator first (a narrow sidebar cuts the end), then the
+  `x-session-name` of the request, else its `x-session-id`, at most 24 characters. `cb-a3f9d2 qjs-lws`. The name is what
+  a person calls the session; `x-session-id` stays the key for routing and records, and need not be readable.
+- A title the bridge made follows the session name: a chat named without one, or whose session was renamed, is renamed
+  after its next reply. A title a client set (`/v1/conversations`) and the title of an adopted chat are left alone.
+- The rename runs once the first reply of a new chat is complete (the site titles the chat after that reply and would
+  overwrite an earlier rename). It drives the page like a person: hover the sidebar entry of the chat (the link whose
+  `href` holds the chat id of the URL, or the site's `rename.entry`), click its "..." button, click the menu item
+  Rename (`Edit chat name` on Kimi), type the title into the field, Enter (or click `rename.confirm`), then read the
+  sidebar entry back. Sidebar, menu, field and new title are waited for, since sites show them late. The composer is
+  never typed into, and a menu or dialog is closed when a step fails. Qwen's entries have no address, so the open
+  chat's entry is the highlighted one, and its field is a `textarea` in a dialog saved by "Confirm". A rename that
+  does not stick is tried again after the next reply, three times at most; it never fails the request.
+- Every chat is recorded in `~/.cache/chat-bridge/chats.json` as `{ site, url, created, id, session, title, renamed }`;
+  `chat-bridge.js chats` prints id, title and url, and `GET /v1/chats` returns the records, so a client finds the chat
+  of a session by its id or session without parsing a sidebar. Sites without a `rename` entry in their definition are
+  only recorded. `--no-rename` turns the rename off.
+- After a restart of the bridge a recorded chat is continued only by naming it (see [Binding a chat](DESIGN.md#binding-a-chat-decided-2026-12-25));
+  without the header the next request starts a new chat, since the history is not kept. Chats of the other sites are
+  not renamed.
+
+### Binding a chat (decided 2026-12-25)
+
+A client names the chat it wants with the request header `x-chat-bridge-chat: new | ID | URL`. Without the header
+nothing below applies. ID is the id in the chat's address or its `cb-xxxxxx` designator. `auto` models, and a URL of
+another site, are refused (400 `invalid_chat`).
+
+- `new` starts a chat and types the whole request, once. ID or URL opens that chat: its address, else (ID) the
+  sidebar. A named chat is never replaced by a new one and the history is never typed again
+- the new turn is every message after the last assistant message of the request; only that is typed
+- before typing, the last reply on the page must be that assistant message. A reply found earlier on the page means
+  newer turns (`chat_ahead`, they are in `error.turns`, assistant turns only), else `chat_mismatch`
+- a turn that was sent but never delivered (timeout, client gone, bridge restarted) is read from the page when the
+  same turn is asked again, not typed again. A client that closes a bound request does not stop the site
+- the answer names the chat: headers `x-chat-bridge-chat-id` and `-url`; a streamed answer also carries
+  `chat_bridge: { chat: { id, url }, warning }` in its last data chunk, since the address may not exist yet when the
+  headers go out. A failed rename or record is a warning (`x-chat-bridge-warning`), not an error
+- `x-chat-bridge-chat-name` is the chat's designator (`cb-a3f9d2`), sent once the chat is recorded, bound or not
+- saved per chat in `chats.json`: address, site model, and the last turn with the reply before and after it
+  (plain text)
+- a prompt the site refused (`prompt_not_accepted`, `rate_limit_exceeded`, login) is reported with `prompt_sent:
+  false` and typed again when asked again
+- deepseek keeps only the messages near the scroll position on the page: they are placed by the site's own key, and
+  the bridge scrolls back before it decides that a reply is not there
+- a chat the bridge did not create (bound by id or address without a record) is never renamed
+
+**Text a person left in the prompt box** (2026-12-26) is never typed over, sent along or navigated away from: the
+request fails with `input_busy`, header `x-chat-bridge-input-wait: SEC` waits that long for the box to empty first.
+A tab with such text is not taken for another chat, and stays open when the bridge exits.
+
+### Cached chats and conversations (decided 2026-12-25)
+
+`GET /v1/chats[?model=]` lists the recorded chats: `{ object: "list", data: [{ id, conversation, model, site, title,
+url, created, session, renamed, why? }] }`. `id`, `url` and `conversation` are all accepted by
+`x-chat-bridge-chat`. Records saved without ids get ids derived from the address.
+
+The same records in the shape of OpenAI's Conversations API (`id`, `object`, `created_at`, `metadata` of strings):
+
+| request | does |
+|---|---|
+| `POST /v1/conversations` | a record without a chat; its first request starts one. `items` are refused: they would have to be typed into a site |
+| `GET /v1/conversations/{id}` | metadata `model`, `title`, `url`, `session` and the client's own keys |
+| `POST /v1/conversations` with `metadata.url` | takes on the chat at that address |
+| `POST /v1/conversations/{id}` | stores metadata; a new `title` renames the chat on the site, `pinned: "true"/"false"` pins it. A failure there is `x-chat-bridge-warning` |
+| `DELETE /v1/conversations/{id}` | drops the record and its cached turns only; the chat stays on the site |
+| `GET /v1/conversations/{id}/items` | `limit`, `order` (desc), `after`: the chat's history as its page shows it |
+| `GET /v1/conversations/{id}/watch` | `after`, `wait`: the turns since a cursor, also those a person typed, see below |
+
+**Chats made by hand** (decided 2026-12-25). `{id}` is a `conv_` id, a `cb-` designator or the site's own chat id (the
+one in its address); a chat the bridge has no record of needs `?model=SITE` with it. Such a chat is opened, recorded
+as adopted and never renamed. To continue it, send the items back as `messages` with the new turn and name the chat in
+`x-chat-bridge-chat`; the last reply is checked as for any bound chat.
+
+Items are read from the page when `after` is not given (no message is sent), and paged from that copy after. If the
+browser is away the copy is served with a warning. A long chat is scrolled through, which takes a while (up to 4
+minutes); what could not be read is announced in `x-chat-bridge-warning`. Sites without a user selector give assistant turns only. Tool
+instructions the bridge added to a prompt are left out.
+
+Items are cached in `~/.cache/chat-bridge/items/`, one file per conversation, in plain text.
+
+**Watching a chat.** `GET /v1/conversations/{id}/watch?after=c_N&wait=SEC` (long poll, up to 300, default 60) answers
+`{ object: "list", data: [turn], cursor, has_more, input_held, generating }`. A turn is `{ id, seq, role, origin,
+content, chars, completed_at, replaces, flags }`; `origin` is `bridge` for what the bridge typed, else `user`. Start
+without `after` for the cursor of now, `after=c_0` for every turn the bridge saw; an unknown cursor is 410
+`cursor_expired` with the current one in `error.cursor`. Ids are given once and survive a restart. The last turn of a
+chat comes after it stayed unchanged for `x-chat-bridge-idle` seconds (5), an edited or regenerated one again with
+`replaces`. A completion of a named chat reports its two turns as `chat_bridge.turns: { user, assistant }`. The
+journal is in `~/.cache/chat-bridge/watch/`, plain text. Tried against the fake site only; rules in
+[doc/PLANNER.md](PLANNER.md) section 1.
+
+### What works per site (live, 2026-12-25)
+
+| site | bind, continue, `chat_ahead` | user turns | rename | pin |
+|---|---|---|---|---|
+| deepseek | tested | tested | tested (2026-12-28) | menu item seen, not run |
+| gemini | tested | tested | tested | menu item seen, not run |
+| chatgpt | tested | tested | no menu button found | no |
+| mistral | tested | tested | no menu button found | no |
+| qwen | tested | none | tested (2026-12-28) | tested (2026-12-28) |
+| kimi | tested | tested | worked once, failed once (no text field) | not tested |
+| deepai | tested | tested | no | no |
+| duck | not tested | none | not tested | not tested |
+
+History read from a hand-made or recorded chat (live, 2026-12-25): both sides on deepseek, gemini, chatgpt, kimi,
+mistral, qwen and deepai. Long chats: deepseek read whole (54 turns, about 200 s); chatgpt keeps only a window on the
+page and is joined while scrolling, checked on one chat of 8 turns; gemini and kimi kept everything in the chats
+looked at; mistral and qwen long chats are unchecked. duck is untested.
+
+With `--attach` and two browsers on one port (one on `127.0.0.1`, one on `::1`) use `--host '[::1]'` for the second.
+
+### Errors (decided 2026-12-25)
+
+Every failure has `error.code`, `error.phase` (`browser|login|find|verify|send|reply`), `error.prompt_sent` (true: the
+prompt reached the site, do not type it again, ask the same turn on the same chat to read the reply),
+`error.retry_after` (seconds, when known) and `error.chat` (`{ id, url }` or null). In a stream that already began it
+is an `error` data event.
+
+| code | status | meaning |
+|---|---|---|
+| `browser_unreachable` | 503 | nothing answers on the CDP port, or the connection dropped |
+| `login_required` | 401 | the site wants a login |
+| `page_changed` | 502 | prompt box not found, or an opened chat shows no reply |
+| `chat_not_found` | 404 | not at its address nor in the sidebar |
+| `chat_mismatch` | 409 | the chat's replies do not contain the client's last one |
+| `chat_ahead` | 409 | the chat has newer turns (`error.turns`) |
+| `invalid_chat` | 400 | unusable header value |
+| `no_browser` | 503 | the bridge's own browser cannot be used or started, the message says why |
+| `input_busy` | 409 | the prompt box holds text the bridge did not type; nothing is typed, `retry_after` 5 |
+| `context_length_exceeded` | 400 | prompt too long for the site |
+| `rate_limit_exceeded` | 429 | quota |
+| `reply_timeout` | 504 | no reply in time |
+| `reply_truncated` | 502 | bound requests only: still growing at the timeout |
+| `prompt_not_accepted`, `paid_site_blocked`, `payment_page_reached` | 502, 402, 402 | as before |
+| `bridge_error` | 502 | anything else |
+
+### Managing chats: `chats.js` (decided 2026-12-05)
+
+A JS API over CDP to list, create, select, rename and delete the chats of a site, the same calls for every site that
+has the function. It takes a CDP session (`{ send(method, params), eval(expression) }`, as the `CDP` class of
+`chat-bridge.js` or a `Chat`'s `.cdp`) and the site definition:
+
+    import { Chats } from './chats.js';
+    const chats = new Chats(cdp, SITES.qwen);
+    await chats.create();                    // fresh chat page, no id yet
+    /* ...send the first prompt, wait for the reply... */
+    const { id } = await chats.designate('qjs-lws');   // names it "cb-a3f9d2 qjs-lws" in the sidebar
+    await chats.select('cb-a3f9d2');         // later: back to that chat
+    await chats.delete('cb-a3f9d2');
+
+- A chat is addressed by `ref`: its designator (`cb-xxxxxx`, found in the sidebar titles), the site's chat id, or a
+  chat URL. A designator that matches two sidebar entries is an error (`ambiguous`), never a guess.
+- `list()` reads the rendered sidebar: `[{ id, designator, title, href, active }]` (what the sidebar has loaded; a long
+  history that is not scrolled in is not listed). Qwen's entries have no address in the DOM (`href` is null): the id
+  is read from the React data of the row, and `select` clicks the entry. `current()` is the open chat or null.
+- `create()` navigates to the site's start page. The site gives the chat its id only after the first prompt, so the
+  designator is set afterwards with `designate(session)`, which makes a new designator, renames the open chat to it
+  and returns `{ id, title }`.
+- `select(ref)` navigates to the chat and checks that the URL carries the chat id.
+- `rename(ref, title)` and `delete(ref)` drive the page like a person: hover the entry, click its "..." button, click
+  the menu item (Rename / Delete, also in German), type or confirm, then read the sidebar back. Every method answers
+  `{ ok, why? }` and never throws for a page that behaves differently. `rename`, `pin` and `delete` wait up to 8 s
+  for the sidebar, which a site may load after the page.
+- **Delete is guarded**: only a chat whose title holds a designator (one the bridge made) is deleted, unless
+  `{ force: true }` is passed, so a person's own chats are never removed by accident.
+- Per-site details are the `chats` entry of a site: `{ path (RegExp source of the chat URL path), entry (CSS of the
+  sidebar entries, default `a[href]`), more, field, save (the text field and save button of a rename dialog),
+  item: { rename, delete, confirm } }`; built-in defaults cover deepseek, qwen, kimi, gemini, chatgpt and mistral. Only
+  the fake site is tested end to end (`test/chats-run.sh`); on the live sites only `list()` and `current()` were checked
+  (read-only, 2026-12-05: deepseek, qwen, kimi, gemini), plus pin and unpin on qwen (2026-12-28); the other menus
+  and the delete confirmation are unverified (see TODO.md).
+
+### Refusals
+
+While waiting for a reply the bridge also watches the page. It reports, as
+OpenAI-style errors with a `Retry-After` header where a time is known:
+
+| situation | status / `error.code` | how it is detected |
+|---|---|---|
+| quota or rate limit used up | 429 `rate_limit_exceeded` | new page text (not there before the send, not part of the prompt) matches `LIMIT_RE`; reset time parsed from "in 3 Stunden" style text, else 15 min |
+| login wanted | 401 `login_required` | the tab moved to a login/auth path |
+| prompt never taken | 502 `prompt_not_accepted` | the input did not empty after four Enter presses |
+
+The unsent prompt is cleared from the input box. A site that refused is put
+on **cooldown** for the `Retry-After` time: later requests for it fail at
+once, without touching the browser. For `stream: true` the status is
+returned before any chunk, so a client sees a real HTTP error.
+ollama-repl uses this to fail over to another model.
+
+### Billing guard
+
+Nothing the bridge does can buy anything: it types into the prompt box and
+presses Enter. Still, three guards keep it that way.
+
+- **`billing` class per site.** `free` (the default) is a consumer chat that
+  costs money only if a human clicks Upgrade. `metered` is pay-as-you-go
+  credits or an API-style account (openrouter; aistudio and groq, if they
+  were adopted). A metered site is **refused unless the bridge runs with
+  `--allow-paid`**: requests get HTTP 402 `paid_site_blocked`, and `/v1/models`
+  lists it with `available: false, unavailable: "billing_guard"`, so
+  ollama-repl's rotation and failover skip it on their own.
+- **Enter only in the prompt box.** Before each Enter the bridge focuses the
+  prompt box and checks that it holds the focus; otherwise Enter could
+  activate a stray button (an Upgrade dialog). No focus, no Enter
+  (`prompt_not_accepted`).
+- **Payment pages.** If a send makes the tab move to a checkout, billing,
+  pricing, subscribe, upgrade, payment, purchase or plans path, the request
+  fails with 402 `payment_page_reached` and the site cools down for 5 minutes.

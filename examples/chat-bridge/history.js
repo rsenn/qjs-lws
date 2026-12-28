@@ -3,7 +3,7 @@
  * to chat-bridge.js, like tool-calls.js).
  *
  * A request carries the whole conversation; the open chat already holds its start, so only what is new is typed into
- * the page: a user turn, or the tool results of a tool round. See README.md, "Chats the bridge creates".
+ * the page: a user turn, or the tool results of a tool round. See doc/DESIGN.md, "Chats the bridge creates".
  */
 
 export const strip = c => (typeof c == 'string' ? c : (c ?? []).map(p => p.text ?? '').join(''));

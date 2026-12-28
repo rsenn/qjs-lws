@@ -1,5 +1,5 @@
 /**
- * chats: list, create, select, rename, pin and delete the chats of a chatbot site over CDP. See README.md, "Managing
+ * chats: list, create, select, rename, pin and delete the chats of a chatbot site over CDP. See doc/DESIGN.md, "Managing
  * chats". Imports only chat-name.js; takes any CDP session with send(method, params) and eval(expression).
  */
 import { chatId, idIn, newId } from './chat-name.js';

@@ -10,7 +10,7 @@
      <|DSML|invoke name=".."><|DSML|parameter name=".." string="true|false">   DeepSeek, doc/DEEPSEEK-TOOLCALL.md
    a call without the arguments its schema requires is dropped
 
-   WRITE_FILE: and PATCH_FILE: code blocks are calls too, see README.md "File blocks" */
+   WRITE_FILE: and PATCH_FILE: code blocks are calls too, see doc/SPEC.md "File blocks" */
 
 const ARG_KEYS = ['arguments', 'parameters', 'args', 'input'];
 

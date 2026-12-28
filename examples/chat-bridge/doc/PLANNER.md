@@ -19,7 +19,7 @@ Settled after the first draft:
 
 ## 0. The browser
 
-The bridge only uses its own browser, README.md, "The browser".
+The bridge only uses its own browser, USAGE.md, "The browser".
 
 ## 1. Chat watch
 

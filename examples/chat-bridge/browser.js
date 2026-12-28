@@ -1,6 +1,6 @@
 /**
  * The bridge's own browser: a Chrome with a profile directory of its own, found through the profile's lock or
- * started. A browser with any other profile is never used. See README.md, "The browser".
+ * started. A browser with any other profile is never used. See doc/USAGE.md, "The browser".
  */
 import { fetch } from '../../lib/fetch.js';
 import { exec, readlink, setTimeout, stat, open as openFd, close, O_WRONLY } from 'os';

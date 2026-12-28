@@ -2,7 +2,7 @@
 
 What each site behind the bridge actually does when driven through
 `chat-bridge.js`, measured on 2026-11-04 with the browser logged in as the
-author (all on free plans, EU, German UI). Design and spec: [README.md](../README.md).
+author (all on free plans, EU, German UI). Design: [DESIGN.md](DESIGN.md), spec: [SPEC.md](SPEC.md).
 Open work: [TODO.md](../TODO.md).
 
 Since 2026-11-19 the table below is no longer only prose: `rank` in the site
@@ -154,7 +154,7 @@ Looked at read-only on 2026-11-04 (nothing clicked or entered).
   listed 13 requests, 29.6k tokens and **$0.01 spent** (blended about $0.24
   per million tokens): the chat's default model is a paid one and the bridge's
   test prompts used it. Since then the bridge refuses metered sites unless
-  started with `--allow-paid` (see the Billing guard in the README). The page
+  started with `--allow-paid` (see the Billing guard in DESIGN.md). The page
   is a multi-model compare view with a first-run wizard, so it was not worth
   parsing the selected model.
 - **Qwen Chat and Alibaba Cloud are separate services.** `chat.qwen.ai` is a
@@ -216,3 +216,30 @@ preamble (chatgpt, duck, deepai): the harness should not give them tool work.
 No window is invented: `context` is `null` (the field is left out) until it
 is measured, except duck, whose stated prompt limit of 16000 characters gives
 a window of 16000 / 3.5 = 4571 tokens.
+
+## Sites
+
+Status as of 2026-11. "verified" = a prompt/reply round trip through `serve`.
+
+| site | status | notes |
+|---|---|---|
+| deepseek | verified | plain, streaming, tool calls |
+| qwen | verified | plain, streaming, tool calls |
+| gemini | verified | plain, streaming, tool calls (a replayed transcript is read as instructions) |
+| kimi | verified | plain, streaming, tool calls; EU users: `www.kimi.ai/chat` (not `kimi.com`) |
+| chatgpt | verified | logged in (free plan) since 2026-11-05; input `#prompt-textarea, #mobile-composer-prompt, div.ProseMirror`; chat only, ignores tools |
+| duck | verified (chat only) | needs the terms dialog accepted once by the user; ignores tools |
+| deepai | verified (chat only) | ignores tools; can sit in an image-edit mode |
+| openrouter | verified, **metered** | pay-as-you-go: refused unless `--allow-paid`; very slow stream |
+| mistral | verified (plain, multi-turn, streaming, tools) | free tier has a message limit; concurrency and a long stream untested because the limit was hit |
+| venice | skipped | no reply read in a test (anonymous use is rate-limited and gated) |
+| aistudio | skipped | free Gemini API key exists, and gemini is already covered |
+| groq | skipped | API playground behind a login, not a chat; groq has an OpenAI-compatible API |
+
+`mistral.ai/products/vibe` was also considered: it is a product page for a
+coding CLI, not a chat, so it has no entry.
+
+To add a site: open it logged in, find the prompt box and the element that
+holds one assistant reply (`eval` is made for this), add a `SITES` entry,
+then check plain, multi-turn, streaming and a tool request through `serve`.
+Prefer stable attributes (`data-*`, utility classes) over hashed class names.

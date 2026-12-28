@@ -1,6 +1,6 @@
 /**
  * attachments: the image, audio and file parts of OpenAI messages, as { name, mime, b64 } ready to be put into a
- * page's file input. See README.md, "Attachments".
+ * page's file input. See doc/SPEC.md, "Attachments".
  */
 import { fetch } from '../../lib/fetch.js';
 

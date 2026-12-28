@@ -7,7 +7,8 @@ Read it top to bottom once, then use the recipes (part 8) and the pitfalls
 
 | document | what it holds |
 |---|---|
-| [../README.md](../README.md) | usage, design, the HTTP specification |
+| [../README.md](../README.md), [../INDEX.md](../INDEX.md) | overview, which file does what |
+| [USAGE.md](USAGE.md), [DESIGN.md](DESIGN.md), [SPEC.md](SPEC.md) | options and browser, design, the HTTP specification |
 | [PROVIDERS.md](PROVIDERS.md) | what each site does and where it is quirky |
 | [HARNESS.md](HARNESS.md) | how ollama-repl reads the bridge like a gateway |
 | [PLANNER.md](PLANNER.md) | the contract of the phalanx web planner: browser, chat watch, limits |
@@ -87,7 +88,7 @@ module of this repository on `QUICKJS_MODULE_PATH`, and Chrome.
 
 **Browser.** The bridge only uses its own browser, a Chrome with a profile of
 its own (`--profile DIR`), which it starts at the first use and leaves running
-([README](../README.md), "The browser"). `--attach` takes the browser on
+([USAGE](USAGE.md), "The browser"). `--attach` takes the browser on
 `--host`:`--port` as it is instead, for example one you started by hand:
 
     google-chrome --remote-debugging-port=9222 \
@@ -576,7 +577,7 @@ The response header `x-chat-bridge-context` says which way a request went:
 Web chats have no tool API, so the contract is carried by text.
 
 **Asking.** A site with `fileBlocks` (deepseek) is also asked to write files and
-patches as `WRITE_FILE:` / `PATCH_FILE:` code blocks ([README](../README.md),
+patches as `WRITE_FILE:` / `PATCH_FILE:` code blocks ([SPEC](SPEC.md),
 "File blocks"). On a fresh chat `toolPreamble(tools, format)` goes in front of the
 first prompt. It tells the model it is the engine of an automated agent with no
 human reading, lists every tool (`name: description` and its JSON schema),
@@ -747,7 +748,7 @@ learned), `retry-after` on a refusal, and for a chat
 **Error mapping** (`REFUSALS`): `rate_limit` 429 `rate_limit_exceeded`, `login`
 401 `login_required`, `not_accepted` 502 `prompt_not_accepted`, `billing` 402
 `paid_site_blocked`, `payment_page` 402 `payment_page_reached`. The bridge's own
-failures are in `ERRORS`; the whole table is in the [README](../README.md),
+failures are in `ERRORS`; the whole table is in [DESIGN](DESIGN.md),
 "Errors". An unknown model is 404, bad input 400.
 
 ---
@@ -769,7 +770,7 @@ failures are in `ERRORS`; the whole table is in the [README](../README.md),
 5. Start `serve` and run `POST /v1/check` for the site, then
    `qjsm selftest.js --force NAME` to learn which of tools, image and audio work.
 6. Move the entry into `SITES`, give it a `rank` and `capabilities` from what
-   the selftest reported, and add a row to `PROVIDERS.md` and the README's site
+   the selftest reported, and add a row to `PROVIDERS.md` and the site
    table.
 
 ### A site's selector rotted
@@ -812,7 +813,7 @@ parser over asking harder in the prompt.
 
 Response: in `hdr()` inside `attempt()`. Request: read it at the top of
 `attempt()` (like `format`/`force`) or in the handler (like `over`). Put it
-in the tables of this document and in the README's HTTP section, and add a
+in the tables of this document and in the HTTP section of `SPEC.md`, and add a
 probe case to `test/probe.js`.
 
 ### Add an HTTP endpoint
@@ -938,6 +939,25 @@ tabs are shared, and a case that leaves a tab dirty only costs a navigation.
 on cooldown, which later steps (the shape test) rely on, and `selftest.js` runs
 on `fakename` precisely so it is not affected.
 
+### What the test scripts cover
+
+`test/browser.sh` checks the own-browser rule and `test/bind.sh` chat binding, both headless against the fake site;
+`test/chats-run.sh` checks `chats.js`. The unit tests are `qjsm test-X.js` (tool calls, history, chat names,
+attachments, watch).
+`bind.sh` also scripts that site (replies, limits, captcha, a person's turn, a fake clock read with `--clock FILE`),
+see [doc/PLANNER.md](PLANNER.md) section 6.
+
+`test/run.sh` runs the bridge against a fake chat site (`test/fake-site.html`)
+in a throwaway headless Chrome with its own profile and CDP port (9333), so
+your own browser is not touched. It checks `/v1/models` (also against a saved gateway entry, `test/shape.js`), the estimated `usage` and routing headers, a plain and a
+streamed reply, tool calls (nested and flat arguments), the refusals (prompt
+not taken: 502, daily limit: 429 with `Retry-After`) and a site whose layout
+changed. The site is added with `CHAT_BRIDGE_SITES=file.json`, a JSON object
+`{ name: { host, home, input, reply } }` merged over the built-in sites.
+Needs google-chrome (or `$CHROME`), qjsm, and `QUICKJS_MODULE_PATH` pointing at
+a `lws.so` build. `test/probe.js` is the part that talks to the bridge.
+`run.sh` also runs `selftest.js` against a page that behaves like a model (`fakename`). On the live sites, run it by hand against a bridge you started: `qjsm selftest.js [site...]` (see "Selftest"; `toolFormat` is set per site in the `CHAT_BRIDGE_SITES` file).
+
 ---
 
 ## 11. Project conventions
@@ -947,8 +967,8 @@ on `fakename` precisely so it is not affected.
   explain *why* and the failure a rule was learned from (the existing comments
   are the style guide; the `comment-style` skill formalizes it).
 - **Record the decision before the code.** A new behaviour, header, format or
-  default goes into `README.md` (specification) or `TODO.md` first, and is
-  corrected there if the code changes. The README must never describe
+  default goes into `doc/SPEC.md`, `doc/DESIGN.md` or `TODO.md` first, and is
+  corrected there if the code changes. The docs must never describe
   something other than what the code does.
 - **TODO.md** holds open threads and the Done list; update it in the same
   change. Bugs found on the way go to `examples/chat-bridge/BUGS`, in the format

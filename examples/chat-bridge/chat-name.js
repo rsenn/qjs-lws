@@ -1,6 +1,6 @@
 /**
  * chat-name: the designator a chat gets in the site's sidebar, so the bridge and its clients can find the chat again.
- * No imports of its own (installed next to chat-bridge.js, like history.js). See README.md, "Naming the chats".
+ * No imports of its own (installed next to chat-bridge.js, like history.js). See doc/DESIGN.md, "Naming the chats".
  */
 
 /** the chat id of a chat page URL: its ?chatID=, # part or last path segment, null for a site's home or a short segment */

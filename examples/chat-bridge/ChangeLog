@@ -1,5 +1,13 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* INDEX.md, doc/USAGE.md, doc/DESIGN.md, doc/SPEC.md: New. The last
+	three hold the sections moved out of README.md.
+
+	* README.md: condensed; how it fits together, where things are.
+	doc/PROVIDERS.md has the sites section, doc/HACKING.md the testing one.
+
+	* *.js, test/bind.sh, TODO.md, doc/PLANNER.md: point at the new places.
+
 	* chat-bridge.js (SITES, class Chat newChat, pickUi): pick.default, a
 	site's model for the plain site name, Qwen3.8-Max on qwen. pickUi
 	clicks the menu button again while no entry shows, it can come late.

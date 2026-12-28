@@ -140,6 +140,11 @@ fallback keeps applying uniformly; see the function's own doc comment
 in `js-utils.c` for the exact precedence and the reasoning about
 `js_is_prop_undefined()`'s intentionally narrower check.
 
+## Source indexes
+
+In `examples/chat-bridge/` read `INDEX.md` first. Update it when you add, move or remove a file or a
+function it names.
+
 ## Subproject TODO.md files
 
 Several subdirectories (e.g. `examples/ollama-repl/`) keep their own
