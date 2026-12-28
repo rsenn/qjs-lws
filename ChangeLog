@@ -1,5 +1,20 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/serve.js (serve): give the internal http and raw protocols names
+	no Sec-WebSocket-Protocol can hold, a client offering raw or http was
+	bound to them and never reached the websocket handlers. A mount naming
+	http still works.
+	Default maxHttpHeaderData to 16 KiB, a long URL was answered 414.
+	tests/unittests/test-serve-bun-compat.js: test both.
+	doc/js/bun.md: say so.
+	BUGS: serve-websocket-internal-subprotocol and serve-long-url-414
+	removed.
+
+	* patches/apply-patches.sh: apply every *.patch, not only 000*.patch,
+	0010 and 0011 were skipped.
+	tests/unittests/test-apply-patches.js: New.
+	BUGS: apply-patches-glob-skips-0010 removed.
+
 	* tests/unittests/test-fetch-keepalive-race.js: wait for the server to
 	report its port instead of 500 ms, under load the request was refused.
 	tests/unittests/fixtures/drop-second-request-server.py: pick a free

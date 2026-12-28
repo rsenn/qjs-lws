@@ -2,7 +2,7 @@
 
         generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] }); // no 127.0.0.1 in it
 
-- serve-other-methods-501 (lib/serve.js:1047): lws answers 501 to methods it does not know, such as PROPFIND, the handler never sees them. the parser of lws knows a fixed list of methods, so this needs a change there.
+- serve-other-methods-501 (lib/serve.js:1052): lws answers 501 to methods it does not know, such as PROPFIND, the handler never sees them. the parser of lws knows a fixed list of methods, so this needs a change there.
 
         // curl -X PROPFIND
 
@@ -18,18 +18,6 @@
 
         // ctest -j8 on a loaded machine
 
-- serve-long-url-414 (lib/serve.js:1047): a request line of 5000 characters is answered 414, the header buffer keeps the lws default of 4096, the maxHttpHeaderData option raises it. node and bun take 16 KiB.
-
-        // fetch(url + '/x?' + 'q'.repeat(5000))
-
 - h2-skint-logged-as-error (libwebsockets/lib/sansio/h2/ops-h2.c:1062): a client that pauses a large response makes the server log ERR skint, although running out of window is normal. a change there needs a patch of libwebsockets.
 
         // the request above with a pause of 1 s
-
-- serve-websocket-internal-subprotocol (lib/serve.js:1047): an upgrade offering the subprotocol raw or http is bound to the internal protocol of that name, so the websocket handlers never see it. confirmed over HTTP/1.1, two such upgrades were answered 101 and one of them opened no websocket.
-
-    new WebSocket('ws://127.0.0.1:3000/', 'raw')
-
-- apply-patches-glob-skips-0010 (patches/apply-patches.sh:39): the loop takes patches/000*.patch, so 0010 and 0011 are never applied by the script. found by reading it; nothing in the tree calls the script.
-
-    sh patches/apply-patches.sh libwebsockets $PWD/patches

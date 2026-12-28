@@ -1,5 +1,5 @@
 #!/bin/sh
-# Applies patches/000*.patch to the libwebsockets submodule checkout,
+# Applies patches/*.patch to the libwebsockets submodule checkout,
 # skipping any patch that's already present (so re-running this against an
 # already-patched tree - e.g. a local dev checkout that got these changes
 # applied by hand before the patch existed - is a no-op, not a failure).
@@ -15,7 +15,7 @@ fi
 
 cd "$SRC_DIR"
 
-for p in "$PATCH_DIR"/000*.patch; do
+for p in "$PATCH_DIR"/*.patch; do
   [ -e "$p" ] || continue
   name=$(basename "$p")
 
