@@ -382,7 +382,8 @@ start (an install sets it to the install time).
 `send`, `read` and `eval` go to a running bridge (`POST /v1/command`) instead of CDP, so one process drives the
 tabs. The port is `--listen`, else that of the last `serve` (`~/.cache/chat-bridge/serve.json`), else 8089. A
 `--port`, `--host` or `--profile` that is not the running bridge's browser keeps the command on CDP. `--idle` and
-`--timeout` are passed on.
+`--timeout` are passed on. With `--verbose` the command says on stderr which way it goes: the running bridge (port,
+pid), or CDP and why.
 
 `/v1/restart` and `/v1/command` need the header `x-chat-bridge-cli` and refuse an `Origin`: `eval` runs script in
 logged-in sessions, and a web page must not reach it.

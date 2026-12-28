@@ -63,7 +63,7 @@ import { restart } from './restart.js';
 import { buildTime, saveServe, savedPort, call, running, sameBrowser } from './instance.js';
 import { TextDecoder } from 'textcode';
 import { setTimeout, signal, SIGINT, SIGTERM, SIGUSR1, mkdir, remove, rename } from 'os';
-import { getenv, exit, loadFile, open as fopen } from 'std';
+import { getenv, exit, loadFile, open as fopen, err } from 'std';
 
 /* selectors verified live (2026-11) for deepseek, qwen, gemini, kimi,
    chatgpt (logged out layout), duck, deepai and openrouter. mistral too (answer part). 
@@ -2877,7 +2877,8 @@ Options:
                     open blank tab is navigated instead, because some browsers open a new window
                     for a created target
   --no-rename        serve: don't rename the tabs after the first reply
-  --verbose          log bodies uncut; serve without --log then logs to stderr instead of its
+  --verbose          send/read/eval: say on stderr whether a running bridge or CDP is used.
+                    Log bodies uncut; serve without --log then logs to stderr instead of its
                     default file: doc/LOGGING.md
   --log FILE         append the log lines to FILE (default: serve ~/.cache/chat-bridge/bridge.log,
                     every other command stderr)
@@ -3117,7 +3118,14 @@ async function main() {
   if(cmd == 'send' && !arg) throw new Error('send needs a prompt');
   const request = { cmd, arg, id: o.id, url: o.url, site: o.site, ...(o.given.has('idle') ? { idle: o.idle } : {}), ...(o.given.has('timeout') ? { timeout: o.timeout } : {}) };
   const server = await running(port);
-  if(!server || server.old || !sameBrowser(o, server)) return console.log(await command(bridge, request));
+  /* --verbose: which way the command goes */
+  const tell = text => o.verbose && (err.puts(`chat-bridge: ${text}\n`), err.flush());
+  if(!server || server.old || !sameBrowser(o, server)) {
+    const why = !server ? `no bridge serves port ${port}` : server.old ? `the bridge on port ${port} is too old to take commands` : `the bridge on port ${port} drives another browser`;
+    tell(`${why}, using CDP (${o.attach ? `${o.host}:${o.port}` : `own browser, profile ${o.profile}`})`);
+    return console.log(await command(bridge, request));
+  }
+  tell(`running bridge found on port ${port} (pid ${server.pid}), it does the ${cmd}`);
 
   /* opening the chat and the reply can both take the whole timeout */
   const answer = await call(port, '/command', request, (o.timeout * 2 + 60) * 1000);

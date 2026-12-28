@@ -72,6 +72,8 @@ is "a second serve does nothing" "already running on port $PORT" "$(cli --listen
 is "send goes to the running bridge" "[echo: first]" "[$(timeout 60 qjsm "$HERE/../chat-bridge.js" --url "$HOMEURL" send first 2>"$W/err")]"
 is "nothing typed by the command itself" "[]" "[$(grep 'send typed' "$W/err")]"
 ONE=$(urls | head -1)
+is "--verbose names the running bridge" "running bridge found on port $PORT" "$(timeout 60 qjsm "$HERE/../chat-bridge.js" --verbose --url "$ONE" read 2>&1 >/dev/null)"
+is "--verbose names CDP and why" "drives another browser, using CDP" "$(qjsm "$HERE/../chat-bridge.js" --verbose --attach --port "$CDP" --host localhost --url "$ONE" read 2>&1 >/dev/null)"
 is "read goes to it too" "echo: first" "$(timeout 60 qjsm "$HERE/../chat-bridge.js" --url "$ONE" read 2>&1)"
 is "its error is printed" "no recorded chat" "$(timeout 60 qjsm "$HERE/../chat-bridge.js" --id nothing read 2>&1)"
 is "another browser port stays on CDP" "send typed" "$(qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --host localhost --idle 1 --timeout 8 --url "$ONE" send second 2>&1)"

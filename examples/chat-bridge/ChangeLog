@@ -1,5 +1,9 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (main): --verbose tells on stderr whether send, read and
+	eval go to a running bridge or use CDP.
+	* test/instance.sh, doc/DESIGN.md: follow.
+
 	* chat-bridge.js (main): restart and status, as commands and as
 	POST /v1/restart and GET /v1/status. SIGUSR1 is ignored.
 	* test/bind.sh, doc/DESIGN.md, doc/USAGE.md: follow.
