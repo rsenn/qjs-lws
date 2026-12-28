@@ -44,10 +44,6 @@
 
     awk 'BEGIN { socket(2, 1, 6) }'
 
-- test-bind-shish-awk-fs (test/bind.sh:69): under shish, awk is a shell builtin that takes -F'\t' as the two characters backslash t instead of a tab (~/Sources/shish/src/builtin/extra/builtin_awk.c:164), so tab_url returns nothing, page() runs with an empty --url and shish test/bind.sh fails 30 checks.
-
-    shish -c 'printf "a\tb\n" | awk -F"\t" "{print NF}"'    (prints 1, gawk prints 2)
-
 - gemini-first-rename-no-item (chat-bridge.js:600): the first rename of a new gemini chat failed with "the menu has no Rename item" and worked after the next reply (bridge.log 2026-12-28 22:39), so a chat with one turn keeps gemini's own title and is not found by name.
 
     one request with a new x-session-name on gemini

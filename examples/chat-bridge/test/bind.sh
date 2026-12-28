@@ -1,9 +1,35 @@
 #!/bin/sh
 # Named chats, errors and the conversation endpoints against the fake site, in a throwaway headless Chrome.
 #
-#   examples/chat-bridge/test/bind.sh
+#   examples/chat-bridge/test/bind.sh [GROUP]
+#
+# Without GROUP the five groups of checks run side by side, each with its own Chrome, bridge, fake site,
+# state and ports (the default ones plus 0, 100, ... 400).
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
+
+if [ $# -eq 0 ]; then
+  SHELL_="$(readlink /proc/$$/exe 2>/dev/null)"
+  case $- in *x*) X=-x ;; *) X= ;; esac
+  OUT="$(mktemp -d)"
+  n=0 rc=0 pids=
+  trap 'rm -rf "$OUT"' EXIT
+  trap 'kill $pids 2>/dev/null; wait; exit 130' INT TERM
+  for g in chat tools page watch session; do
+    CDP_PORT=$((${CDP_PORT:-9335} + n)) SITE_PORT=$((${SITE_PORT:-18095} + n)) BRIDGE_PORT=$((${BRIDGE_PORT:-18096} + n)) \
+      "${SHELL_:-/bin/sh}" $X "$HERE/bind.sh" "$g" >"$OUT/$g" 2>&1 &
+    pids="$pids $!"
+    eval "pid_$g=$!"
+    n=$((n + 100))
+  done
+  for g in chat tools page watch session; do
+    eval "wait \$pid_$g" || rc=1
+    echo "== $g"
+    cat "$OUT/$g"
+  done
+  exit "$rc"
+fi
+
 CDP="${CDP_PORT:-9335}" SITE="${SITE_PORT:-18095}" BRIDGE="${BRIDGE_PORT:-18096}"
 W="$(mktemp -d)"
 PIDS=""
@@ -30,6 +56,7 @@ cleanup() {
   for _ in 1 2 3 4 5; do rm -rf "$W" 2>/dev/null && break; sleep 1; done
 }
 trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 URL="http://127.0.0.4:$SITE"
 cat > "$W/sites.json" <<JSON
@@ -66,8 +93,9 @@ start_bridge() {
 }
 stop_bridge() { kill "$BPID"; wait "$BPID" 2>/dev/null; BPID=; }
 # page SCRIPT: run it in the site's tab
-tab_url() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" list | awk -F'\t' -v s="$1" '$1 == s { print $2; exit }'; }
-page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --url "$(tab_url fakename)" eval "$1"; }
+# tab_url HOST: the address of the newest tab on 127.0.0.HOST
+tab_url() { curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg p "http://127.0.0.$1:$SITE/" '[.[] | select(.type == "page" and (.url | startswith($p)))][0].url // empty'; }
+page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --url "$(tab_url 4)" eval "$1"; }
 
 "${CHROME:-google-chrome}" --headless=new --remote-debugging-port="$CDP" --user-data-dir="$W/p" --no-first-run about:blank >"$W/chrome.log" 2>&1 &
 pids_add "$!"
@@ -102,6 +130,19 @@ u1='{"role":"user","content":"hello one"}'
 a1='{"role":"assistant","content":"echo: hello one"}'
 u2='{"role":"user","content":"hello two"}'
 a2='{"role":"assistant","content":"echo: hello two"}'
+api() {
+  path=$1
+  [ "$#" -gt 0 ] && shift
+  curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/conversations$path" "$@"
+}
+title_of() { page "JSON.parse(localStorage.getItem('fakechats')).find(c => c.id == '$1').title" | jq -r .; }
+box() { page "document.getElementById('prompt').value" | jq -r .; }
+draft() { page "document.getElementById('prompt').value = '$1'" >/dev/null; }
+now() { date +%s; }
+# a tab of the site for `page`, in a group that starts with it
+open_tab() { ask new false '[{"role":"user","content":"open a tab"}]'; }
+
+group_chat() {
 
 ask "" true "[$u1]"
 R=$(chats); check "a streamed request is recorded and named" '.[0].data | length == 1 and (.[0].title | startswith("cb-"))'
@@ -142,7 +183,7 @@ check "the same turn reads the reply" '.[0].choices[0].message.content | endswit
 R=$(typed); check "without typing it again" ". == [$N]"
 
 MUTE='{"role":"user","content":"[[mute]]"}'
-a4=$(jq -cn --arg c "$(seq -f 'w%02g' 30 | paste -sd' ')" '{role:"assistant",content:$c}')
+a4=$(jq -cn --arg c "$(printf 'w%02d\n' $(seq 30) | paste -sd' ')" '{role:"assistant",content:$c}')
 ask "$ID" true "[$H3,$M,$a4,$MUTE]" -H "x-chat-bridge-timeout: 2"
 check "reply_timeout" '.[0].error | .code == "reply_timeout" and .prompt_sent == true and .phase == "reply"'
 
@@ -168,11 +209,6 @@ start_bridge
 R=$(chats "?model=fakename"); check "/v1/chats?model=" '.[0] | .object == "list" and (.data | length == 2 and all(.id and .url and .model == "fakename" and .conversation))'
 R=$(chats "?model=nope"); check "unknown model" '.[0].error.code == "model_not_found"'
 CONV=$(chats | jq -r --arg u "$CURL" '.data[] | select(.url == $u) | .conversation')
-api() {
-  path=$1
-  [ "$#" -gt 0 ] && shift
-  curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/conversations$path" "$@"
-}
 R=$(api "/$CONV"); check "retrieve" '.[0] | .object == "conversation" and (.created_at | type) == "number" and .metadata.model == "fakename"'
 R=$(api "/$CONV/items?order=asc&limit=2"); check "items" '.[0] | .object == "list" and .has_more and .data[0].content[0] == {"type":"input_text","text":"hello one"} and .data[1].role == "assistant"'
 R=$(api "/$CONV" -d '{"metadata":{"title":"my own title","k":"v"}}'); check "update renames" '.[0].metadata | .title == "my own title" and .k == "v"'
@@ -191,6 +227,9 @@ R=$(api "/$NEW"); check "a created conversation gets its chat" '.[0].metadata.ur
 R=$(api "/$NEW" -X DELETE); check "delete" '.[0] == {"id":"'"$NEW"'","object":"conversation.deleted","deleted":true}'
 R=$(api "/$NEW"); check "gone" '.[0].error.code == "not_found"'
 
+}
+
+group_tools() {
 # a tool round: the page's call is recognised as the one the client holds
 TOOLS='"tools":[{"type":"function","function":{"name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}],'
 tool() { R=$(curl -s -m 60 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-chat-bridge-chat: $1" -d "{\"model\":\"fakename\",$TOOLS\"messages\":$2}"); H=$(tr -d '\r' <"$W/h"); }
@@ -218,7 +257,6 @@ ask new false '[{"role":"user","content":"[[title]] hello"}]'
 check "a chat title about a limit is no rate limit" '.[0].choices[0].message.content == "echo: [[title]] hello"'
 
 # the sidebar title follows the session name
-title_of() { page "JSON.parse(localStorage.getItem('fakechats')).find(c => c.id == '$1').title" | jq -r .; }
 named() { R=$(title_of "$1" | jq -R .); check "$3" '.[0] | test("^'"$2"'$")'; }
 ask new true "[$u1]" -H "x-session-name: sess-a" -H "x-session-id: key-1"
 SID=$(header x-chat-bridge-chat-id)
@@ -241,7 +279,7 @@ R=$(title_of "$TID" | jq -R .); check "an adopted chat ignores the session name"
 R=$(curl -s -m 60 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-session-name: dlg" -d "{\"model\":\"fakedialog\",\"messages\":[$u1]}")
 H=$(tr -d '\r' <"$W/h")
 DID=$(header x-chat-bridge-chat-name)
-dialog_page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --url "$(tab_url fakedialog)" eval "$1"; }
+dialog_page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --url "$(tab_url 6)" eval "$1"; }
 dialog_title() { dialog_page "JSON.parse(localStorage.getItem('fakechats'))[0].title + (document.querySelector('.qwen-chat-comp-item-rename-modal') ? ' [dialog open]' : '')"; }
 R=$(printf '%s' "$(header x-chat-bridge-warning)" | jq -R .); check "rename dialog: no warning" '. == [] or .[0] == ""'
 R=$(dialog_title); check "rename dialog: confirmed and closed" ".[0] == \"$DID\""
@@ -268,6 +306,10 @@ for m in deaf limit; do
   s1="$s1,{\"role\":\"user\",\"content\":\"[[$m]] [[once]] again\"},{\"role\":\"assistant\",\"content\":\"echo: [[$m]] [[once]] again\"}"
 done
 
+}
+
+group_page() {
+open_tab
 # a list that keeps only a window of the chat on the page
 page "localStorage.setItem('fakevirtual', 1)" >/dev/null
 stop_bridge
@@ -342,15 +384,13 @@ for t in $(curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg p ":$SITE/" '
   curl -s "http://127.0.0.1:$CDP/json/close/$t" >/dev/null
 done
 sleep 1
-T0=$(awk 'BEGIN { srand(); print int(systime()) }')
+T0=$(now)
 R=$(api "/$HCONV/items?order=asc&limit=2"); check "a slow history read is not cut" '.[0].data[0].content[0].text == "by hand one"'
-NOW=$(awk 'BEGIN { print int(systime()) }')
+NOW=$(now)
 R=$((NOW - T0)); check "it was slow" '.[0] >= 16'
 page "localStorage.removeItem('fakeboot')" >/dev/null
 
 # text a person left in the input box is never typed over, nor sent along
-box() { page "document.getElementById('prompt').value" | jq -r .; }
-draft() { page "document.getElementById('prompt').value = '$1'" >/dev/null; }
 # one tab, the bridge's
 curl -s -X PUT "http://127.0.0.1:$CDP/json/new?about:blank" >/dev/null
 for t in $(curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg p ":$SITE/" '.[] | select(.type == "page" and (.url | contains($p))) | .id'); do
@@ -377,9 +417,12 @@ draft ''
 ask "$DID" false "$D2"
 check "the same turn is typed once the box is free" '.[0].choices[0].message.content == "echo: draft two"'
 
+}
+
+group_watch() {
+open_tab
 # the fake page's control API (doc/PLANNER.md section 6) and the bridge's --clock
 control() { curl -s -X POST "$URL/control" -d "$1" >/dev/null; }
-turn() { ask "$DID" false "[{\"role\":\"user\",\"content\":\"draft one\"},{\"role\":\"assistant\",\"content\":\"echo: draft one\"},{\"role\":\"user\",\"content\":\"draft two\"},{\"role\":\"assistant\",\"content\":\"echo: draft two\"}$1]"; }
 control '{"replies":[{"match":"scripted","text":"as the script says","delay_ms":1500,"chunks":3}]}'
 ask new false '[{"role":"user","content":"a scripted one"}]'
 check "a scripted reply" '.[0].choices[0].message.content == "as the script says"'
@@ -425,8 +468,8 @@ person() { control "{\"user_turn\":\"$1\",\"chat\":\"$WID\"}"; }
 # said NAME: after the last cursor until the reply to NAME is in, all turns collected into R
 said() {
   all='[]'
-  end=$(($(awk 'BEGIN { print int(systime()) }') + 30))
-  while [ "$(awk 'BEGIN { print int(systime()) }')" -lt "$end" ]; do
+  end=$(($(now) + 30))
+  while [ "$(now)" -lt "$end" ]; do
     watch "after=$C&wait=10"
     C=$(cur)
     all=$(printf '%s\n%s' "$all" "$R" | jq -sc '.[0] + .[1].data')
@@ -442,8 +485,8 @@ R=$IDS; check "a completion says which turns it made" '.[0] | length == 2 and al
 watch 'after=c_0&wait=0'
 check "watch has them, typed by the bridge" ".[0].data | map(.id) == $IDS and map(.origin) == [\"bridge\",\"bridge\"] and map(.content[0].text) == [\"watch one\",\"echo: watch one\"]"
 watch ''; C=$(cur); check "without a cursor: the one of now" '.[0] | .data == [] and (.cursor | test("^c_[0-9]+$"))'
-T0=$(awk 'BEGIN { print int(systime()) }'); watch "after=$C&wait=3"; check "nothing new: empty after the wait" ".[0].data == [] and .[0].cursor == \"$C\""
-NOW=$(awk 'BEGIN { print int(systime()) }'); R=$((NOW - T0)); check "it waited" '.[0] >= 3 and .[0] < 8'
+T0=$(now); watch "after=$C&wait=3"; check "nothing new: empty after the wait" ".[0].data == [] and .[0].cursor == \"$C\""
+NOW=$(now); R=$((NOW - T0)); check "it waited" '.[0] >= 3 and .[0] < 8'
 watch 'after=c_5&wait=0'; check "unknown cursor" '.[0].error | .code == "cursor_expired" and (.cursor | test("^c_"))'
 
 person "a person asks"
@@ -475,8 +518,8 @@ watch ''; C=$(cur)
 (curl -s "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-chat-bridge-chat: $WID" -d '{"model":"fakename","messages":[{"role":"user","content":"quick"},{"role":"assistant","content":"echo: quick"},{"role":"user","content":"take your time"}]}' >"$W/slow.json") &
 SLOW=$!
 sleep 1.5
-T0=$(awk 'BEGIN { print int(systime()) }'); watch "after=$C&wait=1"; check "watch during a completion answers from the journal" '.[0].generating == true and .[0].data == []'
-NOW=$(awk 'BEGIN { print int(systime()) }'); R=$((NOW - T0)); check "on time" '.[0] <= 3'
+T0=$(now); watch "after=$C&wait=1"; check "watch during a completion answers from the journal" '.[0].generating == true and .[0].data == []'
+NOW=$(now); R=$((NOW - T0)); check "on time" '.[0] <= 3'
 wait "$SLOW"
 R=$(cat "$W/slow.json"); check "the completion was not held up" '.[0].choices[0].message.content == "done at last"'
 IDS=$(printf '%s' "$R" | jq -c '[.chat_bridge.turns | .user, .assistant]')
@@ -573,6 +616,10 @@ check "no user selector: each turn once" '.[0].data | map(.content[0].text) == [
 R=$(curl -s -X DELETE "http://127.0.0.1:$BRIDGE/v1/conversations/$WID"); check "delete drops the record" '.[0].deleted'
 R=$(ls "$HOME/.cache/chat-bridge/watch" | wc -l); check "and its journal, not the others" '.[0] >= 1'
 
+}
+
+group_session() {
+open_tab
 # nothing is typed before the page has started (fakeupload drops it then); an upload is checked before the prompt goes (see doc/SPEC.md, Attachments)
 PNG="data:image/png;base64,iVBORw0KGgo="
 upload() { R=$(curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -d "{\"model\":\"fakeupload\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"$1\"},{\"type\":\"file\",\"file\":{\"filename\":\"$2\",\"file_data\":\"$PNG\"}}]}]}"); }
@@ -582,6 +629,14 @@ upload "and this" stuck.png
 check "an upload that does not finish fails the request" '.[0].error | .code == "prompt_not_accepted" and .prompt_sent == false and (.message | contains("did not finish uploading stuck.png"))'
 R=$(curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -d '{"model":"fakeupload","messages":[{"role":"user","content":"[[sendfail]]"}]}')
 check "a send the page could not do is a refusal, not a timeout" '.[0].error | .code == "prompt_not_accepted" and .prompt_sent == false and (.message | contains("Send failed"))'
+
+# "new" starts a session over: the new chat is the one later requests of the name go into
+over() { ask "$1" false "$2" -H "x-session-name: over"; }
+over "" "[$u1]"; O1=$(header x-chat-bridge-chat-id)
+over new "[$u1]"; O2=$(header x-chat-bridge-chat-id)
+R=$(jq -n --arg a "$O1" --arg b "$O2" '$a != "" and $b != "" and $a != $b'); check "new starts another chat for the session" '.[0] == true'
+over "" "[$u1,$a1,$u2]"; O3=$(header x-chat-bridge-chat-id)
+R=$(jq -n --arg a "$O3" --arg b "$O2" '$a == $b'); check "the new chat is the chat of the session" '.[0] == true'
 
 # a session (x-session-name, no chat named): one chat and one tracked tab, see doc/DESIGN.md
 # the fake sidebar does not scroll: with the chats of the checks above, a new entry's menu is off the page
@@ -649,6 +704,8 @@ ask "" false "[$u1,$a1,$u2,$a1,$u1]" -H "x-session-name: again"
 R="\"$(target)\""; check "the session keeps its tab" ".[0] == \"$TAB\""
 R=$(n_tabs); check "no tab is added by the restart" ".[0] == $TABS"
 
+# a streamed reply, for the "~" lines of the log
+ask "" true "[$u1]" -H "x-session-name: streamed"
 # serve logs by default under $HOME, without the prompts
 LOG="$HOME/.cache/chat-bridge/bridge.log"
 for e in 'tab recorded' 'chat recorded' 'send typed' 'reply done' 'tab restart'; do
@@ -664,15 +721,21 @@ R=$(http_text 0 | grep -c 'records lost'); check "no prompt text outside the htt
 
 # the browser goes away
 BROWSER_PID=$(pids_first)
+CONV=$(chats | jq -r --arg id "$PID1" '[.data[] | select(.url | endswith($id))][0].conversation')
+api "/$CONV/items" >/dev/null
 kill "$BROWSER_PID"; wait "$BROWSER_PID" 2>/dev/null
-ask "$ID" false "[$u1,$a1,$u2]"
+ask "$PID1" false "[$u1,$a1,$u2]"
 check "browser_unreachable" '.[0].error | .code == "browser_unreachable" and .phase == "browser"'
-R=$(api "/$HCONV/items"); check "history from the copy without a browser" '.[0].data | length > 0'
+R=$(api "/$CONV/items"); check "history from the copy without a browser" '.[0].data | length > 0'
 kill "$BPID"
 for _ in $(seq 30); do kill -0 "$BPID" 2>/dev/null || break; sleep 0.2; done
 if kill -0 "$BPID" 2>/dev/null; then echo "FAIL the bridge does not exit without its browser"; kill -9 "$BPID"; rc=1; else echo "ok   the bridge exits without its browser"; fi
 wait "$BPID" 2>/dev/null
 BPID=
+
+}
+
+"group_$1"
 
 [ "$rc" -ne 0 ] && { echo "--- bridge log"; tail -20 "$W/bridge.log"; }
 exit "$rc"

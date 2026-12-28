@@ -1,5 +1,11 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* test/bind.sh: run five groups of checks side by side, each with its own
+	Chrome, bridge, site and ports, which takes 4 instead of 12 minutes.
+	bind.sh GROUP runs one of them. Find tabs with curl and jq, and use
+	nothing the awk and seq of shish lack.
+	* BUGS: remove test-bind-shish-awk-fs, fixed in shish.
+
 	* chat-bridge.js (completions): x-chat-bridge-chat: new with
 	x-session-name starts the session over: the new chat is named after it
 	and is its chat from then on, so a client can decline resuming.
