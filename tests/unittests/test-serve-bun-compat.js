@@ -93,6 +93,41 @@ await tests({
     await server.stop(true);
   },
 
+  async 'the protocols of serve() are not offered as websocket subprotocols'() {
+    let opened = 0;
+    const server = serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (req, server) => (server.upgrade(req) ? undefined : new Response('no', { status: 400 })),
+      websocket: { open: () => opened++, message() {} },
+    });
+    const file = '/tmp/qjs-lws-upgrade-internal.txt';
+
+    for(const name of ['raw', 'http']) {
+      const out = std.open(file, 'w');
+      const headers = ['Connection: Upgrade', 'Upgrade: websocket', 'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==', `Sec-WebSocket-Protocol: ${name}`];
+      const pid = os.exec(['curl', '-s', '-i', '-N', '--http1.1', '-m', '1', ...headers.flatMap(h => ['-H', h]), `http://127.0.0.1:${server.port}/`], { block: false, stdout: out.fileno() });
+
+      out.close();
+      while(os.waitpid(pid, os.WNOHANG)[0] == 0) await sleep(20);
+
+      assert((std.loadFile(file) ?? '').startsWith('HTTP/1.1 101'), `${name} is accepted`);
+      os.remove(file);
+    }
+
+    assertEquals(opened, 2, 'both reach the websocket handlers');
+    await server.stop(true);
+  },
+
+  async 'a url of 15000 characters is served'() {
+    const server = serve({ port: 0, hostname: '127.0.0.1', fetch: req => new Response(String(new URL(req.url).searchParams.get('q').length)) });
+    const res = await fetch(`http://127.0.0.1:${server.port}/x?q=${'q'.repeat(15000)}`, { h2: false });
+
+    assertEquals(res.status, 200);
+    assertEquals(await res.text(), '15000');
+    await server.stop(true);
+  },
+
   async 'Response(Blob): body, text and content-type'() {
     await needs('blob');
     const r = new Response(new Blob(['xyz'], { type: 'text/plain' }));

@@ -4,8 +4,7 @@
 
 - [ ] test-fetch-idle-gap-hang: the 61 s hang did not reproduce and its cause is unknown. Its server now logs how
   far each request got, so the next failure should be read from the test output first.
-- [ ] BUGS entries left: a libwebsockets change (certificate alt names, PROPFIND 501), flaky tests, serve()
-  answering 414 to a long url, the raw/http websocket subprotocol.
+- [ ] BUGS entries left: a libwebsockets change (certificate alt names, PROPFIND 501), flaky tests.
 - [ ] bug hunt of 2026-12-27, not probed in depth: WebSocket over TLS and h2, UDP, backpressure under load, the CLI of
   serve.js.
 - [ ] connection reuse of the client side, httpClient() and fetch() (targets: doc/js/fetch-connections.md, tests: tests/client/). Done: scenarios, OpenAIClient baseline (phalanx/tests/net/), the fetch() pool, abort, cancel and exit. Open: idle connections of fetch() close after 5 s (T2), httpClient() on a context of the caller still awaits response headers 15 s unless it sets timeoutSecs (T5). The migration of phalanx from httpClient() to fetch() is dropped.

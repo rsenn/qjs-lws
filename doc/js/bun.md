@@ -49,6 +49,10 @@ Not from Bun, additive (documented in `serve()`'s own doc comment,
 - No callback at all -> `serve()` returns an async-iterable instead
   (`for await(const x of serve({port}))`) - a lower-level escape hatch,
   not part of Bun's API.
+- A request line with its headers may be 16 KiB, as in Bun and node;
+  `options.maxHttpHeaderData` changes it (lws caps it at 32 KiB).
+- The protocols `serve()` registers for itself cannot be named in
+  `Sec-WebSocket-Protocol`.
 - `options.raw` - non-HTTP-looking raw TCP connections on the same port.
 - `options.mounts`/`options.protocols` - drop to lws's own mount/protocol
   config directly when the high-level API isn't enough.
