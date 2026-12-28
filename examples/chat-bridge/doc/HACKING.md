@@ -10,6 +10,7 @@ Read it top to bottom once, then use the recipes (part 8) and the pitfalls
 | [../README.md](../README.md) | usage, design, the HTTP specification |
 | [PROVIDERS.md](PROVIDERS.md) | what each site does and where it is quirky |
 | [HARNESS.md](HARNESS.md) | how ollama-repl reads the bridge like a gateway |
+| [DEEPSEEK-TOOLCALL.md](DEEPSEEK-TOOLCALL.md) | DeepSeek's tool-call markup, what leaks, which parsers read it |
 | [../TODO.md](../TODO.md) | open work and decisions, newest threads on top |
 
 Everything below refers to functions and files by name, not by line number,
