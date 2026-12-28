@@ -133,18 +133,19 @@ learn the code. See [part 10](#10-testing).
 ## 3. Driving a page by hand
 
 Before reading any code, do by hand what the bridge does. The CLI commands
-(`list`, `eval`, `send`, `read`) attach to an **already open tab** of a site
-and expose the primitives.
+(`list`, `eval`, `send`, `read`) expose the primitives. `eval`, `send` and `read`
+name their chat with `--url URL` or `--id NAME`: a tab that shows it is used, else
+one is opened.
 
     qjsm chat-bridge.js list
     # deepseek   https://chat.deepseek.com/a/chat/s/...   DeepSeek
-    qjsm chat-bridge.js --site deepseek eval 'document.title'
-    qjsm chat-bridge.js --site deepseek eval 'location.href'
+    qjsm chat-bridge.js --url https://chat.deepseek.com/ eval 'document.title'
+    qjsm chat-bridge.js --url https://chat.deepseek.com/ eval 'location.href'
 
 `eval` runs `Runtime.evaluate` with `awaitPromise` and `returnByValue`, so any
 expression whose value is JSON-serializable works, including async ones:
 
-    qjsm chat-bridge.js --site deepseek eval '[...document.querySelectorAll("textarea")].map(e => e.id + ":" + e.offsetParent)'
+    qjsm chat-bridge.js --url https://chat.deepseek.com/ eval '[...document.querySelectorAll("textarea")].map(e => e.id + ":" + e.offsetParent)'
 
 ### The two selectors every site needs
 
@@ -172,8 +173,8 @@ duplicate inputs (mobile layouts) must not be picked.
 final text. `read` prints the latest reply without sending. Use `send` on a
 throwaway chat:
 
-    qjsm chat-bridge.js --site deepseek send 'Reply with the single word: pong'
-    qjsm chat-bridge.js --site deepseek read
+    qjsm chat-bridge.js --url https://chat.deepseek.com/ send 'Reply with the single word: pong'
+    qjsm chat-bridge.js --url https://chat.deepseek.com/a/chat/s/... read   # the address `list` shows
 
 ### Using a site that is not built in
 
@@ -192,7 +193,7 @@ route to a real site):
       }
     }
 
-    CHAT_BRIDGE_SITES=./sites.json qjsm chat-bridge.js --site mysite send 'pong?'
+    CHAT_BRIDGE_SITES=./sites.json qjsm chat-bridge.js --url https://chat.example.com/ send 'pong?'
 
 Open the site in the profile's browser first, log in, then try `send`.
 Everything in [part 8](#8-recipes), "Add a site", builds on this.
@@ -219,7 +220,7 @@ it).
 | `attachments.js` | image, audio, file parts of OpenAI messages to `{ name, mime, b64 }` |
 | `selftest.js` | a client that exercises a running bridge: chat continuity, tools, image, audio |
 | `test-*.js` | unit tests, runnable with `qjsm test-X.js` |
-| `test/` | `run.sh` (end-to-end on a fake site), `bind.sh` (named chats and watch), `browser.sh` (the own browser), `chats-run.sh`, `probe.js`, `shape.js`, `test-chats.js`, `fake-site.html`, `fake-*-server.js` |
+| `test/` | `run.sh` (end-to-end on a fake site), `bind.sh` (named chats and watch), `cli.sh` (send/read/eval), `browser.sh` (the own browser), `chats-run.sh`, `probe.js`, `shape.js`, `test-chats.js`, `fake-site.html`, `fake-*-server.js` |
 | `doc/` | this file, `PROVIDERS.md`, `HARNESS.md`, `PLANNER.md`, `DEEPSEEK-TOOLCALL.md` |
 
 `history.js`, `chat-name.js`, `tool-calls.js` and `attachments.js` have no
@@ -762,7 +763,7 @@ failures are in `ERRORS`; the whole table is in [DESIGN](DESIGN.md),
    matches only assistant messages. Check that the last match grows while the
    model answers and that a copy button's text does not pollute it.
 3. Put an entry in a JSON file and run
-   `CHAT_BRIDGE_SITES=./site.json qjsm chat-bridge.js --site NAME send 'Reply with the single word: pong'`.
+   `CHAT_BRIDGE_SITES=./site.json qjsm chat-bridge.js --url HOME-URL send 'Reply with the single word: pong'`.
 4. Fix what breaks. Common: the site needs a terms dialog accepted by you once;
    the prompt is typed but never sent (the box keeps its text; check what the
    page expects, see the notes in `PROVIDERS.md`); the reply selector also matches the user bubble.
@@ -904,6 +905,7 @@ chat stage catches exactly that regression.
 | the whole bridge against a fake site | `test/run.sh` (needs `google-chrome` or `$CHROME`) |
 | the chat-management module | `test/chats-run.sh`, `qjsm test/test-chats.js` |
 | named chats, conversations, watch | `test/bind.sh` |
+| `send`/`read`/`eval` with `--id`/`--url` | `test/cli.sh` |
 | finding and starting the own browser | `test/browser.sh` |
 | a real bridge against real sites | `qjsm selftest.js [--force] [site...]` |
 

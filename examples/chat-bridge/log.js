@@ -12,11 +12,11 @@ let full = false; /* --verbose: payload blocks are not cut */
 let day = ''; /* date of the last date line */
 
 /* opens the destination. throws if FILE cannot be opened, so a wrong path shows at start */
-export function setLog({ verbose = false, file = null } = {}) {
+export function setLog({ verbose = false, file = null, stderr = false } = {}) {
   if(fd !== null && fd !== 2) fs.closeSync(fd);
   /* numeric flags: with 'a', qjsm ignores the mode */
   const { O_WRONLY, O_CREAT, O_APPEND } = fs.constants;
-  fd = file ? fs.openSync(file, O_WRONLY | O_CREAT | O_APPEND, 0o600) : verbose ? 2 : null;
+  fd = file ? fs.openSync(file, O_WRONLY | O_CREAT | O_APPEND, 0o600) : verbose || stderr ? 2 : null;
   full = !!verbose;
   day = '';
 }

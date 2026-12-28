@@ -10,6 +10,8 @@ files, reply polling) comes later.
   `--log FILE` names another file; `--verbose` alone writes to stderr instead. A default file that cannot be opened
   only warns, a named one fails the start. Decided 2026-12-28: a bridge started by a parent has nowhere else to
   leave a trace.
+- Every other command logs to stderr, so stdout stays the command's own output, and writes a file only with
+  `--log FILE`. Only `serve` writes `bridge.log` by itself (decided 2026-12-28).
 - Lines go to stderr or FILE: `10:15:02.123 tab claimed target=A1 site=qwen session=phalanx`: local time,
   category, event, `key=value` pairs. A `---- 2026-12-28 ----` line gives the date (at start and when it changes).
   Categories: `route`, `tab`, `chat`, `send`, `reply`, `error`, `http`.

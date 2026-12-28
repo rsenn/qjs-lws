@@ -25,7 +25,7 @@ Task -> files:
 - the bridge's browser: browser.js, test/browser.sh
 - logging: log.js, one line per event, off until --verbose/--log: doc/LOGGING.md
 - the client's HTTP traffic in the log: http-log.js httpLogged(), logChunk() (called in chat-bridge.js completions, emit)
-- run the tests: test/run.sh (bridge against a fake site), test/bind.sh, test/chats-run.sh; `qjsm test-<name>.js`
+- run the tests: test/run.sh (bridge against a fake site), test/bind.sh, test/cli.sh (send/read/eval), test/chats-run.sh; `qjsm test-<name>.js`
 - known defects, open work: BUGS, TODO.md
 
 Files:
@@ -43,5 +43,6 @@ restart.js 29 - restart in place on SIGUSR1
 test/run.sh 82 - main test: bridge, fake site, headless Chrome
 test/probe.js 329 - the checks run.sh makes against the bridge
 test/bind.sh 550 - named chats, errors, conversations
+test/cli.sh 61 - send/read/eval with --id and --url
 test/fake-site.html 367 - the fake chat site, behaviour by query flags
 test/shape.js 46 - answer fields match a saved gateway

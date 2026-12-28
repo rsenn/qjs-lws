@@ -389,6 +389,9 @@ The log is read directly with `tail` and `less`, so the file itself is readable 
 then its payload indented, unescaped, and cut when long. Only `--verbose` keeps everything, so only such a log can
 replay a run.
 
+Only `serve` writes `~/.cache/chat-bridge/bridge.log`; every other command logs to stderr unless `--log FILE` is
+given (decided 2026-12-28).
+
 Switch, destination and line format: LOGGING.md.
 
 ## Tracking by session and model (decided 2026-12-28)
@@ -406,3 +409,15 @@ holds one chat titled `phalanx`. A first request of a pair:
 
 A tab taken over is the person's: the bridge never closes or blanks it. Limit: only the entries the sidebar has
 rendered are searched. With `auto` and a failover the pair is that of the site asked (not discussed, as before).
+
+## Naming the chat of send, read and eval (decided 2026-12-28)
+
+`send`, `read` and `eval` act on one chat, so the command line has to name it: exactly one of `--id NAME` or
+`--url URL`. "The first open tab of a site" is not used any more, because with several sessions it typed into
+whatever chat happened to be first.
+
+- `--url URL`: the site is the URL's host; a host no site has, or another `--site`, is an error.
+- `--id NAME`: a recorded chat by its `cb-xxxxxx`, `conv_` id, chat id, title, label or session, exact match,
+  narrowed by `--site`. Several matches are an error that lists their URLs. A name with no record needs `--site`:
+  it is opened at its chat address if it is an id, else picked from the sidebar by its title.
+- An open tab already showing the chat is used as it is. Otherwise a tab is opened for it and left open.

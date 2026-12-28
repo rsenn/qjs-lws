@@ -18,7 +18,7 @@ puts `chat-bridge` in `bin/`. The bridge starts a browser of its own at first
 use (profile `~/.chat-bridge-profile`): log in to the sites in it once.
 
     qjsm chat-bridge.js serve              # OpenAI-style server on 127.0.0.1:8089
-    qjsm chat-bridge.js send "prompt"      # type, submit, print the reply
+    qjsm chat-bridge.js --id NAME send "prompt"      # type, submit, print the reply
     qjsm chat-bridge.js check [site...]    # selector self-test of the running bridge
 
 All commands and options: [doc/USAGE.md](doc/USAGE.md).

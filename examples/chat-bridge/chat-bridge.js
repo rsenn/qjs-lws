@@ -4,12 +4,13 @@
  * the command line or as an OpenAI-compatible HTTP endpoint.
  *
  * Usage: qjsm chat-bridge.js [options] serve            OpenAI-style server
- *        qjsm chat-bridge.js [options] send "prompt"    type, submit, print
- *        qjsm chat-bridge.js [options] read             print latest reply
- *        qjsm chat-bridge.js [options] eval "expr"      raw Runtime.evaluate
+ *        qjsm chat-bridge.js CHAT send "prompt"         type, submit, print
+ *        qjsm chat-bridge.js CHAT read                  print latest reply
+ *        qjsm chat-bridge.js CHAT eval "expr"           raw Runtime.evaluate
+ *        CHAT is --id NAME or --url URL
  *        qjsm chat-bridge.js list                       list page tabs
  *
- * Options: --site NAME (deepseek|qwen|gemini|kimi|chatgpt|duck|deepai|openrouter|mistral, default: first open)
+ * Options: --site NAME (deepseek|qwen|gemini|kimi|chatgpt|duck|deepai|openrouter|mistral, the site of --id)
  *   --profile DIR (the bridge's own browser, ~/.chat-bridge-profile, or
  *   CHAT_BRIDGE_PROFILE)  --port N (its CDP port if it has to be started, 9222,
  *   or the next free one)  --attach (use the browser on --host:--port as it
@@ -1110,6 +1111,29 @@ function resolveChat(value, name) {
   return { url: chatAddress(site, value), ref: value, conv: null };
 }
 
+/* { name (site), url (null: in the sidebar), ref } of the chat named by --url or --id */
+function chatTarget({ id, url, site }) {
+  if(!id == !url) throw new Error('name the chat with one of --id NAME or --url URL');
+  if(site && !ACTIVE[site]) throw new Error(`unknown site ${site}`);
+
+  if(url) {
+    let host;
+    try {
+      host = new URL(url).host;
+    } catch(e) {}
+    const name = Object.keys(ACTIVE).find(n => ACTIVE[n].host == host);
+    if(!name) throw new Error(`--url ${url}: no site has this host`);
+    if(site && site != name) throw new Error(`--url ${url} is a chat of ${name}, not of ${site}`);
+    return { name, url, ref: url };
+  }
+
+  const found = loadChats().filter(c => c.url && ACTIVE[c.site] && (!site || c.site == site) && [recordId(c), convId(c), chatId(c.url), c.title, c.label, c.session].includes(id));
+  if(found.length > 1) throw new Error(`--id ${id} names ${found.length} chats, use --url:\n${found.map(c => `  ${c.url}`).join('\n')}`);
+  if(found.length) return { name: found[0].site, url: found[0].url, ref: found[0].title ?? recordId(found[0]) };
+  if(!site) throw new Error(`no recorded chat "${id}" (see: chats); --site NAME looks for it on that site`);
+  return { name: site, url: chatAddress(ACTIVE[site], id), ref: id };
+}
+
 /* the address of a chat id on a site, null if the site table has no pattern or `id` is none (a title, say) */
 const chatAddress = (site, id) => (site.chat && /^[\w-]{6,}$/.test(id) && /\d/.test(id) && !id.startsWith('cb-') ? site.chat.replace('{id}', id) : null);
 
@@ -1320,7 +1344,6 @@ class Stats {
 }
 
 class Bridge {
-  chats = new Map(); /* tab id -> Chat */
   pool = new Map(); /* site name -> Chat[] of tabs we own */
   opening = new Map(); /* site name -> tabs being created */
   waiters = [];
@@ -1498,12 +1521,21 @@ class Bridge {
     return new Chat(site, cdp, this.o);
   }
 
-  /* an already open tab of the site (CLI commands) */
-  async chat(name) {
-    const tab = (await this.tabs()).find(t => (this.siteOf(t) ?? [])[0] == name || (!name && this.siteOf(t)));
-    if(!tab) throw new Error(`no open tab for ${name ?? 'any known site'} (see: list)`);
-    let chat = this.chats.get(tab.id);
-    if(!chat || chat.cdp.closed) this.chats.set(tab.id, (chat = await this.attach(tab, this.siteOf(tab)[1])));
+  /* a tab on the chat a CLI command names with --url or --id: one that shows it, else a new one */
+  async target({ id, url, site }) {
+    const t = chatTarget({ id, url, site });
+    const want = t.url && chatId(t.url);
+    const tab = (await this.tabs()).find(x => (this.siteOf(x) ?? [])[0] == t.name && (x.url == t.url || (want && chatId(x.url) == want)));
+    if(tab) return this.attach(tab, ACTIVE[t.name]);
+    const chat = await this.open(t.name);
+    /* a site's home or another page that is no chat: nothing to look for in the sidebar */
+    if(t.url && !want) {
+      await chat.cdp.send('Page.navigate', { url: t.url });
+      await sleep(800);
+      return chat;
+    }
+    await chat.openChat(t.url, t.ref);
+    await settledTurns(chat, turns => turns.length > 0);
     return chat;
   }
 
@@ -2801,9 +2833,10 @@ Usage: qjsm chat-bridge.js [options] COMMAND [arg]
 Commands:
   serve                    OpenAI-style server on 127.0.0.1 (--listen), run until killed; SIGUSR1 restarts it in
                            place (same PID and port) once the replies in flight are done
-  send "prompt"            open/create a chat, type the prompt, print the reply
-  read                     print the latest reply on the chat page
+  send "prompt"            type the prompt into the chat, print the reply
+  read                     print the latest reply of the chat
   eval "expr"              raw Runtime.evaluate on the chat page
+                           (these three need --id or --url)
   list                     list the browser's tabs: site, url, title
   check [site ...]        ask the running bridge (/v1/check) to probe a site with a real prompt and
                           print stage, timing and result; default: every site that can be asked now
@@ -2813,8 +2846,11 @@ Commands:
   help                     this text
 
 Options:
-  --site NAME        chat/eval/read/send/list on this site; serve routes by model name
-                    (deepseek|gemini|qwen|kimi|chatgpt|duck|deepai|openrouter|mistral, default: first open)
+  --id NAME          send/read/eval: the chat by name: cb-xxxxxx, conv_ id, chat id, title or session
+                    (with --site, also a chat the bridge has no record of)
+  --url URL          send/read/eval: the chat by its address
+  --site NAME        send/read/eval: the site of --id; serve routes by model name
+                    (deepseek|gemini|qwen|kimi|chatgpt|duck|deepai|openrouter|mistral)
   --profile DIR      the bridge's own browser profile (default ~/.chat-bridge-profile, or CHAT_BRIDGE_PROFILE)
   --port N           the browser's CDP port, if it has to be started (default 9222, or the next free one)
   --host H           CDP host (default 127.0.0.1); a browser on another host cannot be started from here, so it implies --attach
@@ -2831,9 +2867,10 @@ Options:
                     open blank tab is navigated instead, because some browsers open a new window
                     for a created target
   --no-rename        serve: don't rename the tabs after the first reply
-  --verbose          serve: log bodies uncut; without --log, log to stderr instead of the
+  --verbose          log bodies uncut; serve without --log then logs to stderr instead of its
                     default file: doc/LOGGING.md
-  --log FILE         serve: append the log lines to FILE (default ~/.cache/chat-bridge/bridge.log)
+  --log FILE         append the log lines to FILE (default: serve ~/.cache/chat-bridge/bridge.log,
+                    every other command stderr)
 
 Environment:
   CHAT_BRIDGE_PROFILE      same as --profile
@@ -2841,7 +2878,7 @@ Environment:
 `;
 
 function parseArgs(argv) {
-  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, clock: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, rest: [] };
+  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, id: null, url: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, clock: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, rest: [] };
   const num = new Set(['port', 'listen', 'max', 'idle', 'timeout', 'maxReplay']);
   for(let i = 0; i < argv.length; i++) {
     if(argv[i] == '--help' || argv[i] == '-h') {
@@ -2888,6 +2925,8 @@ async function main() {
   if(!cmd) throw new Error('usage: qjsm chat-bridge.js [options] serve|send|read|eval|list|check|chats|help [arg]');
 
   clockFile = o.clock;
+  /* serve picks its own destination below */
+  if(cmd != 'serve') setLog({ verbose: o.verbose, file: o.log ?? null, stderr: true });
   const bridge = new Bridge(o);
 
   if(cmd == 'chats') {
@@ -3019,7 +3058,8 @@ async function main() {
     return new Promise(() => {}); /* run until killed */
   }
 
-  const chat = await bridge.chat(o.site);
+  if(!['send', 'read', 'eval'].includes(cmd)) throw new Error(`unknown command ${cmd}`);
+  const chat = await bridge.target(o);
   if(cmd == 'eval') console.log(JSON.stringify(await chat.cdp.eval(arg), null, 2));
   else if(cmd == 'read') console.log((await chat.readReply()).text);
   else if(cmd == 'send') {
@@ -3027,7 +3067,7 @@ async function main() {
     let text = '';
     for await (const t of chat.ask(arg)) text = t;
     console.log(text);
-  } else throw new Error(`unknown command ${cmd}`);
+  }
 }
 
 main().then(

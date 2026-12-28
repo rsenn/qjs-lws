@@ -3,17 +3,22 @@
 ## Usage
 
     qjsm chat-bridge.js [options] serve            OpenAI-style server
-    qjsm chat-bridge.js [options] send "prompt"    type, submit, print
-    qjsm chat-bridge.js [options] read             print latest reply
-    qjsm chat-bridge.js [options] eval "expr"      raw Runtime.evaluate
+    qjsm chat-bridge.js CHAT send "prompt"         type, submit, print
+    qjsm chat-bridge.js CHAT read                  print latest reply
+    qjsm chat-bridge.js CHAT eval "expr"           raw Runtime.evaluate
     qjsm chat-bridge.js list                       list page tabs
     qjsm chat-bridge.js chats [forget [site]]      list (or drop the records of) the bridge's chats
     qjsm chat-bridge.js tabs                       which tab has which session's chat
     qjsm chat-bridge.js check [site...]            selector self-test of the running bridge
 
+`CHAT` is one of `--id NAME` or `--url URL`, see
+[Naming the chat](DESIGN.md#naming-the-chat-of-send-read-and-eval-decided-2026-12-28).
+
 | option | default | meaning |
 |---|---|---|
-| `--site NAME` | first open | site for `send`/`read`/`eval` |
+| `--id NAME` | | chat for `send`/`read`/`eval`: `cb-xxxxxx`, `conv_` id, chat id, title or session |
+| `--url URL` | | chat for `send`/`read`/`eval` by its address |
+| `--site NAME` | | the site of `--id`, needed for a chat the bridge has no record of |
 | `--profile DIR` | `~/.chat-bridge-profile` | the bridge's own browser, see [The browser](USAGE.md#the-browser); also `CHAT_BRIDGE_PROFILE` |
 | `--port N` | 9222 | CDP port of that browser if it has to be started (else the next free one) |
 | `--attach` | off | use the browser on `--host`:`--port` as it is |
@@ -23,8 +28,8 @@
 | `--allow-paid` | off | `serve`: also use pay-as-you-go sites (`billing: 'metered'`, now openrouter); also `CHAT_BRIDGE_ALLOW_PAID=1` |
 | `--new-tabs` | off | always create tabs with `Target.createTarget`; by default blank tabs that are already open are navigated first (see below) |
 | `--no-rename` | off | do not rename the chats the bridge creates, see [Naming the chats](DESIGN.md#naming-the-chats-decided-2026-12-05-built-for-deepseek-qwen-gemini-and-kimi) |
-| `--verbose` | off | `serve`: log bodies uncut; without `--log`, log to stderr instead of the default file, see [LOGGING.md](LOGGING.md) |
-| `--log FILE` | `~/.cache/chat-bridge/bridge.log` | `serve`: append the log lines to FILE; a FILE that cannot be opened fails the start |
+| `--verbose` | off | log bodies uncut; `serve` without `--log` then logs to stderr instead of its default file, see [LOGGING.md](LOGGING.md) |
+| `--log FILE` | `serve`: `~/.cache/chat-bridge/bridge.log`, else stderr | append the log lines to FILE; a FILE that cannot be opened fails the start |
 | `--max-replay N` | 60000 | `serve`: longest transcript (characters) replayed on another site |
 | `--idle SEC` | 2.5 | reply unchanged this long = finished |
 | `--timeout SEC` | 180 | give up waiting for a reply |

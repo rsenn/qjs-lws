@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 # Named chats, errors and the conversation endpoints against the fake site, in a throwaway headless Chrome.
 #
 #   examples/chat-bridge/test/bind.sh
@@ -6,10 +6,26 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CDP="${CDP_PORT:-9335}" SITE="${SITE_PORT:-18095}" BRIDGE="${BRIDGE_PORT:-18096}"
 W="$(mktemp -d)"
-PIDS=()
+PIDS=""
 BPID=
+NL='
+'
+
+pids_add() {
+  PIDS="${PIDS}${PIDS:+$NL}$1"
+}
+
+pids_first() {
+  printf '%s\n' "$PIDS" | sed -n '1p'
+}
+
 cleanup() {
-  for p in $BPID "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
+  old_ifs=$IFS
+  IFS=$NL
+  for p in $BPID $PIDS; do
+    [ -n "$p" ] && kill "$p" 2>/dev/null
+  done
+  IFS=$old_ifs
   wait 2>/dev/null
   for _ in 1 2 3 4 5; do rm -rf "$W" 2>/dev/null && break; sleep 1; done
 }
@@ -26,7 +42,23 @@ JSON
 export HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json"
 mkdir -p "$HOME"
 
-wait_port() { for _ in $(seq 100); do (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 0; sleep 0.2; done; echo "nothing on port $1" >&2; return 1; }
+# POSIX-safe TCP port check (avoids bash /dev/tcp)
+wait_port() {
+  i=0
+  while [ "$i" -lt 100 ]; do
+    if command -v nc >/dev/null 2>&1 && nc -z 127.0.0.1 "$1" >/dev/null 2>&1; then
+      return 0
+    fi
+    if awk "BEGIN { s = socket(2, 1, 6); exit (connect(s, \"$1\", \"127.0.0.1\") == 0 ? 0 : 1) }" 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.2
+    i=$((i + 1))
+  done
+  echo "nothing on port $1" >&2
+  return 1
+}
+
 start_bridge() {
   qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --listen "$BRIDGE" --idle 1 --timeout 8 --clock "$W/clock" serve >>"$W/bridge.log" 2>&1 </dev/null &
   BPID=$!
@@ -34,12 +66,13 @@ start_bridge() {
 }
 stop_bridge() { kill "$BPID"; wait "$BPID" 2>/dev/null; BPID=; }
 # page SCRIPT: run it in the site's tab
-page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --site fakename eval "$1"; }
+tab_url() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" list | awk -F'\t' -v s="$1" '$1 == s { print $2; exit }'; }
+page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --url "$(tab_url fakename)" eval "$1"; }
 
 "${CHROME:-google-chrome}" --headless=new --remote-debugging-port="$CDP" --user-data-dir="$W/p" --no-first-run about:blank >"$W/chrome.log" 2>&1 &
-PIDS+=($!)
+pids_add "$!"
 qjsm "$HERE/fake-chats-server.js" "$SITE" "$HERE" "$W/clock" >"$W/site.log" 2>&1 </dev/null &
-PIDS+=($!)
+pids_add "$!"
 wait_port "$CDP" && wait_port "$SITE" || exit 2
 start_bridge
 
@@ -50,9 +83,13 @@ check() {
 }
 # ask CHAT STREAM MESSAGES-JSON [curl options]: sets R (body) and H (headers)
 ask() {
-  local chat=$1 stream=$2 msgs=$3
+  chat=$1 stream=$2 msgs=$3
   shift 3
-  R=$(curl -s -m 60 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/chat/completions" ${chat:+-H "x-chat-bridge-chat: $chat"} "$@" -d "{\"model\":\"fakename\",\"stream\":$stream,\"messages\":$msgs}")
+  if [ -n "$chat" ]; then
+    R=$(curl -s -m 60 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-chat-bridge-chat: $chat" "$@" -d "{\"model\":\"fakename\",\"stream\":$stream,\"messages\":$msgs}")
+  else
+    R=$(curl -s -m 60 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/chat/completions" "$@" -d "{\"model\":\"fakename\",\"stream\":$stream,\"messages\":$msgs}")
+  fi
   H=$(tr -d '\r' <"$W/h")
   [ "$stream" = true ] && R=$(printf '%s\n' "$R" | sed -n 's/^data: {/{/;/^{/p')
 }
@@ -131,7 +168,11 @@ start_bridge
 R=$(chats "?model=fakename"); check "/v1/chats?model=" '.[0] | .object == "list" and (.data | length == 2 and all(.id and .url and .model == "fakename" and .conversation))'
 R=$(chats "?model=nope"); check "unknown model" '.[0].error.code == "model_not_found"'
 CONV=$(chats | jq -r --arg u "$CURL" '.data[] | select(.url == $u) | .conversation')
-api() { curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/conversations$1" "${@:2}"; }
+api() {
+  path=$1
+  [ "$#" -gt 0 ] && shift
+  curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/conversations$path" "$@"
+}
 R=$(api "/$CONV"); check "retrieve" '.[0] | .object == "conversation" and (.created_at | type) == "number" and .metadata.model == "fakename"'
 R=$(api "/$CONV/items?order=asc&limit=2"); check "items" '.[0] | .object == "list" and .has_more and .data[0].content[0] == {"type":"input_text","text":"hello one"} and .data[1].role == "assistant"'
 R=$(api "/$CONV" -d '{"metadata":{"title":"my own title","k":"v"}}'); check "update renames" '.[0].metadata | .title == "my own title" and .k == "v"'
@@ -200,7 +241,7 @@ R=$(title_of "$TID" | jq -R .); check "an adopted chat ignores the session name"
 R=$(curl -s -m 60 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-session-name: dlg" -d "{\"model\":\"fakedialog\",\"messages\":[$u1]}")
 H=$(tr -d '\r' <"$W/h")
 DID=$(header x-chat-bridge-chat-name)
-dialog_page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --site fakedialog eval "$1"; }
+dialog_page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --url "$(tab_url fakedialog)" eval "$1"; }
 dialog_title() { dialog_page "JSON.parse(localStorage.getItem('fakechats'))[0].title + (document.querySelector('.qwen-chat-comp-item-rename-modal') ? ' [dialog open]' : '')"; }
 R=$(printf '%s' "$(header x-chat-bridge-warning)" | jq -R .); check "rename dialog: no warning" '. == [] or .[0] == ""'
 R=$(dialog_title); check "rename dialog: confirmed and closed" ".[0] == \"$DID\""
@@ -215,7 +256,7 @@ RID=$(header x-chat-bridge-chat-id)
 s1='{"role":"user","content":"start"},{"role":"assistant","content":"echo: start"}'
 for m in deaf limit; do
   t="[$s1,{\"role\":\"user\",\"content\":\"[[$m]] [[once]] again\"}]"
-  [ $m = deaf ] && page "localStorage.setItem('fakeignore', 1)" >/dev/null
+  [ "$m" = deaf ] && page "localStorage.setItem('fakeignore', 1)" >/dev/null
   ask "$RID" false "$t"
   check "$m: refused, prompt_sent false" '.[0].error | .prompt_sent == false and (.code == "prompt_not_accepted" or .code == "rate_limit_exceeded")'
   page "localStorage.removeItem('fakeignore')" >/dev/null
@@ -256,7 +297,12 @@ sleep 1
 hand "by hand one"
 hand "by hand two"
 HID=$(page "location.pathname.slice(3)" | tr -d '"')
-api() { curl -s -m 90 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/conversations$1" "${@:2}"; H=$(tr -d '\r' <"$W/h"); }
+api() {
+  path=$1
+  [ "$#" -gt 0 ] && shift
+  curl -s -m 90 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/conversations$path" "$@"
+  H=$(tr -d '\r' <"$W/h")
+}
 R=$(api "/$HID"); check "unrecorded id without model" '.[0].error | .code == "not_found" and (.message | test("model="))'
 R=$(api "/$HID?model=fakename"); check "a hand-made chat by id" '.[0].metadata.url | test("/c/")'
 HCONV=$(printf '%s' "$R" | jq -r .id)
@@ -296,9 +342,10 @@ for t in $(curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg p ":$SITE/" '
   curl -s "http://127.0.0.1:$CDP/json/close/$t" >/dev/null
 done
 sleep 1
-T0=$SECONDS
+T0=$(awk 'BEGIN { srand(); print int(systime()) }')
 R=$(api "/$HCONV/items?order=asc&limit=2"); check "a slow history read is not cut" '.[0].data[0].content[0].text == "by hand one"'
-R=$((SECONDS - T0)); check "it was slow" '.[0] >= 16'
+NOW=$(awk 'BEGIN { print int(systime()) }')
+R=$((NOW - T0)); check "it was slow" '.[0] >= 16'
 page "localStorage.removeItem('fakeboot')" >/dev/null
 
 # text a person left in the input box is never typed over, nor sent along
@@ -377,8 +424,9 @@ cur() { printf '%s' "$R" | jq -rs '.[-1].cursor'; }
 person() { control "{\"user_turn\":\"$1\",\"chat\":\"$WID\"}"; }
 # said NAME: after the last cursor until the reply to NAME is in, all turns collected into R
 said() {
-  local all='[]' end=$((SECONDS + 30))
-  while [ $SECONDS -lt $end ]; do
+  all='[]'
+  end=$(($(awk 'BEGIN { print int(systime()) }') + 30))
+  while [ "$(awk 'BEGIN { print int(systime()) }')" -lt "$end" ]; do
     watch "after=$C&wait=10"
     C=$(cur)
     all=$(printf '%s\n%s' "$all" "$R" | jq -sc '.[0] + .[1].data')
@@ -394,8 +442,8 @@ R=$IDS; check "a completion says which turns it made" '.[0] | length == 2 and al
 watch 'after=c_0&wait=0'
 check "watch has them, typed by the bridge" ".[0].data | map(.id) == $IDS and map(.origin) == [\"bridge\",\"bridge\"] and map(.content[0].text) == [\"watch one\",\"echo: watch one\"]"
 watch ''; C=$(cur); check "without a cursor: the one of now" '.[0] | .data == [] and (.cursor | test("^c_[0-9]+$"))'
-T0=$SECONDS; watch "after=$C&wait=3"; check "nothing new: empty after the wait" ".[0].data == [] and .[0].cursor == \"$C\""
-R=$((SECONDS - T0)); check "it waited" '.[0] >= 3 and .[0] < 8'
+T0=$(awk 'BEGIN { print int(systime()) }'); watch "after=$C&wait=3"; check "nothing new: empty after the wait" ".[0].data == [] and .[0].cursor == \"$C\""
+NOW=$(awk 'BEGIN { print int(systime()) }'); R=$((NOW - T0)); check "it waited" '.[0] >= 3 and .[0] < 8'
 watch 'after=c_5&wait=0'; check "unknown cursor" '.[0].error | .code == "cursor_expired" and (.cursor | test("^c_"))'
 
 person "a person asks"
@@ -427,8 +475,8 @@ watch ''; C=$(cur)
 (curl -s "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-chat-bridge-chat: $WID" -d '{"model":"fakename","messages":[{"role":"user","content":"quick"},{"role":"assistant","content":"echo: quick"},{"role":"user","content":"take your time"}]}' >"$W/slow.json") &
 SLOW=$!
 sleep 1.5
-T0=$SECONDS; watch "after=$C&wait=1"; check "watch during a completion answers from the journal" '.[0].generating == true and .[0].data == []'
-R=$((SECONDS - T0)); check "on time" '.[0] <= 3'
+T0=$(awk 'BEGIN { print int(systime()) }'); watch "after=$C&wait=1"; check "watch during a completion answers from the journal" '.[0].generating == true and .[0].data == []'
+NOW=$(awk 'BEGIN { print int(systime()) }'); R=$((NOW - T0)); check "on time" '.[0] <= 3'
 wait "$SLOW"
 R=$(cat "$W/slow.json"); check "the completion was not held up" '.[0].choices[0].message.content == "done at last"'
 IDS=$(printf '%s' "$R" | jq -c '[.chat_bridge.turns | .user, .assistant]')
@@ -615,7 +663,8 @@ R=$(http_text 1 | grep -c 'records lost'); check "the request body is logged" '.
 R=$(http_text 0 | grep -c 'records lost'); check "no prompt text outside the http events" '.[0] == 0'
 
 # the browser goes away
-kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null
+BROWSER_PID=$(pids_first)
+kill "$BROWSER_PID"; wait "$BROWSER_PID" 2>/dev/null
 ask "$ID" false "[$u1,$a1,$u2]"
 check "browser_unreachable" '.[0].error | .code == "browser_unreachable" and .phase == "browser"'
 R=$(api "/$HCONV/items"); check "history from the copy without a browser" '.[0].data | length > 0'
@@ -625,5 +674,5 @@ if kill -0 "$BPID" 2>/dev/null; then echo "FAIL the bridge does not exit without
 wait "$BPID" 2>/dev/null
 BPID=
 
-[ $rc -ne 0 ] && { echo "--- bridge log"; tail -20 "$W/bridge.log"; }
-exit $rc
+[ "$rc" -ne 0 ] && { echo "--- bridge log"; tail -20 "$W/bridge.log"; }
+exit "$rc"

@@ -1,5 +1,17 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (main, chatTarget, Bridge.target): send, read and eval
+	need --id NAME or --url URL, instead of typing into the first open tab
+	of a site. The chat is opened if no tab shows it.
+	* chat-bridge.js (Bridge.chat): removed.
+	* chat-bridge.js (main), log.js (setLog): commands other than serve log
+	to stderr, or to --log FILE; only serve writes bridge.log by itself.
+	* test/cli.sh: New.
+	* test/bind.sh: name the tab by --url.
+	* README.md, doc/DESIGN.md, doc/USAGE.md, doc/HACKING.md, doc/LOGGING.md,
+	INDEX.md:
+	follow.
+
 	* log.js (formatLine, block, log), http-log.js (bodyLines, logChunk):
 	local time with a date line, payloads indented below their event with
 	real newlines, cut unless --verbose.
