@@ -82,6 +82,9 @@ preamble says.
 - Prompt box is a contenteditable (`div[contenteditable="true"]`).
 - After a tool result it sometimes calls the tool again instead of answering.
 - "Upgrade your plan" shown: free plan.
+- One answer is one `.segment-assistant` with several `.markdown` blocks (text, then JSON), thinking steps in
+  between. Only `.process-flow__entry.is-body-text` is said; while `.send-button-container.stop` shows it is not
+  finished.
 
 ### chatgpt (`chatgpt.com`)
 - Logged in (free plan) since 2026-11-05: replies sit in `[data-markdown-text-style="assistant-message"]` (no `data-message-author-role` any more), and the page shows a floating-chat UI. The sections below describe the earlier logged-out layout.

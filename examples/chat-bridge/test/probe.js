@@ -225,6 +225,11 @@ await check('max_tokens cuts a text answer with finish_reason length', async () 
   expect(full.choices[0].message.content.length == 119 && full.choices[0].finish_reason == 'stop', 'uncut ' + full.choices[0].message.content.length);
 });
 
+await check('a reply in several parts is read whole, without the thought', async () => {
+  const j = await (await ask('fake', '[[parts]]')).json();
+  expect(j.choices[0].message.content == 'first part\nsecond part', JSON.stringify(j.choices[0]));
+});
+
 await check('stop ends the answer before the stop string', async () => {
   const j = await (await ask('fake', '[[medium]]', { stop: ['w05'] })).json();
   expect(j.choices[0].finish_reason == 'stop' && j.choices[0].message.content == 'w01 w02 w03 w04 ', JSON.stringify(j.choices[0]));

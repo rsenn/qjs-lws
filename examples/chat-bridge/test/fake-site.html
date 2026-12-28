@@ -30,6 +30,7 @@
      [[slow]]   a 1200 character answer, about 16 s
      [[late]]   a sentence, then a tool_call block
      [[mute]]   takes the prompt and never answers
+     [[parts]]  a thought, a sentence, 3 s of silence, a second sentence (like kimi)
      [[title]]  answers, and a sidebar chat title about a limit appears
      [[once]]   with [[limit]]: only the first time (localStorage keeps count)
                 (localStorage fakeignore = 1 takes no prompt at all)
@@ -285,6 +286,18 @@ async function take(t, typed) {
     return add('notice', 'You have reached your daily message limit. Please try again in 3 hours.');
   }
   if(s.switched) add('notice', "You've been switched to a smaller model.");
+  if(t.includes('[[parts]]')) {
+    const d = add(cls, ''),
+      part = (className, content) => d.appendChild(Object.assign(document.createElement('div'), { className, textContent: content }));
+    part('think', 'a thought');
+    part('', 'first part');
+    document.body.insertAdjacentHTML('beforeend', '<i id="generating"></i>');
+    return setTimeout(() => {
+      part('', 'second part');
+      document.getElementById('generating').remove();
+      keep();
+    }, 3000);
+  }
 
   const full = (s.reply ?? text(s.text ?? t)) + (attached ? ` [files: ${attached}]` : ''),
     step = s.chunks ? Math.ceil(full.length / s.chunks) : 6,

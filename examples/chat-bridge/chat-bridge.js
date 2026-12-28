@@ -64,7 +64,8 @@ import { getenv, exit, loadFile, open as fopen } from 'std';
    unverified guess: its chat redirects to a login in the test browser.
    a `skip` reason marks a site that was looked at and deliberately not
    adopted (see ACTIVE below). input = prompt box, reply = assistant messages (the
-   last one is read) */
+   last one is read), drop = parts of one that are not said, busy = on the page
+   while the site still answers */
 const SITES = {
   deepseek: { name: 'DeepSeek', rank: 1, rename: true, fileBlocks: true, chat: 'https://chat.deepseek.com/a/chat/s/{id}', host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', input: 'textarea', reply: '.ds-markdown', user: '.ds-message:not(:has(.ds-markdown))', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   qwen: { name: 'Qwen', rank: 2, rename: {
@@ -74,7 +75,7 @@ const SITES = {
       confirm: '.qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black',
     }, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   gemini: { name: 'Gemini', rank: 3, rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
-  kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', input: 'div[contenteditable="true"], textarea', reply: '.markdown', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', input: 'div[contenteditable="true"], textarea', reply: '.segment-assistant', drop: '.process-flow__header, .process-flow__entry:not(.is-body-text)', busy: '.send-button-container.stop', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   mistral: { name: 'Mistral', rank: 5, chat: 'https://chat.mistral.ai/chat/{id}', host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   chatgpt: { name: 'ChatGPT', rank: 6, chat: 'https://chatgpt.com/c/{id}', host: 'chatgpt.com', home: 'https://chatgpt.com/', input: '#prompt-textarea, #mobile-composer-prompt, div.ProseMirror[contenteditable="true"]', reply: '[data-message-author-role="assistant"], li[data-message-role="assistant"], [data-markdown-text-style="assistant-message"]', user: '[data-user-message-bubble="true"]', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
   venice: { host: 'venice.ai', home: 'https://venice.ai/chat', input: 'textarea', reply: '.prose', skip: 'no reply read in a test (anonymous use is rate-limited and gated), so not worth the fragility' },
@@ -306,8 +307,9 @@ class Chat {
 
   readReply() {
     return this.cdp.eval(`(() => { const n = (${OUTERMOST})(${JSON.stringify(this.site.reply)});
-      const last = n[n.length - 1]; if(!last) return { count: 0, text: '' };
-      return { count: (${KEY})(last) ?? n.length, text: (${PAGE_TEXT})(last, ${JSON.stringify(this.site.drop ?? null)}) }; })()`);
+      const busy = !!document.querySelector(${JSON.stringify(this.site.busy ?? null)} || null);
+      const last = n[n.length - 1]; if(!last) return { count: 0, text: '', busy };
+      return { busy, count: (${KEY})(last) ?? n.length, text: (${PAGE_TEXT})(last, ${JSON.stringify(this.site.drop ?? null)}) }; })()`);
   }
 
   /* scrolls the conversation by `screens` (negative: towards the older turns), without it to the newest turn;
@@ -706,7 +708,7 @@ class Chat {
         last = cur.text;
         changed = Date.now();
         yield last;
-      } else if(last && Date.now() - changed >= idle * 1000) return;
+      } else if(last && !cur.busy && Date.now() - changed >= idle * 1000) return;
     }
     if(last === null) throw new BridgeError('reply_timeout', 'no reply seen before timeout');
     if(o.strict) throw new BridgeError('reply_truncated', 'the reply was still growing at the timeout');

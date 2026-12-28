@@ -41,3 +41,7 @@
 - run-sh-harness-check-needs-ollama-repl (test/run.sh:80): the check that the harness reads the bridge loads ~/Sources/ollama-repl/repl.js, which does not exist here, so run.sh exits 1 with everything else passing (seen 2026-12-27).
 
       examples/chat-bridge/test/run.sh
+
+- run-sh-harness-path (test/run.sh:67): the harness check defaults to ~/Sources/ollama-repl/repl.js, which moved to ~/Sources/phalanx, so it fails unless OLLAMA_REPL is set
+
+    bash test/run.sh
