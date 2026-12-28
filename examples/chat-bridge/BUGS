@@ -23,3 +23,7 @@
 - mistral-chat-address (chat-bridge.js:79): the site opens a chat at /work/ID and asks a login there, while the mistral entry still has /chat/{id} as its chat address; seen in the bridge browser's tabs on 2026-12-28, reopening by id not tried
 
     chat-bridge --site mistral chats list
+
+- second-message-never-typed (chat-bridge.js:698): a chat.qwen.ai request stayed open for minutes with nothing typed into the chat; the first reply of the same chat had arrived, the next user message (a long one, planner task results) never showed up. seen once on 2026-12-28, cause unknown, not reproduced
+
+    send a second long message to a qwen chat through the bridge and watch the tab
