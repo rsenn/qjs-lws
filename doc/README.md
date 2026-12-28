@@ -15,6 +15,7 @@ import { LWSContext /* … */ } from 'lws';
 
 | File | Topic |
 |------|-------|
+| [getting-started.md](getting-started.md) | One short script per level: serve, fetch, native module |
 | [native/module.md](native/module.md)       | Module exports: top-level functions and constants |
 | [native/LWSContext.md](native/LWSContext.md) | The libwebsockets context wrapper |
 | [native/LWSVhost.md](native/LWSVhost.md)     | Virtual host objects |

@@ -105,10 +105,13 @@ From `CMakeLists.txt`:
 | Option | Default | Purpose |
 |--------|---------|---------|
 | `BUILD_LIBWEBSOCKETS`  | `ON`  | Build the vendored libwebsockets submodule |
-| `DO_TESTS`             | `ON`  | Build and install the JS smoke tests |
-| `USE_CURL`             | `OFF` | Use libcurl for `fetch()` |
-| `BUILD_CURL`           | `OFF` | Vendor-build curl when `USE_CURL=ON` |
-| `BUILD_MINIMAL_EXAMPLES` | `OFF` | Build the libwebsockets minimal examples |
+| `BUILD_SHARED`         | `ON`  | Build `lws.so` |
+| `BUILD_STATIC`         | `OFF` | Also build `lws.a` |
+| `WITH_SSL`             | `ON`  | TLS support |
+| `WITH_HTTP2`           | `ON`  | HTTP/2 |
+| `WITH_BROTLI`          | `ON`  | Brotli stream compression |
+| `WITH_MBEDTLS`         | `OFF` | MbedTLS instead of OpenSSL (`lws.crypto` is then empty) |
+| `DO_TESTS`             | `ON`  | Register the tests with CTest |
 | `DEBUG_OUTPUT`         | `OFF` | Define `DEBUG_OUTPUT`; activates the `DEBUG()` / `DEBUG_WSI()` macros |
 | `USE_EPOLL`            | `OFF` | Linux-only. Route pollfd management through a single `epoll(7)` instance (`lws-epoll.c`) instead of one `os.setReadHandler`/`setWriteHandler` registration per fd — see [event-loop.md](native/event-loop.md#optional-epoll7-backend-use_epoll) |
 | `DISABLE_WERROR`       | `ON`  | Don't treat warnings as errors |

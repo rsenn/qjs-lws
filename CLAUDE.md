@@ -64,6 +64,11 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
 
+## Source index
+
+Read `INDEX.md` first; it names the files for a task and the sub-indexes. Update the indexes
+(and "Where things are" in `README.md`) when you add, move or remove a file they name.
+
 ## BUGS file format
 
 Newly discovered bugs (see root `CLAUDE.md`, "Track Newly Discovered Bugs")

@@ -56,7 +56,7 @@ abort.js 200 - AbortController, AbortSignal
 subprocess-stream.js 193 - SubprocessStream: child stdio as streams
 byte-queue.js 45 - pull-style reads over onRawRx
 simple-queue.js 157 - queue used by streams.js
-list.js 490 - linked list in the style of list.h
+list.js 490 - linked list after QuickJS's list header
 assert.js 14 - assert, AssertionError
 mimetypes.js 12 - extension to MIME type table
 

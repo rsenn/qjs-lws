@@ -1,5 +1,13 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* INDEX.md: New. Jump targets, task lines and all C sources.
+	* README.md: condensed; add how the parts fit together and where they
+	are. The longer examples moved to doc/getting-started.md (New.), the
+	build options to doc/building.md, which listed options that no longer
+	exist.
+	* CLAUDE.md, doc/README.md, doc/INDEX.md, lib/INDEX.md: point at and
+	follow the new index.
+
 	* README.md: rewritten as introduction, build instructions and an index
 	of the source tree with every C source.
 	* lib/INDEX.md, doc/INDEX.md, examples/INDEX.md: New. Short per-directory

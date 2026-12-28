@@ -26,6 +26,6 @@
 
         // cmake --build build/x86_64-linux-gnu/libwebsockets rebuilds it by hand
 
-- building-doc-stale (doc/building.md:135): the doc names examples/ollama-repl, which moved to its own repository, and lists the options USE_CURL, BUILD_CURL and BUILD_MINIMAL_EXAMPLES, which CMakeLists.txt does not define.
+- building-doc-stale (doc/building.md:135): the doc names examples/ollama-repl, which moved to its own repository.
 
     not reproducible in js, documentation only

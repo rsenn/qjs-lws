@@ -2,6 +2,7 @@
 native/ documents the C module `lws`, js/ the wrappers in ../lib/. README.md is the human table of contents.
 
 Task -> docs:
+- first scripts: getting-started.md
 - build and install: building.md
 - what the module exports: native/module.md, native/constants.md
 - contexts, vhosts, sockets: native/LWSContext.md, native/LWSVhost.md, native/LWSSocket.md
@@ -18,8 +19,9 @@ Task -> docs:
 - conformance against web standards and Bun: api-compatibility.md
 
 Top level:
-README.md 101 - contents table, architecture diagram, quick example
-building.md 171 - prerequisites (QuickJS, qjs-modules), CMake options, tips
+README.md 102 - contents table, architecture diagram, quick example
+getting-started.md 41 - serve, fetch, native echo server
+building.md 174 - prerequisites (QuickJS, qjs-modules), CMake options, tips
 DESIGN.md 83 - cross-cutting design decisions (socket registries, metering)
 reentrant-state.md 199 - several runtimes and contexts per process
 api-compatibility.md 623 - assessment of lib/ against WHATWG and Bun; BUGS has the current state
