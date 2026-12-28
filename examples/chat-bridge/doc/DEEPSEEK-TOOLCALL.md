@@ -131,7 +131,7 @@ system prompt has to.
 |---|---|
 | phalanx `lib/clients/text-tool-calls.js` | reads it, spaced and `calls` forms included (commit `c2eb641`) |
 | phalanx `lib/reply-trim.js` `CALL_MARK` | recognises the start of such a call |
-| chat-bridge `tool-calls.js` | reads neither the seen nor the published form (see `BUGS`) |
+| chat-bridge `tool-calls.js` | reads it, any number of bars, spaced or not; the wrapper is ignored |
 
 Neither reads the V3.1/R1 special-token form.
 

@@ -49,8 +49,3 @@
 - mistral-chat-address (chat-bridge.js:78): the site opens a chat at /work/ID and asks a login there, while the mistral entry still has /chat/{id} as its chat address; seen in the bridge browser's tabs on 2026-12-28, reopening by id not tried
 
     chat-bridge --site mistral chats list
-
-- deepseek-dsml-calls-not-read (tool-calls.js:64): a call written in DeepSeek DSML markup is not read
-  as a tool call, confirmed for the published and the doubled-bar form (doc/DEEPSEEK-TOOLCALL.md).
-
-      extractCalls('<｜DSML｜invoke name="grep"><｜DSML｜parameter name="pattern" string="true">x</｜DSML｜parameter></｜DSML｜invoke>', tools) // []

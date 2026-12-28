@@ -7,6 +7,7 @@
      {"name":..,"path":".."}        flat: the keys the schema lists
      {"function":{"name":..,..}}    OpenAI shape
      <tool_call><function=..><parameter=..>value</parameter>..   Qwen xml, values coerced by the schema type
+     <|DSML|invoke name=".."><|DSML|parameter name=".." string="true|false">   DeepSeek, doc/DEEPSEEK-TOOLCALL.md
    a call without the arguments its schema requires is dropped
 
    WRITE_FILE: and PATCH_FILE: code blocks are calls too, see README.md "File blocks" */
@@ -75,6 +76,43 @@ function xmlCalls(text, tools) {
     for(let p; (p = pre.exec(body)); ) args[p[1]] = coerce(p[2], props[p[1]]?.type);
     const call = callOf({ name: m[1], arguments: args }, tools);
     const end = stop < 0 ? text.length : from + stop + (/^<\/(?:function|tool_call)>/.exec(rest.slice(stop))?.[0].length ?? 0);
+    if(call) out.push({ start: m.index, end, call });
+    re.lastIndex = Math.max(end, from);
+  }
+  return out;
+}
+
+/* DeepSeek's markup, as xmlCalls(). the mark is required, a bare <invoke> in prose is no call.
+   seen: one or two fullwidth bars round DSML and a space after them; the wrapper
+   (tool_calls, function_calls, calls) does not matter */
+const DSML = '\uff5c+DSML\uff5c+\\s*';
+
+function dsmlCalls(text, tools) {
+  const out = [];
+  const re = new RegExp(`<${DSML}invoke\\s+name="([^"]+)"\\s*>`, 'g');
+  const next = new RegExp(`</${DSML}invoke\\s*>|<${DSML}invoke\\s`);
+  const param = new RegExp(`<${DSML}parameter\\s+name="([^"]+)"(?:\\s+string="(true|false)")?\\s*>([\\s\\S]*?)(?=</?${DSML}parameter|$)`, 'g');
+  for(let m; (m = re.exec(text)); ) {
+    const from = m.index + m[0].length;
+    const rest = text.slice(from);
+    const stop = next.exec(rest);
+    const body = stop ? rest.slice(0, stop.index) : rest;
+    const tool = tools.find(t => (t.function ?? t).name == m[1]);
+    const props = tool ? schemaOf(tool).properties ?? {} : {};
+    const args = {};
+    for(const [, name, string, value] of body.matchAll(param)) {
+      /* string="true" is the text as it is, "false" is json */
+      if(string == 'true') args[name] = value;
+      else if(string == 'false')
+        try {
+          args[name] = JSON.parse(value);
+        } catch(e) {
+          args[name] = value;
+        }
+      else args[name] = coerce(value, props[name]?.type);
+    }
+    const call = callOf({ name: m[1], arguments: args }, tools);
+    const end = !stop ? text.length : from + stop.index + (stop[0].startsWith('</') ? stop[0].length : 0);
     if(call) out.push({ start: m.index, end, call });
     re.lastIndex = Math.max(end, from);
   }
@@ -201,7 +239,9 @@ export function extractCalls(text, tools) {
   const files = fileBlocks(text, tools);
   text = files.text;
   text = text.replace(new RegExp('[' + [0xa0, 0x200b, 0x2028, 0x2029].map(c => String.fromCharCode(c)).join('') + ']', 'g'), ' '); /* rendered code blocks */
-  const xml = xmlCalls(text, tools);
+  /* a call written inside another's value is that value */
+  let done = 0;
+  const xml = [...xmlCalls(text, tools), ...dsmlCalls(text, tools)].sort((a, b) => a.start - b.start).filter(x => x.start >= done && (done = x.end));
   /* blank the xml calls: a JSON object inside a parameter value is no call of its own */
   for(const x of xml) text = text.slice(0, x.start) + ' '.repeat(x.end - x.start) + text.slice(x.end);
   const calls = [...files.calls, ...xml.map(x => ({ at: x.start, ...x.call }))];

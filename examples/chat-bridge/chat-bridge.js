@@ -1724,13 +1724,13 @@ function refusalResponse(err, retry = err.retry, extra = {}) {
    the next poll may complete). The calls themselves are only known once the reply is whole (extractCalls) */
 function holdIndex(t) {
   let n = t.length;
-  for(const m of ['{', '```', 'tool_call', '<tool_call', '<function', 'WRITE_FILE:', 'PATCH_FILE:']) {
+  for(const m of ['{', '```', 'tool_call', '<tool_call', '<function', '<\uff5c', 'WRITE_FILE:', 'PATCH_FILE:']) {
     const i = t.indexOf(m);
     if(i >= 0 && i < n) n = i;
   }
   const head = t.slice(0, n);
   if(n == t.length) {
-    for(const m of ['```', 'tool_call', '<tool_call', '<function', 'WRITE_FILE:', 'PATCH_FILE:']) {
+    for(const m of ['```', 'tool_call', '<tool_call', '<function', '<\uff5c', 'WRITE_FILE:', 'PATCH_FILE:']) {
       for(let k = Math.min(m.length - 1, n); k > 0; k--) {
         if(head.endsWith(m.slice(0, k))) return n - k;
       }

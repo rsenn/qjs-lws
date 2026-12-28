@@ -451,6 +451,11 @@ the reply text. Two formats, decided 2026-12-10:
   arguments (`write_file`, `run_command`). A value is a string, coerced by the
   tool's schema type (number, boolean, object and array as JSON).
 
+DeepSeek's own markup (`<｜DSML｜invoke name="..">`, see
+`doc/DEEPSEEK-TOOLCALL.md`) is read too, as some replies carry it instead of
+what was asked for. It is never asked for, and a bare `<invoke>` without the
+`DSML` mark is not a call.
+
 The parser (`extractCalls()`) accepts both whatever was asked, because a model
 that ignores the request falls back to its trained format; a missing
 `</tool_call>` or `</parameter>` is tolerated, a call to an unknown tool or

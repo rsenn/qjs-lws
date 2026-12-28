@@ -42,6 +42,22 @@ t('xml, json inside a value is no call', xml('read_file', ['path', '{"name":"add
 t('xml, two calls', xml('add', ['a', '1'], ['b', '2']) + '\n' + xml('read_file', ['path', 'x']), [{ name: 'add', arguments: { a: 1, b: 2 } }, { name: 'read_file', arguments: { path: 'x' } }]);
 t('xml then json, in order', xml('read_file', ['path', 'x']) + '\n{"name":"add","a":1,"b":2}', [{ name: 'read_file', arguments: { path: 'x' } }, { name: 'add', arguments: { a: 1, b: 2 } }]);
 t('hermes json in tool_call tags', '<tool_call>\n{"name":"read_file","arguments":{"path":"slug.js"}}\n</tool_call>', [rf]);
+/* DeepSeek DSML */
+const dsml = (ps, { bar = '\uff5c', sp = '', block = 'tool_calls', name = 'read_file' } = {}) => {
+  const m = `${bar}DSML${bar}${sp}`;
+  return `<${m}${block}>\n<${m}invoke name="${name}">\n${ps.map(([k, v, s = 'true']) => `<${m}parameter name="${k}" string="${s}">${v}</${m}parameter>\n`).join('')}</${m}invoke>\n</${m}${block}>`;
+};
+const two = { bar: '\uff5c\uff5c', sp: ' ', block: 'calls' };
+t('dsml v4', dsml([['path', 'slug.js']]), [rf]);
+t('dsml v3.2 wrapper', dsml([['path', 'slug.js']], { block: 'function_calls' }), [rf]);
+t('dsml, two bars and a space, as seen', '\n\n\n\n' + dsml([['path', 'slug.js']], two), [rf]);
+t('dsml, string="false" is json', dsml([['a', '1', 'false'], ['b', '2.5', 'false']], { name: 'add' }), [{ name: 'add', arguments: { a: 1, b: 2.5 } }]);
+t('dsml, string="true" kept as it is', dsml([['path', '\n {"name":"now"} <function=now>\n']]), [{ name: 'read_file', arguments: { path: '\n {"name":"now"} <function=now>\n' } }]);
+t('dsml, two calls', dsml([['path', 'x']]) + '\n' + dsml([['path', 'y']], two), [{ name: 'read_file', arguments: { path: 'x' } }, { name: 'read_file', arguments: { path: 'y' } }]);
+t('dsml inside an xml value is no call', xml('read_file', ['path', dsml([['path', 'y']])]), [{ name: 'read_file', arguments: { path: dsml([['path', 'y']]) } }]);
+t('dsml, no closing tags', '<\uff5cDSML\uff5cinvoke name="read_file">\n<\uff5cDSML\uff5cparameter name="path" string="true">slug.js', [rf]);
+t('dsml, unknown tool', dsml([['path', '/']], { name: 'rm' }), []);
+t('invoke without the mark is no call', '<invoke name="read_file"><parameter name="path">x</parameter></invoke>', []);
 /* file blocks */
 const str = { type: 'string' };
 const tool = (name, props) => ({ type: 'function', function: { name, parameters: { type: 'object', properties: Object.fromEntries(props.map(p => [p, str])), required: ['path'] } } });
