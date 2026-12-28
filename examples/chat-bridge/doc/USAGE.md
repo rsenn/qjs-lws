@@ -23,8 +23,8 @@
 | `--allow-paid` | off | `serve`: also use pay-as-you-go sites (`billing: 'metered'`, now openrouter); also `CHAT_BRIDGE_ALLOW_PAID=1` |
 | `--new-tabs` | off | always create tabs with `Target.createTarget`; by default blank tabs that are already open are navigated first (see below) |
 | `--no-rename` | off | do not rename the chats the bridge creates, see [Naming the chats](DESIGN.md#naming-the-chats-decided-2026-12-05-built-for-deepseek-qwen-gemini-and-kimi) |
-| `--verbose` | off | `serve`: one log line per event to stderr, see [LOGGING.md](LOGGING.md) |
-| `--log FILE` | off | `serve`: append the log lines to FILE (implies `--verbose`); a path that cannot be opened fails the start |
+| `--verbose` | off | `serve`: log lines to stderr instead of the default file, see [LOGGING.md](LOGGING.md) |
+| `--log FILE` | `~/.cache/chat-bridge/bridge.log` | `serve`: append the log lines to FILE; a FILE that cannot be opened fails the start |
 | `--max-replay N` | 60000 | `serve`: longest transcript (characters) replayed on another site |
 | `--idle SEC` | 2.5 | reply unchanged this long = finished |
 | `--timeout SEC` | 180 | give up waiting for a reply |

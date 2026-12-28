@@ -8,7 +8,7 @@
 - [x] tracking by (session, site) (doc/DESIGN.md "Tracking by session and model"): sidebar search by title, taking
   over unused tabs. Verbose logging below no longer waits: the sessions work is committed (b5a21b2).
 
-- [ ] verbose logging in serve mode (doc/DESIGN.md "Verbose logging in serve mode"): new log.js, --verbose and
+- [ ] verbose logging in serve mode: default file and the events of LOGGING.md T3-T8 done; still open: CDP and state traffic. (doc/DESIGN.md "Verbose logging in serve mode"): new log.js, --verbose and
   --log FILE, categories route, tab, chat, send, reply, cdp, state, error; test-log.js and test/bind.sh. Waits for
   the sessions work below to be committed. Undecided: a separate HTTP protocol dumper (examples/http-dump/).
 

@@ -1,5 +1,11 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (main): serve logs to ~/.cache/chat-bridge/bridge.log
+	unless --log or --verbose says otherwise.
+	(Chat, Bridge, recordChat, completions): log tab, chat, send, reply,
+	route and error events, no prompt or reply text.
+	* test/bind.sh: check the default log.
+
 	* chat-bridge.js (main): log the browser's version string alone.
 	* ../../CMakeLists.txt: install log.js and restart.js with chat-bridge.
 

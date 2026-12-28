@@ -377,13 +377,13 @@ the port in use). The script is read again from the same path.
 - Lost with the old process: the x-session-id stickiness of auto routing and the watch cursors.
 - The startup line is printed again. Linux only (`/proc/self`).
 
-## Verbose logging in serve mode (decided 2026-12-28, not built yet)
+## Verbose logging in serve mode (decided 2026-12-28; the events of LOGGING.md are built, CDP traffic is not)
 
 `serve` logs what happens inside the bridge very extensively: routing, tabs, chats, typing, reply polling, CDP
 traffic, state files and every caught error. The one exception is the HTTP traffic of the OpenAI connection to the
 client (phalanx): its headers, bodies and stream chunks are not logged.
 
-Open: the switch, the destination and the line format; whether a separate protocol dumper is built for that HTTP
+Switch, destination and line format: LOGGING.md. Open: whether a separate protocol dumper is built for that HTTP
 traffic.
 
 ## Tracking by session and model (decided 2026-12-28)

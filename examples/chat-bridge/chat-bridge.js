@@ -402,6 +402,7 @@ class Chat {
       await this.keepDraft();
       this.dirty = true; /* until the start state is reached: a failed pick leaves the tab to be navigated again */
       await this.cdp.send('Page.navigate', { url: this.startUrl(model) });
+      log('chat', 'new', { target: this.targetId, model });
       await sleep(500);
       await this.waitInput();
       if(want && this.site.pick?.open) await this.pickUi(want);
@@ -446,6 +447,7 @@ class Chat {
       ({ href } = await this.pageState());
     }
 
+    log('chat', 'opened', { target: this.targetId, url: href });
     return (this.boundUrl = href);
   }
 
@@ -743,6 +745,7 @@ class Chat {
       }
       if(!tries) {
         this.sent = true;
+        log('send', 'typed', { target: this.targetId, chars: prompt.length, files: o.files?.length || undefined });
         o.onSend?.(before);
       }
       for(const type of ['keyDown', 'keyUp'])
@@ -760,6 +763,7 @@ class Chat {
       await this.clearInput();
       this.sent = false;
       const st = await this.pageState();
+      log('send', 'not_taken', { target: this.targetId });
       throw this.refusal(st, seen, prompt, startPath) ?? new SiteRefusal('not_accepted', 'the page did not take the prompt (a dialog in the way? try: eval)');
     }
 
@@ -779,7 +783,7 @@ class Chat {
     let last = null, changed = Date.now();
     while(Date.now() < deadline) {
       await sleep(400);
-      if(this.stopped) return;
+      if(this.stopped) return log('reply', 'interrupted', { target: this.targetId });
       const cur = await this.readReply();
       if(this.cdp.closed) throw unreachable('the connection dropped');
       /* a reopened page may still be loading its older replies */
@@ -795,8 +799,9 @@ class Chat {
         last = cur.text;
         changed = Date.now();
         yield last;
-      } else if(last && !cur.busy && Date.now() - changed >= idle * 1000) return;
+      } else if(last && !cur.busy && Date.now() - changed >= idle * 1000) return log('reply', 'done', { target: this.targetId, chars: last.length, ms: Date.now() - deadline + timeout * 1000 });
     }
+    log('reply', last === null ? 'timeout' : 'truncated', { target: this.targetId, chars: last?.length, seconds: timeout });
     if(last === null) throw new BridgeError('reply_timeout', 'no reply seen before timeout');
     if(o.strict) throw new BridgeError('reply_truncated', 'the reply was still growing at the timeout');
   }
@@ -1029,10 +1034,12 @@ async function recordChat(site, name, chat, { session = null, label = null, own 
   /* a chat the client brought along (adopted) keeps its name */
   if(site.rename && !noRename && !rec.adopted && !rec.renamed && (rec.tries ?? 0) < 3) {
     const r = await chat.rename(title);
+    log('chat', r.ok ? 'renamed' : 'rename_failed', { id, title, why: r.why });
     if(!r.ok) warning = `rename: ${r.why}`;
     rec = upsert(match, { title, tries: (rec.tries ?? 0) + 1, renamed: r.ok, why: r.ok ? undefined : r.why });
   }
 
+  log('chat', 'recorded', { id, url: href });
   return { rec, warning };
 }
 
@@ -1436,7 +1443,9 @@ class Bridge {
     try {
       const { href } = await chat.pageState();
       saveTab(TABS_DIR, { browser: this.browserKey(), target: chat.targetId, site: name, session: chat.session, url: href ?? null, foreign: chat.foreign, pid: ownPid() });
+      log('tab', 'recorded', { site: name, target: chat.targetId, session: chat.session, foreign: chat.foreign || undefined });
     } catch(e) {
+      log('error', 'tab_not_noted', { message: e.message });
       console.log(`chat-bridge: tab not noted: ${e.message}`);
     }
   }
@@ -1509,6 +1518,7 @@ class Bridge {
       chat.targetId = tab.id;
       chat.foreign = true;
       chat.dirty = true; /* it shows whatever the person left there */
+      log('tab', 'taken', { site: name, target: tab.id });
       if((await chat.hasDraft()) || (await chat.readReply()).busy) {
         chat.cdp.close();
         this.#taken.delete(tab.id);
@@ -1545,6 +1555,7 @@ class Bridge {
         const chat = await this.attach(spare, ACTIVE[name]);
         chat.targetId = spare.id;
         chat.borrowed = true;
+        log('tab', 'borrowed', { site: name, target: spare.id });
         await chat.cdp.send('Page.navigate', { url: ACTIVE[name].home });
         return chat;
       }
@@ -1558,6 +1569,7 @@ class Bridge {
     const tab = (await this.tabs()).find(t => t.id == targetId);
     const chat = await this.attach(tab, ACTIVE[name]);
     chat.targetId = targetId;
+    log('tab', 'opened', { site: name, target: targetId });
     return chat;
   }
 
@@ -1638,6 +1650,7 @@ class Bridge {
   /* closes a tab of the bridge, never the browser's last one (an attached browser would end with it): that one goes
      blank. One at a time, so two closings do not both see the other's tab */
   closeTab(chat) {
+    log('tab', 'closed', { target: chat.targetId, foreign: chat.foreign || undefined });
     if(chat.targetId) dropTab(TABS_DIR, chat.targetId);
     if(chat.foreign) {
       this.#taken.delete(chat.targetId);
@@ -1657,6 +1670,7 @@ class Bridge {
 
   release(chat) {
     chat.busy = false;
+    log('tab', 'released', { target: chat.targetId, session: chat.session });
     if(chat.retired) {
       for(const pool of this.pool.values()) {
         const i = pool.indexOf(chat);
@@ -1676,6 +1690,7 @@ class Bridge {
   }
 
   refused(name, err) {
+    log('route', 'refused', { site: name, kind: err.kind, retry: err.retry });
     if(err.retry) {
       const c = { until: now() + err.retry * 1000, err };
       this.cooldown.set(name, c);
@@ -2338,6 +2353,7 @@ function completions(bridge) {
     const cool = bridge.cooling(name);
     if(cool) {
       fail(cool.err.kind, cool.err.message);
+      log('route', 'cooling', { site: name, kind: cool.err.kind, seconds: Math.ceil((cool.until - now()) / 1000) });
       return refusalResponse(cool.err, (cool.until - now()) / 1000, { 'x-routed-via': via });
     }
 
@@ -2357,6 +2373,7 @@ function completions(bridge) {
     /* the response of a failure that happened before any reply text */
     const failed = (e, headers = {}) => {
       const f = failure(e, { chat, ref });
+      log('error', f.body.error.code, { site: name, phase: f.body.error.phase, session, target: chat?.targetId, message: e.message });
       if(e instanceof SiteRefusal) bridge.refused(name, e);
       fail(e instanceof SiteRefusal ? e.kind : f.body.error.code, e.message);
       return json(f.body, f.status, { ...(f.retry ? { 'retry-after': String(Math.ceil(f.retry)) } : {}), ...headers });
@@ -2389,6 +2406,7 @@ function completions(bridge) {
         }
         return { turns, warning: warning ?? (bound && !ref ? 'the site gives this chat no address, it cannot be named again' : undefined) };
       } catch(e) {
+        log('error', 'chat_not_recorded', { message: e.message });
         console.log(`chat-bridge: chat not recorded: ${e.message}`);
         return { warning: `the chat was not recorded: ${e.message}` };
       }
@@ -2401,6 +2419,7 @@ function completions(bridge) {
         const rec = upsert(sameChat(name, href), { url: href, site: name }, session ? { id: session } : {});
         withJournal(convId(rec), j => ({ save: true, value: journal.typed(j, ownText('user', full)) }));
       } catch(e) {
+        log('error', 'prompt_not_noted', { message: e.message });
         console.log(`chat-bridge: prompt not noted: ${e.message}`);
       }
     };
@@ -2434,6 +2453,7 @@ function completions(bridge) {
       }
 
       chat = await bridge.acquire(name, messages, pick, bound?.url, session);
+      log('route', 'served', { site: via, session, target: chat.targetId });
       chat.sent = false;
       chat.phase = 'find';
       current = chat;
@@ -2443,6 +2463,7 @@ function completions(bridge) {
       /* a session without a record: its chat may be on the site already */
       const lookUp = async () => {
         const found = await chat.findChat(session);
+        log('chat', found ? 'found' : 'not_found', { session, url: found });
         if(found) bound = { url: found, ref: found, found: true };
       };
       if(session && bound.fresh) await lookUp();
@@ -2518,6 +2539,7 @@ function completions(bridge) {
           const known = loadChats().find(sameChat(name, href));
           if(known && withJournal(convId(known), j => ({ value: j.turns.length }))) await syncPage(chat, convId(known), ownTurns(await chat.readTurns()));
         } catch(e) {
+          log('error', 'watch_journal_not_brought_up_to_date', { message: e.message });
           console.log(`chat-bridge: watch journal not brought up to date: ${e.message}`);
         }
       gen = chat.ask(full, { ...over, files: send, resume, onSend, strict: !!bound && !session });
@@ -2807,8 +2829,8 @@ Options:
                     open blank tab is navigated instead, because some browsers open a new window
                     for a created target
   --no-rename        serve: don't rename the tabs after the first reply
-  --verbose          serve: one log line per event to stderr: doc/LOGGING.md
-  --log FILE         serve: append the log lines to FILE (implies --verbose)
+  --verbose          serve: the log lines go to stderr, not to the default file: doc/LOGGING.md
+  --log FILE         serve: append the log lines to FILE (default ~/.cache/chat-bridge/bridge.log)
 
 Environment:
   CHAT_BRIDGE_PROFILE      same as --profile
@@ -2908,7 +2930,15 @@ async function main() {
 
   if(cmd == 'serve') {
     /* the logger goes on first: a wrong --log FILE must fail here, before anything else */
-    setLog({ verbose: o.verbose || !!o.log, file: o.log });
+    const logFile = o.log ?? (o.verbose ? null : `${CHATS_DIR}/bridge.log`);
+    try {
+      if(logFile && !o.log) for(const d of [`${getenv('HOME') ?? '.'}/.cache`, CHATS_DIR]) mkdir(d, 0o700);
+      setLog({ verbose: o.verbose, file: logFile });
+    } catch(e) {
+      /* the default log is not worth failing the start, a named one is */
+      if(o.log) throw e;
+      console.log(`chat-bridge: no log: ${e.message}`);
+    }
     const handle = completions(bridge);
     let restarting = false,
       pending = 0;
@@ -2969,6 +2999,7 @@ async function main() {
       if(restarting) return;
       restarting = true;
       console.log('chat-bridge: restarting once the replies in flight are done');
+      log('tab', 'restart', { pid: ownPid() });
       try {
         while(pending || bridge.busy()) await sleep(200);
         await sleep(500); /* lws sends the end of a reply on a later turn */

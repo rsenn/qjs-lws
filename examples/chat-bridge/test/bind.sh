@@ -601,6 +601,13 @@ ask "" false "[$u1,$a1,$u2,$a1,$u1]" -H "x-session-name: again"
 R="\"$(target)\""; check "the session keeps its tab" ".[0] == \"$TAB\""
 R=$(n_tabs); check "no tab is added by the restart" ".[0] == $TABS"
 
+# serve logs by default under $HOME, without the prompts
+LOG="$HOME/.cache/chat-bridge/bridge.log"
+for e in 'tab recorded' 'chat recorded' 'send typed' 'reply done' 'tab restart'; do
+  R=$(grep -c " $e" "$LOG"); check "logged: $e" '.[0] > 0'
+done
+R=$(grep -c 'records lost' "$LOG"); check "no prompt text in the log" '.[0] == 0'
+
 # the browser goes away
 kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null
 ask "$ID" false "[$u1,$a1,$u2]"

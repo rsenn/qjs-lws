@@ -6,7 +6,10 @@ files, reply polling) comes later.
 
 ## Rules (proposed)
 
-- `--verbose` turns it on, `--log FILE` appends to FILE and implies `--verbose`. Without them nothing changes.
+- `serve` always logs, by default to `~/.cache/chat-bridge/bridge.log` (mode 600, appended, not rotated).
+  `--log FILE` names another file; `--verbose` alone writes to stderr instead. A default file that cannot be opened
+  only warns, a named one fails the start. Decided 2026-12-28: a bridge started by a parent has nowhere else to
+  leave a trace.
 - Lines go to stderr or FILE: `2026-12-28T10:15:02.123Z tab claimed target=A1 site=qwen session=phalanx`: time,
   category, event, `key=value` pairs. Categories: `route`, `tab`, `chat`, `send`, `reply`, `error`.
 - Never logged: headers, bodies and stream chunks of the client's HTTP connection (DESIGN.md), and the text of
