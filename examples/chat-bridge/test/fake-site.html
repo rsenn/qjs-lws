@@ -105,8 +105,9 @@ function add(className, content) {
 /* ?names=1: a site that gives a chat its own address after the first prompt and lists it in a sidebar, where a
    person renames it: hover the entry, "...", Rename, type, Enter (what the bridge does to put its designator in) */
 const names = new URLSearchParams(location.search).get('names') || location.pathname.startsWith('/c/');
-/* served as 127.0.0.6: like qwen and deepseek, the sidebar and the menu come late, and Rename opens a dialog whose
-   textarea is not focused and is saved by "Confirm" alone, some time after the click */
+/* served as 127.0.0.6: a copy of qwen. The sidebar and the menu come late, the entries have no address (their id is
+   in the React data of the row), and Rename opens a dialog whose textarea is not focused and is saved by "Confirm"
+   alone, some time after the click */
 const dialog = location.hostname == '127.0.0.6';
 /* localStorage fakevirtual = 1: like deepseek, only four messages are on the page, those at the scroll position,
    each keyed by its place in the chat. fakevirtual = nokeys: the same without keys, like chatgpt */
@@ -164,8 +165,8 @@ const save = l => localStorage.setItem('fakechats', JSON.stringify(l));
 function askName(c) {
   const dlg = document.createElement('div');
   dlg.setAttribute('role', 'dialog');
-  dlg.className = 'rename-dialog';
-  dlg.innerHTML = '<button>×</button><textarea maxlength="100"></textarea><textarea aria-hidden="true" tabindex="-1"></textarea><button>Cancel</button><button class="ok">Confirm</button>';
+  dlg.className = 'qwen-chat-comp-item-rename-modal';
+  dlg.innerHTML = '<button>×</button><textarea maxlength="100"></textarea><textarea aria-hidden="true" tabindex="-1"></textarea><button>Cancel</button><button class="qwen-chat-v2-btn-black">Confirm</button>';
   const [close, field, , cancel, ok] = dlg.children;
   field.value = c.title;
   document.getElementById('side').appendChild(dlg);
@@ -204,6 +205,14 @@ function sidebar(fresh) {
     row.innerHTML = `<a class="entry" href="/c/${c.id}" style="flex:1"></a><button class="more">…</button>`;
     const entry = row.querySelector('.entry');
     entry.textContent = c.title;
+    if(dialog) {
+      entry.removeAttribute('href');
+      row.classList.add('chat-item-drag-link');
+      if(location.pathname == `/c/${c.id}`) row.classList.add('chat-item-drag-active');
+      row.querySelector('.more').setAttribute('aria-label', 'Chat Menu');
+      row.__reactFiber$fake = { memoizedProps: {}, return: { memoizedProps: { chatItem: { id: c.id } } } };
+      row.onclick = e => e.target.tagName != 'BUTTON' && (location.href = `/c/${c.id}`);
+    }
     side.appendChild(row);
     row.querySelector('.more').onclick = () => {
       setTimeout(() => (menu.hidden = false), dialog ? 600 : 0);

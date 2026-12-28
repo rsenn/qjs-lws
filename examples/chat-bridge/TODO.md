@@ -7,9 +7,9 @@ Spec: ~/Sources/phalanx/doc/web-planner-design.md; rules as decided here: README
 1. [done 2026-12-25] error codes and fields
 2. [done 2026-12-25] `x-chat-bridge-chat` binding, saved per chat, resume; `/v1/chats?model=`;
    `/v1/conversations`. Cause of unnamed records: `recordChat` ran only for non-streamed replies
-3. [open] sidebar, see README "What works per site": chatgpt and mistral rename and pin, live run of pin (and on
-   qwen, which needs chats.js to learn its new sidebar, see BUGS); live run of kimi, duck, deepai.
-   [done 2026-12-28] qwen and deepseek rename, live
+3. [open] sidebar, see README "What works per site": chatgpt and mistral rename and pin, live run of pin (except
+   qwen) and of delete; live run of kimi, duck, deepai.
+   [done 2026-12-28] qwen and deepseek rename, qwen pin and sidebar lookup, live
 4. [done 2026-12-25] CMakeLists.txt `install_example(chat-bridge ...)` installs chats.js
 
 ## Web planner watch, delete, limits (2026-12-26, requested by phalanx-x)

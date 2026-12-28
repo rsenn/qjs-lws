@@ -25,20 +25,37 @@ export const PATHS = {
 };
 
 /* sidebar entry selector per site name where it is not a plain a[href] (qwen's entries have no href) */
-export const ENTRIES = { qwen: 'a.chat-item-drag-link' };
+export const ENTRIES = { qwen: '.chat-item-drag-link' };
+
+/* per site name: the "..." button, and for a rename dialog its text field and the button that saves it */
+export const MENUS = {
+  qwen: {
+    more: 'button[aria-label="Chat Menu"]',
+    field: '.qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])',
+    save: '.qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black',
+  },
+};
+
+/* page-side: the chat id of an entry without address, from the React data of its row (qwen), else null */
+const ROW_ID = `(a => { let f = a[Object.keys(a).find(k => k.startsWith('__reactFiber'))];
+  for(let i = 0; f && i < 8; f = f.return, i++) if(f.memoizedProps?.chatItem?.id) return String(f.memoizedProps.chatItem.id);
+  return null; })`;
 
 export class Chats {
   /**
    * @param {{send: Function, eval: Function}} cdp   CDP session of the tab
-   * @param {object} site   site definition (home, input, optional `chats`: { path, more, item })
+   * @param {object} site   site definition (home, input, optional `chats`: { path, entry, more, field, save, item })
    */
   constructor(cdp, site) {
     this.cdp = cdp;
     this.site = site;
-    const c = site.chats ?? {};
-    this.path = new RegExp(c.path ?? PATHS[String(site.name ?? '').toLowerCase()] ?? '/(c|chat|a|app|s)/');
-    this.entry = c.entry ?? ENTRIES[String(site.name ?? '').toLowerCase()] ?? 'a[href]';
+    const name = String(site.name ?? '').toLowerCase();
+    const c = { ...MENUS[name], ...site.chats };
+    this.path = new RegExp(c.path ?? PATHS[name] ?? '/(c|chat|a|app|s)/');
+    this.entry = c.entry ?? ENTRIES[name] ?? 'a[href]';
     this.more = c.more ?? 'button, [role=button], [aria-haspopup], [class*=more i], [class*=menu i], [class*=dot i], [class*=action i], [class*=option i]';
+    this.field = c.field ?? '';
+    this.save = c.save ?? '';
     this.item = { ...ITEM, ...c.item };
   }
 
@@ -60,6 +77,16 @@ export class Chats {
     for(const type of ['keyDown', 'keyUp']) await this.cdp.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, text: type == 'keyDown' && key == 'Enter' ? '\r' : undefined });
   }
 
+  /* the first truthy answer of `get`, asked `n` times 200 ms apart: a site shows things late */
+  async #poll(get, n = 10) {
+    let v = await get();
+    for(let i = 1; i < n && !v; i++) {
+      await sleep(200);
+      v = await get();
+    }
+    return v;
+  }
+
   /** the open chat { id, href }, null on a site's home page */
   async current() {
     const href = await this.#eval('location.href');
@@ -72,7 +99,13 @@ export class Chats {
     return `[...document.querySelectorAll(${JSON.stringify(this.entry)})].filter(a => a.offsetParent && (!a.href || new RegExp(${JSON.stringify(this.path.source)}).test(new URL(a.href).pathname)))`;
   }
 
-  /* the sidebar entry of the open chat: by address, else the entry the site marks active (qwen) */
+  /* page-side expression: the sidebar entry of chat `c`, by address, else row id, else its text */
+  #entryOf(c) {
+    const test = c.href ? `e.href == ${JSON.stringify(c.href)}` : c.id ? `${ROW_ID}(e) === ${JSON.stringify(c.id)}` : `e.innerText.includes(${JSON.stringify(c.designator ?? c.title)})`;
+    return `${this.#entries}.find(e => ${test})`;
+  }
+
+  /* the sidebar entry of the open chat: by id, else the entry the site marks active */
   async #open() {
     const cur = await this.current();
     if(!cur) return null;
@@ -82,11 +115,11 @@ export class Chats {
 
   /** the chats of the rendered sidebar: [{ id (null if the entry has no address), designator, title, href }] */
   async list() {
-    const rows = (await this.#eval(`${this.#entries}.map(a => ({ href: a.href || null, title: a.innerText.trim().split('\\n')[0], active: /active|current|selected/i.test(a.className) || a.getAttribute('aria-current') == 'page' }))`)) ?? [];
+    const rows = (await this.#eval(`${this.#entries}.map(a => ({ href: a.href || null, id: a.href ? null : ${ROW_ID}(a), title: a.innerText.trim().split('\\n')[0], active: /active|current|selected/i.test(a.className) || a.getAttribute('aria-current') == 'page' }))`)) ?? [];
     const seen = new Set();
     const out = [];
-    for(const { href, title, active } of rows) {
-      const id = href ? chatId(href) : null;
+    for(const { href, id: row, title, active } of rows) {
+      const id = href ? chatId(href) : row;
       if(href && (!id || !/\d/.test(id))) continue; /* /chat/history is a page, not a chat */
       if(id && seen.has(id)) continue;
       if(id) seen.add(id);
@@ -133,9 +166,9 @@ export class Chats {
     return now && (!c.id || now.id === c.id) ? { ok: true, id: now.id } : { ok: false, why: `the tab shows ${now?.id ?? 'no chat'} after the select` };
   }
 
-  /* centre of the sidebar entry of chat `c` (found by address, else by designator in its text) */
+  /* centre of the sidebar entry of chat `c` */
   #entryRect(c) {
-    return this.#eval(`(() => { const a = ${this.#entries}.find(e => ${c.href ? `e.href == ${JSON.stringify(c.href)}` : `e.innerText.includes(${JSON.stringify(c.designator ?? c.title)})`});
+    return this.#eval(`(() => { const a = ${this.#entryOf(c)};
       if(!a) return null; a.scrollIntoView({ block: 'nearest' }); const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   }
 
@@ -143,7 +176,7 @@ export class Chats {
   async #menu(c, re, done = null) {
     const rect = await this.#entryRect(c);
     if(!rect) return { ok: false, why: 'the sidebar entry of the chat is not on the page (sidebar closed?)' };
-    const entry = `${this.#entries}.find(e => ${c.href ? `e.href == ${JSON.stringify(c.href)}` : `e.innerText.includes(${JSON.stringify(c.designator ?? c.title)})`})`;
+    const entry = this.#entryOf(c);
 
     await this.#mouse('mouseMoved', rect.x, rect.y);
     await sleep(300);
@@ -157,8 +190,8 @@ export class Chats {
     if(!btn) return { ok: false, why: 'no "..." button on the sidebar entry' };
 
     await this.#click(btn);
-    await sleep(400);
-    const at = await this.#find(re, '[role=menuitem], [class*=menu-item], [class*=menuitem], li, div, span, button');
+    await sleep(200);
+    const at = await this.#poll(() => this.#find(re, '[role=menuitem], [class*=menu-item], [class*=menuitem], li, div, span, button'));
     if(!at) {
       /* `done` is the item the menu shows when there is nothing left to do */
       const already = done && (await this.#find(done, '[role=menuitem], [class*=menu-item], [class*=menuitem], li, div, span, button'));
@@ -179,7 +212,7 @@ export class Chats {
 
   /** rename chat `ref` (null = the open chat) to `title`; checks the sidebar afterwards */
   async rename(ref, title) {
-    const c = ref ? await this.find(ref) : await this.#open();
+    const c = await this.#poll(() => (ref ? this.find(ref) : this.#open()), 40);
     if(!c) return { ok: false, why: 'no such chat' };
     const same = e => (c.id ? e.id == c.id : e.title == c.title);
     const read = async () => (await this.list()).find(same)?.title ?? null;
@@ -188,26 +221,35 @@ export class Chats {
     const m = await this.#menu(c, this.item.rename);
     if(!m.ok) return m;
 
-    let editing = false;
-    for(let i = 0; i < 10 && !editing; i++) {
-      await sleep(200);
-      editing = await this.#eval(`(() => { const ok = e => e && (e.tagName == 'INPUT' || e.tagName == 'TEXTAREA' || e.isContentEditable);
-        let e = document.activeElement; if(!ok(e)) e = [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), [contenteditable=true]')].find(x => x.offsetParent && !x.matches(${JSON.stringify(this.site.input)}));
-        if(!ok(e)) return false; e.focus(); if(e.select) e.select(); else { const r = document.createRange(); r.selectNodeContents(e); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } return true; })()`);
-    }
-    if(!editing) return { ok: false, why: 'Rename opened no text field' };
+    /* the site's own field, else the focused one or a visible text input, never the composer */
+    await sleep(200);
+    const editing = await this.#poll(() => this.#eval(`(() => { const own = ${JSON.stringify(this.field)}, composer = ${JSON.stringify(this.site.input)};
+      const ok = e => e && (e.tagName == 'INPUT' || e.tagName == 'TEXTAREA' || e.isContentEditable) && (own || e != document.querySelector(composer));
+      let e = own ? document.querySelector(own) : document.activeElement;
+      if(!own && !ok(e)) e = [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), [contenteditable=true]')].find(x => x.offsetParent && !x.matches(composer) && ok(x));
+      if(!ok(e)) return false; e.focus(); if(e.select) e.select(); else { const r = document.createRange(); r.selectNodeContents(e); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } return true; })()`));
+    const fail = async why => {
+      await this.#key('Escape', 'Escape', 27).catch(() => {});
+      return { ok: false, why };
+    };
+    if(!editing) return fail('Rename opened no text field');
 
     await this.cdp.send('Input.insertText', { text: title });
     await sleep(150);
-    await this.#key('Enter', 'Enter', 13);
-    await sleep(800);
-    const now = await read();
-    return now !== null && now.startsWith(title.slice(0, 24)) ? { ok: true } : { ok: false, why: `the sidebar shows "${String(now).slice(0, 40)}" after the rename` };
+    if(this.save) {
+      const at = await this.#eval(`(() => { const e = document.querySelector(${JSON.stringify(this.save)}); if(!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      if(!at) return fail('the rename dialog has no save button');
+      await this.#click(at);
+    } else await this.#key('Enter', 'Enter', 13);
+
+    let now = null;
+    if(await this.#poll(async () => (now = await read())?.startsWith(title.slice(0, 24)), 25)) return { ok: true };
+    return fail(`the sidebar shows "${String(now).slice(0, 40)}" after the rename`);
   }
 
   /** pin (on) or unpin chat `ref`; already being so is ok */
   async pin(ref, on = true) {
-    const c = await this.find(ref);
+    const c = await this.#poll(() => this.find(ref), 40);
     if(!c) return { ok: false, why: `no chat "${ref}" in the sidebar` };
     const [want, other] = on ? [this.item.pin, this.item.unpin] : [this.item.unpin, this.item.pin];
     const m = await this.#menu(c, want, other);
@@ -224,7 +266,7 @@ export class Chats {
 
   /** delete chat `ref`; only a chat with a designator in its title unless `force` */
   async delete(ref, { force = false } = {}) {
-    const c = await this.find(ref);
+    const c = await this.#poll(() => this.find(ref), 40);
     if(!c) return { ok: false, why: `no chat "${ref}" in the sidebar` };
     if(!c.designator && !force) return { ok: false, why: 'the chat has no designator (not made by the bridge); pass { force: true } to delete it' };
 
@@ -235,7 +277,7 @@ export class Chats {
     await sleep(400);
     const ok = await this.#find(this.item.confirm, '[role=dialog] button, [role=alertdialog] button, dialog button, [class*=modal] button, [class*=dialog] button');
     if(ok) await this.#click(ok);
-    await sleep(800);
-    return (await this.list()).some(e => (c.id ? e.id == c.id : e.title == c.title)) ? { ok: false, why: 'the chat is still in the sidebar after the delete' } : { ok: true };
+    const gone = async () => !(await this.list()).some(e => (c.id ? e.id == c.id : e.title == c.title));
+    return (await this.#poll(gone, 25)) ? { ok: true } : { ok: false, why: 'the chat is still in the sidebar after the delete' };
   }
 }

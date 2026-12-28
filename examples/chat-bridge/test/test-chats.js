@@ -86,6 +86,32 @@ const r = await chats.delete(d.id);
 t('delete a designated chat', r.ok, r);
 t('sidebar is empty after the delete', (await chats.list()).length === 0);
 
+/* qwen's sidebar (127.0.0.6): late, entries without address, rename in a dialog */
+const qwen = new Chats(cdp, { name: 'Qwen', home: `http://127.0.0.6:${sitePort}/?names=1`, input: 'textarea' });
+await qwen.create();
+await cdp.eval(`document.querySelector('textarea').focus()`);
+await cdp.send('Input.insertText', { text: '[[pong]]' });
+for(const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
+await sleep(2000);
+
+const q = await qwen.current();
+t('qwen: list reads the id of an entry without address', (await qwen.list())[0]?.id === q?.id && (await qwen.list())[0]?.href === null, await qwen.list());
+await cdp.send('Page.navigate', { url: q.href });
+await sleep(300);
+const p = await qwen.pin(q.id, true);
+t('qwen: pin, with the sidebar still loading', p.ok, p);
+t('qwen: pinning again is ok', (await qwen.pin(q.href.split('/').pop(), true)).ok);
+const u = await qwen.pin(q.id, false);
+t('qwen: unpin', u.ok, u);
+const n = await qwen.designate('qwen');
+t('qwen: rename through the dialog', n.ok, n);
+await qwen.create();
+await sleep(2000);
+const sq = await qwen.select(n.id);
+t('qwen: select by designator', sq.ok && sq.id === q.id, sq);
+const dq = await qwen.delete(n.id);
+t('qwen: delete', dq.ok, dq);
+
 await fetch(`http://127.0.0.1:${cdpPort}/json/close/${tab.id}`);
 if(fail) throw new Error(`test-chats: ${fail} failed`);
 console.log('test-chats: ok');

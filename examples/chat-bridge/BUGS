@@ -41,9 +41,3 @@
 - run-sh-harness-check-needs-ollama-repl (test/run.sh:80): the check that the harness reads the bridge loads ~/Sources/ollama-repl/repl.js, which does not exist here, so run.sh exits 1 with everything else passing (seen 2026-12-27).
 
       examples/chat-bridge/test/run.sh
-
-- chats-module-qwen-entries (chats.js:28): the qwen sidebar entries are no longer links, so ENTRIES.qwen
-  matches nothing: list, select, rename, pin and delete find no chat there, and a chat that is not at its
-  address cannot be searched in the sidebar. seen on the live site on 2026-12-28.
-
-      POST /v1/conversations/{id} with metadata pinned on a qwen chat

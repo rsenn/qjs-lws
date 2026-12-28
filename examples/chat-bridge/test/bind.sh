@@ -20,7 +20,7 @@ cat > "$W/sites.json" <<JSON
 { "\$replace": true,
   "fakenouser": { "host": "127.0.0.5:$SITE", "home": "http://127.0.0.5:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "rename": true, "chat": "http://127.0.0.5:$SITE/c/{id}" },
   "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": true, "chat": "$URL/c/{id}" },
-  "fakedialog": { "host": "127.0.0.6:$SITE", "home": "http://127.0.0.6:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": { "field": ".rename-dialog textarea:not([aria-hidden=true])", "confirm": ".rename-dialog .ok" }, "chat": "http://127.0.0.6:$SITE/c/{id}" } }
+  "fakedialog": { "host": "127.0.0.6:$SITE", "home": "http://127.0.0.6:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": { "entry": ".chat-item-drag-active", "more": "button[aria-label=\\"Chat Menu\\"]", "field": ".qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])", "confirm": ".qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black" }, "chat": "http://127.0.0.6:$SITE/c/{id}" } }
 JSON
 export HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json"
 mkdir -p "$HOME"
@@ -200,7 +200,7 @@ R=$(curl -s -m 60 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x
 H=$(tr -d '\r' <"$W/h")
 DID=$(header x-chat-bridge-chat-name)
 dialog_page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --site fakedialog eval "$1"; }
-dialog_title() { dialog_page "JSON.parse(localStorage.getItem('fakechats'))[0].title + (document.querySelector('.rename-dialog') ? ' [dialog open]' : '')"; }
+dialog_title() { dialog_page "JSON.parse(localStorage.getItem('fakechats'))[0].title + (document.querySelector('.qwen-chat-comp-item-rename-modal') ? ' [dialog open]' : '')"; }
 R=$(printf '%s' "$(header x-chat-bridge-warning)" | jq -R .); check "rename dialog: no warning" '. == [] or .[0] == ""'
 R=$(dialog_title); check "rename dialog: confirmed and closed" ".[0] == \"$DID dlg\""
 DCONV=$(chats "?model=fakedialog" | jq -r '.data[0].conversation')

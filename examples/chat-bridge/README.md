@@ -314,7 +314,7 @@ journal is in `~/.cache/chat-bridge/watch/`, plain text. Tried against the fake 
 | gemini | tested | tested | tested | menu item seen, not run |
 | chatgpt | tested | tested | no menu button found | no |
 | mistral | tested | tested | no menu button found | no |
-| qwen | tested | none | tested (2026-12-28) | not tested |
+| qwen | tested | none | tested (2026-12-28) | tested (2026-12-28) |
 | kimi | tested | tested | worked once, failed once (no text field) | not tested |
 | deepai | tested | tested | no | no |
 | duck | not tested | none | not tested | not tested |
@@ -368,22 +368,24 @@ has the function. It takes a CDP session (`{ send(method, params), eval(expressi
 - A chat is addressed by `ref`: its designator (`cb-xxxxxx`, found in the sidebar titles), the site's chat id, or a
   chat URL. A designator that matches two sidebar entries is an error (`ambiguous`), never a guess.
 - `list()` reads the rendered sidebar: `[{ id, designator, title, href, active }]` (what the sidebar has loaded; a long
-  history that is not scrolled in is not listed). Qwen's entries have no address in the DOM (`id` and `href` are null):
-  there a chat is addressed by designator only, and `select` clicks the entry. `current()` is the open chat or null.
+  history that is not scrolled in is not listed). Qwen's entries have no address in the DOM (`href` is null): the id
+  is read from the React data of the row, and `select` clicks the entry. `current()` is the open chat or null.
 - `create()` navigates to the site's start page. The site gives the chat its id only after the first prompt, so the
   designator is set afterwards with `designate(session)`, which makes a new designator, renames the open chat to it
   and returns `{ id, title }`.
 - `select(ref)` navigates to the chat and checks that the URL carries the chat id.
 - `rename(ref, title)` and `delete(ref)` drive the page like a person: hover the entry, click its "..." button, click
   the menu item (Rename / Delete, also in German), type or confirm, then read the sidebar back. Every method answers
-  `{ ok, why? }` and never throws for a page that behaves differently.
+  `{ ok, why? }` and never throws for a page that behaves differently. `rename`, `pin` and `delete` wait up to 8 s
+  for the sidebar, which a site may load after the page.
 - **Delete is guarded**: only a chat whose title holds a designator (one the bridge made) is deleted, unless
   `{ force: true }` is passed, so a person's own chats are never removed by accident.
 - Per-site details are the `chats` entry of a site: `{ path (RegExp source of the chat URL path), entry (CSS of the
-  sidebar entries, default `a[href]`), more, item: { rename, delete, confirm } }`; built-in defaults cover deepseek, qwen, kimi, gemini, chatgpt and mistral. Only
+  sidebar entries, default `a[href]`), more, field, save (the text field and save button of a rename dialog),
+  item: { rename, delete, confirm } }`; built-in defaults cover deepseek, qwen, kimi, gemini, chatgpt and mistral. Only
   the fake site is tested end to end (`test/chats-run.sh`); on the live sites only `list()` and `current()` were checked
-  (read-only, 2026-12-05: deepseek, qwen, kimi, gemini); their menus and the delete confirmation are unverified (see
-  TODO.md).
+  (read-only, 2026-12-05: deepseek, qwen, kimi, gemini), plus pin and unpin on qwen (2026-12-28); the other menus
+  and the delete confirmation are unverified (see TODO.md).
 
 ### Refusals
 
