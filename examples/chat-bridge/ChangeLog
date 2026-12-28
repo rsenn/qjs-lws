@@ -1,5 +1,20 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* log.js (formatLine, block, log), http-log.js (bodyLines, logChunk):
+	local time with a date line, payloads indented below their event with
+	real newlines, cut unless --verbose.
+	* test-log.js, test/bind.sh, doc/LOGGING.md, doc/DESIGN.md,
+	doc/USAGE.md: follow.
+
+	* http-log.js, test-http-log.js: New.
+	* chat-bridge.js (main, completions), log.js: log the client's HTTP
+	requests, replies and stream chunks, credential headers kept out.
+	* ../../CMakeLists.txt: install http-log.js.
+	* test/bind.sh: check the http lines.
+
+	* chat-bridge.js (Bridge.handOver): renamed from release(), which
+	Bridge.release(chat) overrode, so a restart on SIGUSR1 failed.
+
 	* chat-bridge.js (main): serve logs to ~/.cache/chat-bridge/bridge.log
 	unless --log or --verbose says otherwise.
 	(Chat, Bridge, recordChat, completions): log tab, chat, send, reply,

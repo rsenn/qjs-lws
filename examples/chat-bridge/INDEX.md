@@ -24,6 +24,7 @@ Task -> files:
 - attachments: attachments.js, test-attachments.js
 - the bridge's browser: browser.js, test/browser.sh
 - logging: log.js, one line per event, off until --verbose/--log: doc/LOGGING.md
+- the client's HTTP traffic in the log: http-log.js httpLogged(), logChunk() (called in chat-bridge.js completions, emit)
 - run the tests: test/run.sh (bridge against a fake site), test/bind.sh, test/chats-run.sh; `qjsm test-<name>.js`
 - known defects, open work: BUGS, TODO.md
 

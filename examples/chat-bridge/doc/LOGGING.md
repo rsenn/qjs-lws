@@ -1,4 +1,4 @@
-# Basic logging in serve mode: plan (2026-12-28, not built yet)
+# Basic logging in serve mode (2026-12-28)
 
 First stage of "Verbose logging in serve mode" in [DESIGN.md](DESIGN.md): one line per event, so a run can be
 followed afterwards (which request, which tab, which chat, where it failed). The full trace (CDP traffic, state
@@ -10,10 +10,16 @@ files, reply polling) comes later.
   `--log FILE` names another file; `--verbose` alone writes to stderr instead. A default file that cannot be opened
   only warns, a named one fails the start. Decided 2026-12-28: a bridge started by a parent has nowhere else to
   leave a trace.
-- Lines go to stderr or FILE: `2026-12-28T10:15:02.123Z tab claimed target=A1 site=qwen session=phalanx`: time,
-  category, event, `key=value` pairs. Categories: `route`, `tab`, `chat`, `send`, `reply`, `error`.
-- Never logged: headers, bodies and stream chunks of the client's HTTP connection (DESIGN.md), and the text of
-  prompts and replies. Lengths are logged instead.
+- Lines go to stderr or FILE: `10:15:02.123 tab claimed target=A1 site=qwen session=phalanx`: local time,
+  category, event, `key=value` pairs. A `---- 2026-12-28 ----` line gives the date (at start and when it changes).
+  Categories: `route`, `tab`, `chat`, `send`, `reply`, `error`, `http`.
+- A payload goes below its event, indented by 4, with real newlines: nothing is escaped, and `grep -v '^ '` leaves
+  the events. A block is cut after 20 lines and a line after 500 characters; `--verbose` keeps everything.
+- `http` events hold the client's HTTP traffic (`http-log.js`): `#N > METHOD path size` (request), `#N < status ms`
+  (reply), `#N ~` (stream chunk). Chat messages and chunks are shown as `[role]` and `| text`, other JSON
+  pretty-printed. Headers that say nothing (`host`, `connection`, `authorization`, ...) are left out, `cookie` and
+  `x-api-key` are masked.
+- No other category holds the text of prompts or replies. Lengths are logged instead.
 - Logging never fails a request.
 
 Open: whether these defaults are right.

@@ -380,11 +380,16 @@ the port in use). The script is read again from the same path.
 ## Verbose logging in serve mode (decided 2026-12-28; the events of LOGGING.md are built, CDP traffic is not)
 
 `serve` logs what happens inside the bridge very extensively: routing, tabs, chats, typing, reply polling, CDP
-traffic, state files and every caught error. The one exception is the HTTP traffic of the OpenAI connection to the
-client (phalanx): its headers, bodies and stream chunks are not logged.
+traffic, state files and every caught error.
 
-Switch, destination and line format: LOGGING.md. Open: whether a separate protocol dumper is built for that HTTP
-traffic.
+The HTTP traffic of the OpenAI connection to the client (phalanx) is logged too, category `http` (decided
+2026-12-28): every request, reply and stream chunk. The log then holds the conversations: it stays mode 600.
+
+The log is read directly with `tail` and `less`, so the file itself is readable (decided 2026-12-28): an event line,
+then its payload indented, unescaped, and cut when long. Only `--verbose` keeps everything, so only such a log can
+replay a run.
+
+Switch, destination and line format: LOGGING.md.
 
 ## Tracking by session and model (decided 2026-12-28)
 

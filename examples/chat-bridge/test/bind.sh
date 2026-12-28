@@ -606,7 +606,13 @@ LOG="$HOME/.cache/chat-bridge/bridge.log"
 for e in 'tab recorded' 'chat recorded' 'send typed' 'reply done' 'tab restart'; do
   R=$(grep -c " $e" "$LOG"); check "logged: $e" '.[0] > 0'
 done
-R=$(grep -c 'records lost' "$LOG"); check "no prompt text in the log" '.[0] == 0'
+for e in '>' '<' '~'; do
+  R=$(grep -c " http #[0-9]* $e" "$LOG"); check "logged: http $e" '.[0] > 0'
+done
+# the payload lines of an event are indented below it
+http_text() { awk -v want="$1" '/^[^ ]/ { http = $2 == "http" } http == want' "$LOG"; }
+R=$(http_text 1 | grep -c 'records lost'); check "the request body is logged" '.[0] > 0'
+R=$(http_text 0 | grep -c 'records lost'); check "no prompt text outside the http events" '.[0] == 0'
 
 # the browser goes away
 kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null

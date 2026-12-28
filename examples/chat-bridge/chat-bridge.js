@@ -57,6 +57,7 @@ import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from
 import { attachmentParts, loadAttachments } from './attachments.js';
 import * as journal from './watch.js';
 import { setLog, log } from './log.js';
+import { httpLogged, logChunk } from './http-log.js';
 import { restart } from './restart.js';
 import { TextDecoder } from 'textcode';
 import { setTimeout, signal, SIGINT, SIGTERM, SIGUSR1, mkdir, remove, rename } from 'os';
@@ -1627,7 +1628,7 @@ class Bridge {
   }
 
   /* before a restart: session tabs stay open for the next process, the others go as on shutdown */
-  async release() {
+  async handOver() {
     for(const pool of this.pool.values())
       for(const c of pool)
         if(c.session) c.cdp.close();
@@ -2670,6 +2671,7 @@ function completions(bridge) {
         async start(c) {
           let sent = '', text = '', cut = null;
           const emit = x => {
+            logChunk(req.logId, x);
             try {
               c.enqueue(x);
             } catch(e) {
@@ -2829,7 +2831,8 @@ Options:
                     open blank tab is navigated instead, because some browsers open a new window
                     for a created target
   --no-rename        serve: don't rename the tabs after the first reply
-  --verbose          serve: the log lines go to stderr, not to the default file: doc/LOGGING.md
+  --verbose          serve: log bodies uncut; without --log, log to stderr instead of the
+                    default file: doc/LOGGING.md
   --log FILE         serve: append the log lines to FILE (default ~/.cache/chat-bridge/bridge.log)
 
 Environment:
@@ -2959,7 +2962,7 @@ async function main() {
       server = serve({
         hostname: '127.0.0.1',
         port: o.listen,
-        async fetch(req) {
+        fetch: httpLogged(async req => {
           const url = new URL(req.url);
           const path = url.pathname.replace(/^\/v1/, '');
           if(path == '/models') return json({ object: 'list', data: bridge.models() });
@@ -2987,7 +2990,7 @@ async function main() {
             return json({ object: 'check', source: 'chat-bridge', results });
           }
           return json({ error: { message: 'not found' } }, 404);
-        },
+        }),
       });
     } catch(e) {
       throw new Error(e.code == 'EADDRINUSE' ? `${e.message} (another chat-bridge running? pick another port with --listen)` : e.message);
@@ -3003,7 +3006,7 @@ async function main() {
       try {
         while(pending || bridge.busy()) await sleep(200);
         await sleep(500); /* lws sends the end of a reply on a later turn */
-        await bridge.release();
+        await bridge.handOver();
         await server.stop(true);
         restart(server.port);
       } catch(e) {
