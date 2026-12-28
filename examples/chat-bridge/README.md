@@ -217,8 +217,11 @@ A chat the bridge creates is renamed in the site's sidebar to a **designator** t
 the bridge and ollama-repl all point at the same chat without guessing from its first prompt (the sites title a chat
 after its first reply, so two chats look alike):
 
-- The title is `cb-<6 hex> <session>`: the designator first (a narrow sidebar cuts the end), then the `x-session-id` of
-  the request that created the chat, at most 24 characters. `cb-a3f9d2 qjs-lws`.
+- The title is `cb-<6 hex> <session name>`: the designator first (a narrow sidebar cuts the end), then the
+  `x-session-name` of the request, else its `x-session-id`, at most 24 characters. `cb-a3f9d2 qjs-lws`. The name is what
+  a person calls the session; `x-session-id` stays the key for routing and records, and need not be readable.
+- A title the bridge made follows the session name: a chat named without one, or whose session was renamed, is renamed
+  after its next reply. A title a client set (`/v1/conversations`) and the title of an adopted chat are left alone.
 - The rename runs once the first reply of a new chat is complete (the site titles the chat after that reply and would
   overwrite an earlier rename). It drives the page like a person: hover the sidebar entry of the chat (the link whose
   `href` holds the chat id of the URL), click its "..." button, click the menu item Rename (`Edit chat name` on Kimi),
@@ -247,6 +250,7 @@ another site, are refused (400 `invalid_chat`).
 - the answer names the chat: headers `x-chat-bridge-chat-id` and `-url`; a streamed answer also carries
   `chat_bridge: { chat: { id, url }, warning }` in its last data chunk, since the address may not exist yet when the
   headers go out. A failed rename or record is a warning (`x-chat-bridge-warning`), not an error
+- `x-chat-bridge-chat-name` is the chat's designator (`cb-a3f9d2`), sent once the chat is recorded, bound or not
 - saved per chat in `chats.json`: address, site model, and the last turn with the reply before and after it
   (plain text)
 - a prompt the site refused (`prompt_not_accepted`, `rate_limit_exceeded`, login) is reported with `prompt_sent:

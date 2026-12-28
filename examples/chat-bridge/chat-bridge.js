@@ -500,7 +500,8 @@ class Chat {
       const rect = await at(`(() => { const a = [...document.querySelectorAll(${JSON.stringify(entry)})].find(e => e.offsetParent);
         if(!a) return null; a.scrollIntoView({ block: 'nearest' }); const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       if(!rect) return { ok: false, why: 'the sidebar entry of the chat is not on the page (sidebar closed?)' };
-      const named = text => (idIn(title) ? idIn(text) === idIn(title) : String(text ?? '').trim().split('\n')[0] === title);
+      /* a designator alone does not say that the name after it is the new one */
+      const named = text => (idIn(title) ? String(text ?? '').replace(/\s+/g, ' ').includes(title) : String(text ?? '').trim().split('\n')[0] === title);
       if(named(await read())) return { ok: true };
 
       await this.mouse('mouseMoved', rect.x, rect.y);
@@ -877,19 +878,26 @@ function chatRef(site, url) {
 }
 
 /* remember the open chat of a tab (once per URL) and give it its designator in the site's sidebar: the title is
-   cb-xxxxxx plus the session; a rename that did not stick is tried again after the next reply, three times at most.
+   cb-xxxxxx plus `label`, the session's name, else the session; a title made here follows a changed name.
+   A rename that did not stick is tried again after the next reply, three times at most.
    `patch` is merged into the record. Returns { rec, warning } */
-async function recordChat(site, name, chat, { session = null, noRename = false, conv = null, patch = {} } = {}) {
+async function recordChat(site, name, chat, { session = null, label = null, noRename = false, conv = null, patch = {} } = {}) {
   const { href } = await chat.pageState();
   if(!isChatUrl(site, href)) return { rec: null };
 
   const match = c => (conv && convId(c) == conv) || sameChat(name, href)(c);
   let rec = upsert(match, { ...patch, url: href, site: name }, { session, ...(conv ? { conv } : {}) });
   let warning;
+  const id = recordId(rec),
+    made = !rec.title || rec.title == id || rec.title == titleFor(id, rec.label ?? rec.session),
+    title = made ? titleFor(id, label ?? rec.label ?? rec.session ?? session) : rec.title;
+
+  if(label) rec = upsert(match, { label });
+  /* a new name: the old rename and its tries do not count */
+  if(made && rec.title && rec.title != title) rec = upsert(match, { title, renamed: false, tries: 0 });
 
   /* a chat the client brought along (adopted) keeps its name */
   if(site.rename && !noRename && !rec.adopted && !rec.renamed && (rec.tries ?? 0) < 3) {
-    const title = rec.title ?? titleFor(recordId(rec), rec.session ?? session);
     const r = await chat.rename(title);
     if(!r.ok) warning = `rename: ${r.why}`;
     rec = upsert(match, { title, tries: (rec.tries ?? 0) + 1, renamed: r.ok, why: r.ok ? undefined : r.why });
@@ -2081,6 +2089,7 @@ function completions(bridge) {
 
     let chat, gen, full, fresh, bound, turn, plan, unlock;
     let ref = null; /* { id, url } of the chat, for error.chat and the headers */
+    let designator = null; /* cb-xxxxxx of the recorded chat */
     const release = () => {
       if(chat) bridge.release(chat);
       unlock?.();
@@ -2104,8 +2113,9 @@ function completions(bridge) {
       try {
         /* a new chat gets its address a moment after the first prompt */
         if(bound?.fresh && chat.sent) for(let i = 0; i < 33 && !chatRef(ACTIVE[name], (await chat.pageState()).href); i++) await sleep(300);
-        const { rec, warning } = await recordChat(ACTIVE[name], name, chat, { session: ctx.session, noRename: bridge.o.noRename, conv: bound?.conv, patch });
+        const { rec, warning } = await recordChat(ACTIVE[name], name, chat, { session: ctx.session, label: ctx.label, noRename: bridge.o.noRename, conv: bound?.conv, patch });
         ref = chatRef(ACTIVE[name], rec?.url) ?? ref;
+        if(rec) designator = recordId(rec);
         if(bound && rec) chat.boundUrl = rec.url;
         let turns;
         if(rec && !msg && chat.sent) withJournal(convId(rec), j => ({ save: true, value: journal.typed(j, ownText('user', full)) }));
@@ -2134,6 +2144,7 @@ function completions(bridge) {
     };
     const chatHeaders = warning => ({
       ...(bound && ref ? { 'x-chat-bridge-chat-id': ref.id, 'x-chat-bridge-chat-url': ref.url } : {}),
+      ...(designator ? { 'x-chat-bridge-chat-name': designator } : {}),
       ...(warning ? { 'x-chat-bridge-warning': String(warning).replace(/[^\x20-\x7e]+/g, ' ') } : {}),
     });
 
@@ -2427,12 +2438,12 @@ function completions(bridge) {
     if(!auto) {
       const r = resolveModel(model);
       if(r.error) return json({ error: { message: r.error.message, type: 'invalid_request_error', code: r.error.code, param: 'model' } }, r.error.status);
-      return attempt(r.site, { attempts: [], session }, r.pick);
+      return attempt(r.site, { attempts: [], session, label: req.headers.get('x-session-name') }, r.pick);
     }
 
     /* auto: the best ready site, the next one when it refuses before any reply text (the conversation is replayed
        there as one transcript); a streamed answer that already began cannot move */
-    const ctx = { attempts: [], session };
+    const ctx = { attempts: [], session, label: req.headers.get('x-session-name') };
 
     for(const name of bridge.route(auto[1] ?? 'balanced', { tools: !!tools, session, vision: !!files.length })) {
       ctx.failed = null;

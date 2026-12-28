@@ -155,6 +155,7 @@ uw='{"role":"user","content":"weather [[tool]]"}'
 tool new "[$uw]"
 check "new: a tool call" '.[0].choices[0].message.tool_calls[0].function.name == "get_weather"'
 TID=$(header x-chat-bridge-chat-id)
+KEEP=$R; R="\"$(header x-chat-bridge-chat-name)\""; check "the answer names the designator" '.[0] | test("^cb-[0-9a-f]{6}$")'; R=$KEEP
 CALL=$(printf '%s' "$R" | jq -c '.choices[0].message')
 RESULT=$(printf '%s' "$R" | jq -c '{role:"tool",tool_call_id:.choices[0].message.tool_calls[0].id,content:"42"}')
 tool "$TID" "[$uw,$CALL,$RESULT]"
@@ -172,6 +173,26 @@ R=$(page "JSON.parse(localStorage.getItem('fakechats')).find(c => c.id == '$TID'
 
 ask new false '[{"role":"user","content":"[[title]] hello"}]'
 check "a chat title about a limit is no rate limit" '.[0].choices[0].message.content == "echo: [[title]] hello"'
+
+# the sidebar title follows the session name
+title_of() { page "JSON.parse(localStorage.getItem('fakechats')).find(c => c.id == '$1').title" | jq -r .; }
+named() { R=$(title_of "$1" | jq -R .); check "$3" '.[0] | test("^cb-[0-9a-f]{6}'"$2"'$")'; }
+ask new true "[$u1]" -H "x-session-name: sess-a" -H "x-session-id: key-1"
+SID=$(header x-chat-bridge-chat-id)
+[ -n "$SID" ] || SID=$(printf '%s' "$R" | jq -rs '.[-1].chat_bridge.chat.id')
+named "$SID" " sess-a" "a new chat is named after the session name"
+ask new false "[$u1]" -H "x-session-id: key-2"
+SID=$(header x-chat-bridge-chat-id)
+named "$SID" " key-2" "without a name, after the session id"
+ask new false "[$u1]"
+SID=$(header x-chat-bridge-chat-id)
+named "$SID" "" "without either, the designator alone"
+ask "$SID" false "[$u1,$a1,$u2]" -H "x-session-name: sess-b"
+named "$SID" " sess-b" "a bare title gets the name later"
+ask "$SID" false "[$u1,$a1,$u2,$a2,{\"role\":\"user\",\"content\":\"three\"}]" -H "x-session-name: sess-c"
+named "$SID" " sess-c" "a renamed session renames its chat"
+ask "$TID" false "[$uw,$CALL,$RESULT,$a5,{\"role\":\"user\",\"content\":\"after forgetting\"},{\"role\":\"assistant\",\"content\":\"echo: after forgetting\"},{\"role\":\"user\",\"content\":\"more\"}]" -H "x-session-name: sess-d"
+R=$(title_of "$TID" | jq -R .); check "an adopted chat ignores the session name" ". == [$TITLE]"
 
 # a refused prompt is typed again when the same turn is asked again
 ask new false '[{"role":"user","content":"start"}]'
