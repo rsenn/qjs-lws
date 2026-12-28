@@ -1,5 +1,14 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CLAUDE.md: there is no top level PROVIDERS.md in chat-bridge.
+
+	* TODO.md: drop finished and stale items (the eight serious bugs, the
+	remaining BUGS entries, the redirect and hang findings of the bug hunt,
+	the h1 pipeline entry which BUGS no longer has, the check_cflag() sync
+	which the other qjs-* projects have, phalanx's ownSockets()).
+	BUGS: correct the source lines of serve-other-methods-501 and
+	serve-long-url-414.
+
 	* CLAUDE.md: examples/chat-bridge/ keeps its own GNU style ChangeLog,
 	its changes are not logged here.
 

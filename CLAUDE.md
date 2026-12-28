@@ -739,7 +739,7 @@ entry first; the user commits it together with the change.
 - **`examples/chat-bridge/ChangeLog`** is a GNU-style ChangeLog in the same
   format, paths relative to `examples/chat-bridge/`. It is updated for
   **every change of chat-bridge** (its `.js` files, `test/`, `test-*.js`,
-  `doc/`, `README.md`, `PROVIDERS.md`, `BUGS`, `TODO.md`), in the same task
+  `doc/`, `README.md`, `BUGS`, `TODO.md`), in the same task
   as the change; the user commits it together with the change. Create the
   file with the first entry if it does not exist yet. A change under
   `examples/chat-bridge/` is not logged in the root `ChangeLog`.

@@ -2,18 +2,14 @@
 
 ## Open threads
 
-- [x] 8 serious bugs, one commit each (request.url, cookie jar, dropped headers, host header, other methods, h2c,
-  empty websocket message, h2 upload). Open from them: serve-request-url-encoded-slash, and PROPFIND and other
-  methods lws does not know are rejected, not sent.
-
-- [x] 2026-12-27: the remaining BUGS entries which need no libwebsockets change are fixed.
 - [ ] BUGS entries left: a libwebsockets change (certificate alt names, %2F in paths, PROPFIND 501, offered
   websocket subprotocol: ask before touching the submodule), flaky tests and test-fetch-idle-gap-hang (not reproducible),
   serve() answering 414 to a long url.
-- [ ] fix the bug hunt findings of 2026-12-27 (BUGS; the redirect entries are done, hanging requests next). Not probed in depth: WebSocket over TLS and h2, UDP, backpressure under load, the CLI of serve.js.
+- [ ] bug hunt of 2026-12-27, not probed in depth: WebSocket over TLS and h2, UDP, backpressure under load, the CLI of
+  serve.js.
 - [ ] connection reuse of the client side, httpClient() and fetch() (targets: doc/js/fetch-connections.md, tests: tests/client/). Done: scenarios, OpenAIClient baseline (phalanx/tests/net/), the fetch() pool, abort, cancel and exit. Open: idle connections of fetch() close after 5 s (T2), httpClient() on a context of the caller still awaits response headers 15 s unless it sets timeoutSecs (T5). The migration of phalanx from httpClient() to fetch() is dropped.
 - [ ] socket registries (postponed): a `{ vhost }` filter.
-- [ ] `tcpInfo`: the phalanx side (`resources.js` drops `ownSockets`/`joinLws`); postponed: JS-counter fallback for wasm.
+- [ ] `tcpInfo` (postponed): JS-counter fallback for wasm.
 - [ ] SSL (postponed): dietlibc OpenSSL build untested.
 - [ ] wire a valgrind run into `run-all.sh` (postponed).
 
@@ -196,10 +192,6 @@ socket.bind(8080);
   per-reason marshaller functions would make new reasons safer to add.
 - [ ] `HttpClientProtocol.connect()` buffers the full request body to know
   `content-length` before sending (no chunked-encoding path).
-- `h1-late-queued-pipeline-never-promoted` (BUGS) is unreproduced with the
-  current lws; confirm it against a real Ollama server, then drop the entry
-  (`tests/unittests/test-fetch-idle-gap.js` guards the idle-gap case) and
-  decide whether `lib/fetch.js` should keep `LCCSCF_PIPELINE` on by default.
 - [ ] Root-level `tests/test-{app,client,fetch,keepalive,middleware,serve,websocket}.js`
   are not wired into `DO_TESTS` (only `tests/unittests/test-*.js` are).
 - 17.4% of libwebsockets' public C API is bound (183/1054 symbols, measured
@@ -208,7 +200,7 @@ socket.bind(8080);
 
 ## Build on a fresh machine (found 2026-11-15, Termux restore)
 
-- [ ] sync the `check_cflag()` fix to the `Checks.cmake` of the other qjs-* projects, check a real Termux configure
+- [ ] check a real Termux configure
 - configure applies patches to the libwebsockets submodule in place ("applied
   0010-cygwin-msys-no-net-route-ether-addr-len.patch" in the log): a default build writes into the
   source tree; apply on a copy in the build dir, or in a temporary clone (see
