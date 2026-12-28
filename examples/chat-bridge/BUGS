@@ -45,3 +45,7 @@
 - run-sh-harness-path (test/run.sh:67): the harness check defaults to ~/Sources/ollama-repl/repl.js, which moved to ~/Sources/phalanx, so it fails unless OLLAMA_REPL is set
 
     bash test/run.sh
+
+- mistral-chat-address (chat-bridge.js:78): the site opens a chat at /work/ID and asks a login there, while the mistral entry still has /chat/{id} as its chat address; seen in the bridge browser's tabs on 2026-12-28, reopening by id not tried
+
+    chat-bridge --site mistral chats list
