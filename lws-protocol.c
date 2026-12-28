@@ -899,6 +899,11 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
       s->uri = 0;
     }
 
+    if(s->raw_uri) {
+      js_free(ctx, s->raw_uri);
+      s->raw_uri = 0;
+    }
+
     if(s->proto) {
       js_free(ctx, s->proto);
       s->proto = 0;
@@ -936,6 +941,14 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
 
       if(uri && s->uri == 0)
         s->uri = js_strndup(ctx, uri, len);
+
+#ifdef HAVE_LWS_HTTP_GET_RAW_URI
+      const char* raw = 0;
+      int rawlen;
+
+      if(uri && !s->raw_uri && (rawlen = lws_http_get_raw_uri(s->wsi, &raw)) > 0)
+        s->raw_uri = js_strndup(ctx, raw, rawlen);
+#endif
 
       if(method >= 0 && s->method == -1)
         s->method = method;

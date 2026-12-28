@@ -93,9 +93,18 @@ await tests({
 
     eq(await h2websocket('/ws'), '200 tag mine');
     eq(await h2websocket('/deny'), 'refused');
+    eq(await h2websocket('/ws', 'chat'), '200 tag mine', 'a subprotocol the server does not name');
     /* naming another protocol must not get around fetch() */
     for(const protocol of ['ws', 'http', 'raw']) assert(!(await h2websocket('/deny', protocol)).startsWith('200'), protocol);
     assert(seen.length >= 3 && seen.every(line => line.startsWith('GET ')), seen.join());
+  },
+
+  async 'an encoded / in a path over HTTP/2'() {
+    const echo = serve({ ...options, fetch: req => new Response(req.url) });
+    const url = await curl(`--http2 'https://127.0.0.1:${echo.port}/a%2Fb?k%3Dx=1'`);
+
+    assert(url.endsWith('/a%2Fb?k%3Dx=1'), url);
+    await echo.stop(true);
   },
 
   async 'http1: false refuses HTTP/1.x requests and upgrades'() {

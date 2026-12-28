@@ -861,6 +861,8 @@ check_lws_function(lws_sa46_is_ipv4_mapped HAVE_LWS_SA46_IS_IPV4_MAPPED)
 check_lws_function(lws_finalize_write_http_header_flags
                    HAVE_LWS_FINALIZE_WRITE_HTTP_HEADER_FLAGS)
 check_lws_function(lws_x509_create_cert HAVE_LWS_X509_CREATE_CERT)
+# patches/0011: absent from a stock libwebsockets
+check_lws_function(lws_http_get_raw_uri HAVE_LWS_HTTP_GET_RAW_URI)
 check_lws_function(lws_x509_cert_fingerprint HAVE_LWS_X509_CERT_FINGERPRINT)
 
 # Transaction-queue introspection is a patch specific to this project's own

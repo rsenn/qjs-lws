@@ -1,5 +1,31 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* patches/0011-ws-any-subprotocol-and-raw-uri.patch: New. The vhost
+	option LWS_SERVER_OPTION_WS_ANY_SUBPROTOCOL accepts a WebSocket that
+	offers only unknown subprotocols and answers with the first one, and
+	lws_http_get_raw_uri() returns the request target as it was sent.
+	lws-socket.c, lws-socket.h, lws-protocol.c: the rawUri property of a
+	socket.
+	lws.c: export the option, 0 with a libwebsockets without it.
+	CMakeLists.txt: probe for lws_http_get_raw_uri().
+
+	* lib/serve.js (serve): accept an upgrade offering any subprotocol, as
+	Bun does, instead of answering 400.
+	lib/lws/request.js (keepSlashes, ServerRequest): keep %2F encoded in
+	req.url, it was decoded into a path separator. Take the query as sent.
+	tests/unittests/test-serve-bun-compat.js,
+	tests/unittests/test-serve-http2.js: check both.
+	doc/js/bun.md, doc/native/LWSSocket.md, doc/native/http-server.md,
+	doc/native/constants.md: say so.
+	BUGS: serve-request-url-encoded-slash and
+	serve-websocket-offered-subprotocol-400 removed,
+	serve-websocket-internal-subprotocol added.
+
+	* tests/unittests/test-fetch-idle-gap.js: wait for the server to report
+	its port instead of 500 ms, under load the first post was refused.
+	tests/unittests/fixtures/keepalive-server.py: pick a free port, log how
+	far each request got.
+
 	* CLAUDE.md: there is no top level PROVIDERS.md in chat-bridge.
 
 	* TODO.md: drop finished and stale items (the eight serious bugs, the

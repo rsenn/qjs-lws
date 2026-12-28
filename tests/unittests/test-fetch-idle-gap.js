@@ -4,15 +4,17 @@
  * the connection went idle must be sent (on the same connection while it is
  * kept warm, 5 s by default, else on a new one), never lost.
  */
-import { exit } from 'std';
+import { exit, fdopen } from 'std';
 import * as os from 'os';
 import { tests, assert, assertEquals, skip } from './tinytest.js';
 import { fetch } from '../../lib/fetch.js';
-import { freePort } from './subprocess-utils.js';
 
 const dir = import.meta.url.replace(/^file:\/\//, '').replace(/[^\/]*$/, '');
-const port = freePort();
-const pid = os.exec(['python3', `${dir}fixtures/keepalive-server.py`, String(port)], { block: false });
+const [rd, wr] = os.pipe();
+const pid = os.exec(['python3', `${dir}fixtures/keepalive-server.py`], { block: false, stdout: wr });
+os.close(wr);
+/* printed once it listens, empty if it did not start */
+const port = fdopen(rd, 'r').getline();
 const sleep = ms => new Promise(r => os.setTimeout(r, ms));
 const url = `http://127.0.0.1:${port}/`;
 
@@ -32,8 +34,7 @@ async function post() {
 try {
   await tests({
     async 'a request on an idle kept-alive connection is sent'() {
-      if(pid < 0) skip('python3 is not available');
-      await sleep(500);
+      if(pid < 0 || !port) skip('python3 is not available');
 
       const first = await post();
 

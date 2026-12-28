@@ -2,19 +2,11 @@
 
         generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] }); // no 127.0.0.1 in it
 
-- serve-request-url-encoded-slash (lib/lws/request.js:185): lws decodes the path, so %2F becomes / and an App route :id with a %2F answers 404, and %00 answers 403. a %3D in a query key becomes =. lws decodes the path while it parses it (lib/sansio/http/parsers.c) and keeps no raw copy, so this needs a change there.
-
-        // GET /items/a%2Fb does not match /items/:id
-
-- serve-other-methods-501 (lib/serve.js:1051): lws answers 501 to methods it does not know, such as PROPFIND, the handler never sees them. the parser of lws knows a fixed list of methods, so this needs a change there.
+- serve-other-methods-501 (lib/serve.js:1047): lws answers 501 to methods it does not know, such as PROPFIND, the handler never sees them. the parser of lws knows a fixed list of methods, so this needs a change there.
 
         // curl -X PROPFIND
 
-- serve-websocket-offered-subprotocol-400 (lib/serve.js:1024): an upgrade that offers a subprotocol, which the server does not name, is answered 400. Bun accepts it and picks the offered one. the choice is made in libwebsockets/lib/sansio/ws/server-ws.c, which refuses a list naming none of the vhost protocols and has no option, so this needs a change there.
-
-        new WebSocket(url, 'chat'); // close 1002
-
-- test-fetch-idle-gap-hang (tests/unittests/test-fetch-idle-gap.js:25, cause unknown): failed twice on 2026-12-27, under ctest -j8 and once alone, with ECONNREFUSED after 61 s: a request hung until the test server ended itself and the retry found none. not reproduced in 2000 runs of the test, 24 at a time, nor in 7700 requests with pauses at the keep-warm and idle times shortened to 1 and 2 s. the helper server starts in 50 ms and ends at once on SIGTERM, so it was not the test. whether the connection pool causes it is unknown.
+- test-fetch-idle-gap-hang (tests/unittests/test-fetch-idle-gap.js:25, cause unknown): failed twice on 2026-12-27, under ctest -j8 and once alone, with ECONNREFUSED after 61 s: a request hung until the test server ended itself and the retry found none. not reproduced in 2000 runs of the test, 24 at a time, nor in 7700 requests with pauses at the keep-warm and idle times shortened to 1 and 2 s. the helper server starts in 50 ms and ends at once on SIGTERM, so it was not the test. 720 more runs on 2026-12-28 did not hang either, and the helper server now logs how far each request got. whether the connection pool causes it is unknown.
 
         // the test prints the time of each post and answer
 
@@ -26,10 +18,14 @@
 
         // ctest -j8 on a loaded machine
 
-- serve-long-url-414 (lib/serve.js:1051): a request line of 5000 characters is answered 414, the header buffer keeps the lws default of 4096, the maxHttpHeaderData option raises it. node and bun take 16 KiB.
+- serve-long-url-414 (lib/serve.js:1047): a request line of 5000 characters is answered 414, the header buffer keeps the lws default of 4096, the maxHttpHeaderData option raises it. node and bun take 16 KiB.
 
         // fetch(url + '/x?' + 'q'.repeat(5000))
 
 - h2-skint-logged-as-error (libwebsockets/lib/sansio/h2/ops-h2.c:1062): a client that pauses a large response makes the server log ERR skint, although running out of window is normal. a change there needs a patch of libwebsockets.
 
         // the request above with a pause of 1 s
+
+- serve-websocket-internal-subprotocol (lib/serve.js:1047): an upgrade offering the subprotocol raw or http is bound to the internal protocol of that name, so the websocket handlers never see it. confirmed over HTTP/1.1, two such upgrades were answered 101 and one of them opened no websocket.
+
+    new WebSocket('ws://127.0.0.1:3000/', 'raw')

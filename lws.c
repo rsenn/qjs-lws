@@ -17,6 +17,11 @@
 #ifndef _WIN32
 #include <termios.h>
 #include <sys/ioctl.h>
+
+/* patches/0011: no such option in a stock libwebsockets */
+#ifndef LWS_SERVER_OPTION_WS_ANY_SUBPROTOCOL
+#define LWS_SERVER_OPTION_WS_ANY_SUBPROTOCOL 0
+#endif
 #endif
 
 static void lwsjs_callback_log(int, const char*);
@@ -763,6 +768,7 @@ static const JSCFunctionListEntry lws_funcs[] = {
     JS_CONSTANT(LWS_SERVER_OPTION_ONLY_RAW),
     JS_CONSTANT(LWS_SERVER_OPTION_ADOPT_APPLY_LISTEN_ACCEPT_CONFIG),
     JS_CONSTANT(LWS_SERVER_OPTION_ALLOW_LISTEN_SHARE),
+    JS_CONSTANT(LWS_SERVER_OPTION_WS_ANY_SUBPROTOCOL),
     JS_CONSTANT(LWS_SERVER_OPTION_CREATE_VHOST_SSL_CTX),
     JS_CONSTANT(LWS_SERVER_OPTION_SKIP_PROTOCOL_INIT),
     JS_CONSTANT(LWS_SERVER_OPTION_IGNORE_MISSING_CERT),

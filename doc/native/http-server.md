@@ -46,7 +46,8 @@ onHttp(wsi, uri) {
 ```
 
 - `wsi.method` is `'GET' | 'POST' | 'PUT' | …`
-- `wsi.uri` is the path
+- `wsi.uri` is the path, percent-decoded
+- `wsi.rawUri` is the path and query as sent, still %-encoded
 - `wsi.headers` is a plain object of lowercased header names → values
 - `wsi.tls` indicates TLS
 - `wsi.peer` is an `LWSSockAddr46`; `wsi.peer.host` / `.port` are the

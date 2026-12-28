@@ -623,6 +623,11 @@ socket_free(LWSSocket* sock, JSRuntime* rt) {
     if(sock->write_queue.next)
       socket_write_queue_clear(sock);
 
+    if(sock->raw_uri) {
+      js_free_rt(rt, sock->raw_uri);
+      sock->raw_uri = 0;
+    }
+
     if(sock->uri) {
       js_free_rt(rt, sock->uri);
       sock->uri = 0;
@@ -1824,6 +1829,7 @@ enum {
   PROP_FD,
   PROP_METHOD,
   PROP_URI,
+  PROP_RAW_URI,
   PROP_BODY_PENDING,
   PROP_DISPATCHING,
   PROP_DISPATCH_REASON,
@@ -1984,6 +1990,11 @@ lwsjs_socket_get(JSContext* ctx, JSValueConst this_val, int magic) {
 
     case PROP_URI: {
       ret = s->uri ? JS_NewString(ctx, s->uri) : JS_NULL;
+      break;
+    }
+
+    case PROP_RAW_URI: {
+      ret = s->raw_uri ? JS_NewString(ctx, s->raw_uri) : JS_NULL;
       break;
     }
 
@@ -2563,6 +2574,7 @@ static const JSCFunctionListEntry lws_socket_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("method", lwsjs_socket_get, 0, PROP_METHOD),
     JS_CGETSET_MAGIC_DEF("reasonPhrase", lwsjs_socket_get, 0, PROP_REASON_PHRASE),
     JS_CGETSET_MAGIC_DEF("uri", lwsjs_socket_get, 0, PROP_URI),
+    JS_CGETSET_MAGIC_DEF("rawUri", lwsjs_socket_get, 0, PROP_RAW_URI),
     JS_CGETSET_MAGIC_DEF("client", lwsjs_socket_get, 0, PROP_CLIENT),
     JS_CGETSET_MAGIC_DEF("response", lwsjs_socket_get, 0, PROP_RESPONSE_CODE),
     JS_CGETSET_MAGIC_DEF("bodyPending", lwsjs_socket_get, lwsjs_socket_set, PROP_BODY_PENDING),

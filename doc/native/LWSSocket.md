@@ -221,6 +221,7 @@ Throws `RangeError` when the buffer is too small.
 | `protocol`     | Protocol name the wsi is bound to |
 | `method`       | HTTP method as string (`'GET'`, `'POST'`, …) once known |
 | `uri`          | Request URI string once known |
+| `rawUri`       | Request target as the client sent it, path and query, still %-encoded (server side; needs patches/0011, else `undefined`) |
 | `client`       | Boolean — `true` for outbound (client) connections |
 | `response`     | HTTP response code (set in `onEstablishedClientHttp`) |
 | `extensions`   | Array of extension names registered on the context |

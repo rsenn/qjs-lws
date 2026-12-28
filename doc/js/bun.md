@@ -142,16 +142,21 @@ trivia:
    overwhelmingly common case (`return new Response('Unauthorized',
    {status: 401})`) fine; it's a real gap for anything fancier.
 
-2. **Which protocol an accepted upgrade actually binds to** is resolved by
-   lws purely by matching the client's `Sec-WebSocket-Protocol` header
-   against registered protocol *names* (or the vhost's first/default
-   protocol if that header is absent) - confirmed empirically to be
-   completely independent of mount/URL. `server.upgrade()` accepting the
-   request doesn't override this. The ordinary `new WebSocket(url)` case
-   (no `Sec-WebSocket-Protocol` header sent) is unaffected; a client that
-   explicitly passes custom `protocols` to `new WebSocket(url, protocols)`
-   naming something this vhost never registered will fail the native
-   handshake regardless of what `fetch` decided.
+2. **Which internal protocol an accepted upgrade binds to** is resolved by
+   lws by matching the client's `Sec-WebSocket-Protocol` header against the
+   registered protocol *names* (or the vhost's default protocol without that
+   header), independently of mount/URL. A client offering names the vhost
+   does not know, as in `new WebSocket(url, ['chat', 'superchat'])`, is
+   accepted by the default protocol and answered with the first name it
+   offered (`chat`). With `websocket: {raw: {always: true}}` this is off and
+   such a handshake fails.
+
+### Encoded slashes in `req.url`
+
+A `%2F` in the request path stays encoded in `req.url`, so `/a%2Fb` is one
+path segment and not two. lws still matches mounts against the decoded path,
+and a path that also contains `.` or `..` segments is reported decoded. The
+query string is reported as the client sent it.
 
 **Status:** implemented and confirmed working in every focused test
 (a single WS endpoint, `ws.data` round-tripping correctly, a plain HTTP

@@ -1,0 +1,268 @@
+diff --git a/include/libwebsockets/lws-context-vhost.h b/include/libwebsockets/lws-context-vhost.h
+index c93eb58c6..7f81d18de 100644
+--- a/include/libwebsockets/lws-context-vhost.h
++++ b/include/libwebsockets/lws-context-vhost.h
+@@ -301,6 +301,11 @@
+ #define LWS_SERVER_OPTION_QUIC_PAD_CRYPTO                       (1ll << 49)
+         /**< (VH) Pad the QUIC handshake crypto data to artificially hit anti-amplification limits */
+ 
++#define LWS_SERVER_OPTION_WS_ANY_SUBPROTOCOL                    (1ll << 50)
++	/**< (VH) Accept a ws upgrade that offers no subprotocol the vhost has:
++	 * it is bound to the default protocol and answered with the first one
++	 * offered */
++
+ #define LWS_SERVER_OPTION_QUIC_EARLY_KEY_UPDATE                 (1ll << 51)
+ 	/**< CONTEXT: For testing. Trigger a QUIC early key update */
+ 
+diff --git a/include/libwebsockets/lws-http.h b/include/libwebsockets/lws-http.h
+index 6a9d230d9..cca9a8081 100644
+--- a/include/libwebsockets/lws-http.h
++++ b/include/libwebsockets/lws-http.h
+@@ -492,6 +492,18 @@ LWS_VISIBLE LWS_EXTERN int
+ lws_hdr_copy_fragment(struct lws *wsi, char *dest, int len,
+ 		      enum lws_token_indexes h, int frag_idx);
+ 
++/**
++ * lws_http_get_raw_uri() - the request target as the client sent it
++ *
++ * \param wsi: websocket connection
++ * \param uri: set to the NUL-terminated path and query, still %-encoded
++ *
++ * Returns its length, or 0 if there is none.  Only valid while the headers
++ * are, the same as lws_hdr_copy().
++ */
++LWS_VISIBLE LWS_EXTERN int
++lws_http_get_raw_uri(struct lws *wsi, const char **uri);
++
+ /**
+  * lws_hdr_custom_length() - return length of a custom header
+  *
+diff --git a/lib/sansio/h2/http2.c b/lib/sansio/h2/http2.c
+index f26526aba..dd9250fba 100644
+--- a/lib/sansio/h2/http2.c
++++ b/lib/sansio/h2/http2.c
+@@ -4614,11 +4614,18 @@ lws_h2_ws_handshake(struct lws *wsi)
+ 		} else
+ #endif
+ 
++		{
++			char first[64];
++			const char *prot = lws_ws_answer_protocol(wsi,
++					wsi->a.protocol->name, first,
++					sizeof(first));
++
+ 			if (lws_add_http_header_by_token(wsi, WSI_TOKEN_PROTOCOL,
+-				(unsigned char *)wsi->a.protocol->name,
+-				(int)strlen(wsi->a.protocol->name), &p, end))
++				(unsigned char *)prot, (int)strlen(prot),
++				&p, end))
+ 					return -1;
+ 		}
++		}
+ 	}
+ 
+ #if !defined(LWS_WITHOUT_EXTENSIONS)
+diff --git a/lib/sansio/http/parsers.c b/lib/sansio/http/parsers.c
+index 3d0d8b03c..d205cb0e9 100644
+--- a/lib/sansio/http/parsers.c
++++ b/lib/sansio/http/parsers.c
+@@ -87,6 +87,8 @@ _lws_destroy_ah(struct lws_context_per_thread *pt, struct allocated_headers *ah)
+ #endif
+ 			if (ah->data)
+ 				lws_free(ah->data);
++			if (ah->raw_uri)
++				lws_free(ah->raw_uri);
+ 			lws_free(ah);
+ 
+ 			return 0;
+@@ -119,6 +121,7 @@ _lws_header_table_reset(struct allocated_headers *ah)
+ 	ah->ups = URIPS_IDLE;
+ 	ah->esc_stash = 0;
+ 	ah->post_literal_equal = 0;
++	ah->raw_uri_len = 0;
+ 	/* no stale limit from the ah's last user for h2 / h3 :path */
+ 	ah->current_token_limit = 0;
+ 	ah->unk_pos = 0;
+@@ -1133,6 +1136,49 @@ issue_char(struct lws *wsi, unsigned char c)
+ 	return 0;
+ }
+ 
++/*
++ * keeps a byte of the request target as it came in.  Dot-segments and // cost
++ * nothing in the decoded copy, so this one is bounded by itself: past the
++ * bound, or out of memory, there is no raw target (size stays, len runs past)
++ */
++static void
++lws_ah_raw_uri_append(struct allocated_headers *ah, char c)
++{
++	size_t max = 3 * (size_t)ah->data_length, size;
++	char *p;
++
++	if (ah->raw_uri_len > max)
++		return;
++
++	if (ah->raw_uri_len + 1 >= ah->raw_uri_size) {
++		size = ah->raw_uri_size ? 2 * ah->raw_uri_size : 128;
++		p = lws_realloc(ah->raw_uri, size, "raw uri");
++		if (!p) {
++			ah->raw_uri_len = max + 1;
++			return;
++		}
++		ah->raw_uri = p;
++		ah->raw_uri_size = size;
++	}
++
++	ah->raw_uri[ah->raw_uri_len++] = c;
++	ah->raw_uri[ah->raw_uri_len] = '\0';
++}
++
++int
++lws_http_get_raw_uri(struct lws *wsi, const char **uri)
++{
++	struct allocated_headers *ah = wsi->stream.ah;
++
++	if (!ah || !ah->raw_uri_len ||
++	    ah->raw_uri_len > 3 * (size_t)ah->data_length)
++		return 0;
++
++	*uri = ah->raw_uri;
++
++	return (int)ah->raw_uri_len;
++}
++
+ int
+ lws_parse_urldecode(struct lws *wsi, uint8_t *_c)
+ {
+@@ -1142,6 +1188,8 @@ lws_parse_urldecode(struct lws *wsi, uint8_t *_c)
+ 
+ 	// lwsl_notice("ah->ups %d\n", ah->ups);
+ 
++	lws_ah_raw_uri_append(ah, (char)c);
++
+ 	/*
+ 	 * PRIORITY 1
+ 	 * special URI processing... convert %xx
+diff --git a/lib/sansio/http/private-lib-roles-http.h b/lib/sansio/http/private-lib-roles-http.h
+index 43401d1a6..d50e91271 100644
+--- a/lib/sansio/http/private-lib-roles-http.h
++++ b/lib/sansio/http/private-lib-roles-http.h
+@@ -220,6 +220,10 @@ struct allocated_headers {
+ 	ah_data_idx_t rx_snap_unk_ll_tail;
+ #endif
+ 
++	/* the request target as received, before lws_parse_urldecode() */
++	char *raw_uri;
++	size_t raw_uri_len, raw_uri_size;
++
+ 	int16_t lextable_pos;
+ 
+ 	uint8_t in_use;
+diff --git a/lib/sansio/ws/private-lib-roles-ws.h b/lib/sansio/ws/private-lib-roles-ws.h
+index ca3afdbc5..88e7687f2 100644
+--- a/lib/sansio/ws/private-lib-roles-ws.h
++++ b/lib/sansio/ws/private-lib-roles-ws.h
+@@ -231,6 +231,10 @@ int
+ handshake_0405(struct lws_context *context, struct lws *wsi);
+ int
+ lws_process_ws_upgrade(struct lws *wsi);
++/* the subprotocol to name in the answer, \p prot or one the client offered */
++const char *
++lws_ws_answer_protocol(struct lws *wsi, const char *prot, char *first,
++		       size_t len);
+ 
+ int
+ lws_process_ws_upgrade2(struct lws *wsi);
+diff --git a/lib/sansio/ws/server-ws.c b/lib/sansio/ws/server-ws.c
+index d3861e3e3..c72ab71ee 100644
+--- a/lib/sansio/ws/server-ws.c
++++ b/lib/sansio/ws/server-ws.c
+@@ -511,6 +511,45 @@ ws_upgrade_refuse(struct lws *wsi, unsigned int code, const char *why)
+ 	return 1;
+ }
+ 
++const char *
++lws_ws_answer_protocol(struct lws *wsi, const char *prot, char *first,
++		       size_t len)
++{
++	char buf[128], name[64];
++	struct lws_tokenize ts;
++	lws_tokenize_elem e;
++	int n;
++
++	if (!lws_check_opt(wsi->a.vhost->options,
++			   LWS_SERVER_OPTION_WS_ANY_SUBPROTOCOL))
++		return prot;
++
++	lws_tokenize_init(&ts, buf, LWS_TOKENIZE_F_COMMA_SEP_LIST |
++				    LWS_TOKENIZE_F_MINUS_NONTERM |
++				    LWS_TOKENIZE_F_DOT_NONTERM |
++				    LWS_TOKENIZE_F_PLUS_NONTERM |
++				    LWS_TOKENIZE_F_RFC7230_DELIMS);
++	n = lws_hdr_copy(wsi, buf, sizeof(buf) - 1, WSI_TOKEN_PROTOCOL);
++	if (n <= 0)
++		return prot;
++	ts.len = (unsigned int)n;
++	first[0] = '\0';
++
++	do {
++		e = lws_tokenize(&ts);
++		if (e != LWS_TOKZE_TOKEN)
++			continue;
++		if (lws_tokenize_cstr(&ts, name, sizeof(name)))
++			break;
++		if (!strcmp(name, prot))
++			return prot;
++		if (!first[0])
++			lws_strncpy(first, name, len);
++	} while (e > 0);
++
++	return first[0] ? first : prot;
++}
++
+ int
+ lws_process_ws_upgrade(struct lws *wsi)
+ {
+@@ -673,7 +712,8 @@ lws_process_ws_upgrade(struct lws *wsi)
+ 					 "protocol list too long");
+ 	ts.len = (unsigned int)n;
+ 	if (!ts.len) {
+-		int n = wsi->a.vhost->default_protocol_index;
++default_protocol:
++		n = wsi->a.vhost->default_protocol_index;
+ 		/*
+ 		 * Some clients only have one protocol and do not send the
+ 		 * protocol list header... allow it and match to the vhost's
+@@ -765,9 +805,14 @@ lws_process_ws_upgrade(struct lws *wsi)
+ 
+ 	/* we didn't find a protocol he wanted? */
+ 
+-	if (!pcol)
++	if (!pcol) {
++		if (lws_check_opt(wsi->a.vhost->options,
++				  LWS_SERVER_OPTION_WS_ANY_SUBPROTOCOL))
++			goto default_protocol;
++
+ 		return ws_upgrade_refuse(wsi, HTTP_STATUS_BAD_REQUEST,
+ 					 "no supported protocol");
++	}
+ 
+ alloc_ws:
+ 
+@@ -781,6 +826,7 @@ handshake_0405_composed(struct lws_context *context, struct lws *wsi)
+ 	struct lws_process_html_args args;
+ 	unsigned char hash[20];
+ 	int n, accept_len;
++	char first[64];
+ 	char *response;
+ 	char *p;
+ 
+@@ -867,7 +913,8 @@ handshake_0405_composed(struct lws_context *context, struct lws *wsi)
+ #endif
+ 
+ 		LWS_CPYAPP(p, "\x0d\x0aSec-WebSocket-Protocol: ");
+-		p += lws_snprintf(p, 128, "%s", prot);
++		p += lws_snprintf(p, 128, "%s", lws_ws_answer_protocol(wsi,
++					prot, first, sizeof(first)));
+ 	}
+ 
+        LWS_CPYAPP(p, "\x0d\x0a");

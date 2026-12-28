@@ -17,7 +17,7 @@ typedef struct {
   struct lws* wsi;
   int id;
   LWSSocketType type;
-  char *uri, *proto;
+  char *uri, *proto, *raw_uri; /* raw_uri: the request target, still %-encoded */
   void* obj;
   unsigned client : 1, want_write : 1, redirected_to_get : 1, completed : 1, closed : 1, dispatching : 1, close_code_set : 1, closed_fired : 1, close_pending : 1, http_idle : 1, h2_ended : 1, h2_end_due : 1;
   int dispatch_reason;

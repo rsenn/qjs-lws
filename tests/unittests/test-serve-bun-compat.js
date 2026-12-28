@@ -48,6 +48,51 @@ await tests({
     await server.stop(true);
   },
 
+  async 'an encoded / stays in its segment, an encoded = in its key'() {
+    const server = serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      routes: { '/items/:id': req => Response.json({ id: req.params.id, url: req.url }) },
+      fetch: req => Response.json({ url: req.url }),
+    });
+    const base = `http://127.0.0.1:${server.port}`;
+
+    {
+      const get = async path => (await fetch(base + path, { h2: false })).json();
+      const item = await get('/items/a%2Fb%2541?k%3Dx=1');
+
+      assertEquals(item.id, 'a/b%41', 'the parameter is decoded once');
+      assertEquals(new URL(item.url).pathname, '/items/a%2Fb%2541');
+      assertEquals(new URL(item.url).searchParams.get('k=x'), '1');
+      assertEquals(new URL((await get('/a/..%2Fitems')).url).pathname, '/items', 'dot segments are resolved');
+    }
+
+    await server.stop(true);
+  },
+
+  async 'a websocket offering a subprotocol the server does not name is accepted'() {
+    const server = serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (req, server) => (server.upgrade(req) ? undefined : new Response('no', { status: 400 })),
+      websocket: { message: (ws, msg) => ws.send(msg) },
+    });
+    const file = '/tmp/qjs-lws-upgrade.txt';
+    const out = std.open(file, 'w');
+    const headers = ['Connection: Upgrade', 'Upgrade: websocket', 'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Protocol: chat, superchat'];
+    const pid = os.exec(['curl', '-s', '-i', '-N', '--http1.1', '-m', '1', ...headers.flatMap(h => ['-H', h]), `http://127.0.0.1:${server.port}/`], { block: false, stdout: out.fileno() });
+
+    out.close();
+    while(os.waitpid(pid, os.WNOHANG)[0] == 0) await sleep(20);
+
+    const text = std.loadFile(file) ?? '';
+    os.remove(file);
+
+    assert(text.startsWith('HTTP/1.1 101'), text);
+    assert(/sec-websocket-protocol: chat\r\n/i.test(text), text);
+    await server.stop(true);
+  },
+
   async 'Response(Blob): body, text and content-type'() {
     await needs('blob');
     const r = new Response(new Blob(['xyz'], { type: 'text/plain' }));

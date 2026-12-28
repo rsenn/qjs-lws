@@ -73,6 +73,7 @@ A large catalogue, OR'ed into the `options` field. Highlights:
 | `LWS_SERVER_OPTION_FALLBACK_TO_APPLY_LISTEN_ACCEPT_CONFIG` | Pair with listenAcceptRole/Protocol |
 | `LWS_SERVER_OPTION_LIBEVENT`                    | Use libevent |
 | `LWS_SERVER_OPTION_ONLY_RAW`                    | Raw-only listener |
+| `LWS_SERVER_OPTION_WS_ANY_SUBPROTOCOL`          | Accept a WebSocket offering only unknown subprotocols and answer with the first (patches/0011, else 0) |
 | `LWS_SERVER_OPTION_ADOPT_APPLY_LISTEN_ACCEPT_CONFIG` | Apply listen config on adopt |
 | `LWS_SERVER_OPTION_ALLOW_LISTEN_SHARE`          | SO_REUSEPORT |
 | `LWS_SERVER_OPTION_CREATE_VHOST_SSL_CTX`        | Create SSL context per vhost |
