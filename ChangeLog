@@ -1,5 +1,15 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-socket.c (lwsjs_socket_respond): keep an h2 stream open when a
+	handler answers without a body, it may still write one. The response
+	ended with its headers, so a write() or wantWrite() after respond() did
+	nothing. (socket_h2_end_headers): New. Ends it when the handler returns
+	without either. lws-protocol.c (lwsjs_callback_protocol): call it.
+	lws-socket.h (struct LWSSocket): h2_end_due.
+	tests/unittests/test-server-h2-respond.js: New.
+	doc/native/http-server.md: the rule, and the argument order of
+	respond(). BUGS: h2-server-onhttp-no-body removed.
+
 	* lib/serve.js (Server, serve): the url of a tls server begins with
 	https://, the context it was read from has no tls property.
 	tests/unittests/test-server-lifecycle.js: check it.

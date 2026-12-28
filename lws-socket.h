@@ -19,7 +19,7 @@ typedef struct {
   LWSSocketType type;
   char *uri, *proto;
   void* obj;
-  unsigned client : 1, want_write : 1, redirected_to_get : 1, completed : 1, closed : 1, dispatching : 1, close_code_set : 1, closed_fired : 1, close_pending : 1, http_idle : 1, h2_ended : 1;
+  unsigned client : 1, want_write : 1, redirected_to_get : 1, completed : 1, closed : 1, dispatching : 1, close_code_set : 1, closed_fired : 1, close_pending : 1, http_idle : 1, h2_ended : 1, h2_end_due : 1;
   int dispatch_reason;
   JSValue headers;
   int response_code, body_pending, method;
@@ -58,6 +58,7 @@ BOOL socket_write_pending(LWSSocket* s);
 void socket_send_close_reason(LWSSocket* s);
 int socket_flush(LWSSocket* s);
 BOOL socket_transaction_completed(LWSSocket* s);
+void socket_h2_end_headers(LWSSocket* s);
 BOOL socket_write_queue_front_is_callback(LWSSocket* s);
 JSValue socket_pop_callback(LWSSocket* s, JSContext** pctx);
 struct lws* lwsjs_socket_wsi(JSValueConst);

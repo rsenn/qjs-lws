@@ -868,6 +868,7 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
       JSValue result = JS_Call(fnctx, fn, JS_UNDEFINED, 1, &sock);
       s->dispatching = FALSE;
       s->dispatch_reason = -1;
+      socket_h2_end_headers(s);
       ret = to_int32free(fnctx, result);
       JS_FreeValue(fnctx, fn);
 
@@ -1148,6 +1149,7 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
     if(s) {
       s->dispatching = FALSE;
       s->dispatch_reason = -1;
+      socket_h2_end_headers(s);
     }
 
     if(JS_IsException(result)) {

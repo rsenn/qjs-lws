@@ -23,11 +23,18 @@ createServer({
 });
 ```
 
-`wsi.respond(status, headers?, length?, body?)` writes the response
+`wsi.respond(status, length?, body?, headers?)` writes the response
 headers and (optionally) a body in one shot. With no Content-Length
 argument it passes `LWS_ILLEGAL_HTTP_CONTENT_LEN`, asking lws to
 send `Transfer-Encoding: chunked` (when the role supports it) or
 to omit the header.
+
+Over HTTP/2 the response ends when nothing more can follow. A `respond()`
+without a body, made inside a handler, leaves the stream open until the
+handler returns: a `write()` or `wantWrite()` before that carries the body,
+without one the stream ends there. So an `async` handler has to call one of
+them before its first `await`. A `respond()` outside a handler, and one with
+status 204, 304, 1xx or length 0, ends the response at once.
 
 ## Inspecting the request
 

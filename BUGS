@@ -42,7 +42,3 @@
 - serve-long-url-414 (lib/serve.js:676): a request line of 5000 characters is answered 414, the header buffer keeps the lws default of 4096, the maxHttpHeaderData option raises it. node and bun take 16 KiB.
 
         // fetch(url + '/x?' + 'q'.repeat(5000))
-
-- h2-server-onhttp-no-body (lws-socket.c:898, cause not looked into): over h2, wsi.respond() then wsi.wantWrite() in onHttp of a native protocol never calls onHttpWriteable, the client gets the headers and no body, and with the body as fourth argument of respond() curl ends in a stream error (exit 92). confirmed with curl; over http/1.1 the wantWrite() form works.
-
-        onHttp(wsi) { wsi.respond(200, {}, 2); wsi.wantWrite(); }, onHttpWriteable(wsi) { wsi.write('ok', LWS_WRITE_HTTP_FINAL); }

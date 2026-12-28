@@ -277,6 +277,22 @@ socket_lws_write(LWSSocket* s, uint8_t* buf, size_t len, enum lws_write_protocol
   return n;
 }
 
+/* after a handler returned: ends an h2 response that respond() left open and
+   the handler neither wrote a body for nor asked to write one */
+void
+socket_h2_end_headers(LWSSocket* s) {
+  if(!s->h2_end_due)
+    return;
+
+  s->h2_end_due = FALSE;
+
+  if(s->wsi && !s->want_write && list_empty(&s->write_queue)) {
+    uint8_t buf[LWS_PRE];
+
+    socket_lws_write(s, buf + LWS_PRE, 0, LWS_WRITE_HTTP_FINAL);
+  }
+}
+
 /* Drain as many queued data chunks as libwebsockets is willing to accept,
    stopping (without consuming it) at a queued callback entry (buf == NULL,
    from wsi.wantWrite(fn) - see the WriteChunk comment above) rather than
@@ -1351,9 +1367,14 @@ lwsjs_socket_respond(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
 
 #ifdef HAVE_LWS_FINALIZE_WRITE_HTTP_HEADER_FLAGS
     BOOL will_have_body = (ptr && len > 0) || !list_empty(&s->write_queue);
-    err = lws_finalize_write_http_header_flags(s->wsi, start, &p, end, LWS_WRITE_HTTP_HEADERS | (will_have_body ? 0 : LWS_WRITE_H2_STREAM_END)) ? -1 : 0;
+    /* a handler may still write after this, see socket_h2_end_headers() */
+    BOOL end_later = !will_have_body && s->wsi->mux_substream && s->dispatching && len != 0 && !(code == 204 || code == 304 || (code >= 100 && code < 200));
 
-    if(!will_have_body && s->wsi->mux_substream)
+    err = lws_finalize_write_http_header_flags(s->wsi, start, &p, end, LWS_WRITE_HTTP_HEADERS | (will_have_body || end_later ? 0 : LWS_WRITE_H2_STREAM_END)) ? -1 : 0;
+
+    if(end_later)
+      s->h2_end_due = TRUE;
+    else if(!will_have_body && s->wsi->mux_substream)
       s->h2_ended = TRUE;
 #else
     /* No flags control on this libwebsockets - a bodyless response under
