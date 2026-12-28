@@ -41,9 +41,3 @@
 - run-sh-harness-check-needs-ollama-repl (test/run.sh:80): the check that the harness reads the bridge loads ~/Sources/ollama-repl/repl.js, which does not exist here, so run.sh exits 1 with everything else passing (seen 2026-12-27).
 
       examples/chat-bridge/test/run.sh
-
-- chats-rename-same-designator (chats.js:215): rename answers ok without renaming when the title already holds
-  the designator of the new one, so another name after the same designator is never set. read in the code, not
-  run. the bridge renames with its own Chat.rename() and is not affected.
-
-      await chats.rename('cb-a1b2c3', 'cb-a1b2c3 new name')

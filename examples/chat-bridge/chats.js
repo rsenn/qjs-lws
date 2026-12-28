@@ -217,7 +217,10 @@ export class Chats {
     if(!c) return { ok: false, why: 'no such chat' };
     const same = e => (c.id ? e.id == c.id : e.title == c.title);
     const read = async () => (await this.list()).find(same)?.title ?? null;
-    if(idIn(title) && idIn(await read()) === idIn(title)) return { ok: true };
+    /* the whole title: the designator stays when only the name after it changes */
+    const words = t => String(t ?? '').replace(/\s+/g, ' ').trim();
+    const named = t => words(t) === words(title);
+    if(named(await read())) return { ok: true };
 
     const m = await this.#menu(c, this.item.rename);
     if(!m.ok) return m;
@@ -244,7 +247,7 @@ export class Chats {
     } else await this.#key('Enter', 'Enter', 13);
 
     let now = null;
-    if(await this.#poll(async () => (now = await read())?.startsWith(title.slice(0, 24)), 25)) return { ok: true };
+    if(await this.#poll(async () => named((now = await read())), 25)) return { ok: true };
     return fail(`the sidebar shows "${String(now).slice(0, 40)}" after the rename`);
   }
 

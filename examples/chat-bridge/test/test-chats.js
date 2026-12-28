@@ -78,6 +78,12 @@ t('list shows the designator', l[0]?.designator === d.id, l);
 t('find by designator', (await chats.find(d.id))?.id === cur.id);
 t('find by URL', (await chats.find(cur.href))?.id === cur.id);
 
+/* the same designator with another name is another title, also when only the end differs */
+for(const name of ['another name', 'a long name of a session, one', 'a long name of a session, two', 'a long name']) {
+  const title = `${d.id} ${name}`, x = await chats.rename(d.id, title);
+  t(`rename to "${name}"`, x.ok && (await chats.list())[0]?.title === title, [x, await chats.list()]);
+}
+
 await chats.create();
 const s = await chats.select(d.id);
 t('select by designator', s.ok && s.id === cur.id, s);
