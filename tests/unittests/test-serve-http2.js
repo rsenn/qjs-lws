@@ -2,9 +2,10 @@
    Run: qjsm tests/unittests/test-serve-http2.js */
 import { tests, assert, eq } from './tinytest.js';
 import { fetch } from '../../lib/fetch.js';
-import { generateSelfSignedCert } from '../../lib/lws/tls.js';
+import { generateSelfSignedCert, tlsConnectFlags } from '../../lib/lws/tls.js';
 import { toString, LWS_SERVER_OPTION_H2_PRIOR_KNOWLEDGE } from 'lws.so';
 import { serve, Response } from '../../lib/serve.js';
+import { ReadableStream } from '../../lib/lws/streams.js';
 import { URL } from '../../lib/lws/url.js';
 import * as os from 'os';
 import * as std from 'std';
@@ -160,6 +161,29 @@ await tests({
       setTimeout(() => { process.stdout.write('timeout'); process.exit(0); }, 6000);`;
 
     eq(await run(`node -e "${script}"`), '10,1048576,3,0,0,0');
+  },
+
+  async 'fetch() keeps reusing its HTTP/2 connection, whatever the body'() {
+    const peers = [];
+    const stream = () => new ReadableStream({ start: c => (c.enqueue('one'), c.close()) });
+    const bodies = { text: () => new Response('one'), empty: () => new Response(''), none: () => new Response(null, { status: 204 }), stream: () => new Response(stream()) };
+    const reused = serve({
+      ...options,
+      fetch: (req, s) => {
+        peers.push(s.requestIP(req)?.port);
+        return bodies[new URL(req.url).pathname.slice(1)]();
+      },
+    });
+
+    for(const name of ['text', 'text', 'empty', 'none', 'stream', 'text']) {
+      const res = await fetch(`https://127.0.0.1:${reused.port}/${name}`, { sslConnection: tlsConnectFlags({ rejectUnauthorized: false }) });
+
+      eq(await res.text(), name == 'empty' || name == 'none' ? '' : 'one');
+    }
+
+    eq(peers.length, 6);
+    eq(new Set(peers).size, 1);
+    await reused.stop(true);
   },
 
   async 'fetch() with http1: false takes HTTP/2 or nothing'() {

@@ -261,6 +261,22 @@ socket_transaction_completed(LWSSocket* s) {
   return FALSE;
 }
 
+/* lws_write() for a socket. An h2 stream of a server gets nothing after its
+   END_STREAM: a client closes the whole connection for the extra DATA frame,
+   which an empty final write after the body would be */
+static int
+socket_lws_write(LWSSocket* s, uint8_t* buf, size_t len, enum lws_write_protocol wp) {
+  if(s->h2_ended && len == 0 && wp == LWS_WRITE_HTTP_FINAL)
+    return 0;
+
+  int n = lws_write(s->wsi, buf, len, wp);
+
+  if(n >= 0 && (size_t)n >= len && wp == LWS_WRITE_HTTP_FINAL && !s->client && s->wsi->mux_substream)
+    s->h2_ended = TRUE;
+
+  return n;
+}
+
 /* Drain as many queued data chunks as libwebsockets is willing to accept,
    stopping (without consuming it) at a queued callback entry (buf == NULL,
    from wsi.wantWrite(fn) - see the WriteChunk comment above) rather than
@@ -330,7 +346,7 @@ socket_flush(LWSSocket* s) {
 
     int n;
 
-    if((n = lws_write(s->wsi, wc->buf + LWS_PRE + wc->pos, remaining, wp)) < 0) {
+    if((n = socket_lws_write(s, wc->buf + LWS_PRE + wc->pos, remaining, wp)) < 0) {
       /* Connection is dead — drop everything so we don't keep re-arming. */
       socket_write_queue_clear(s);
       return n_written;
@@ -998,7 +1014,7 @@ lwsjs_socket_write(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst
         udp->sa46 = udp->sa46_pending = *sa;
     }
 
-    int n = lws_write(s->wsi, stackbuf + LWS_PRE, len, proto);
+    int n = socket_lws_write(s, stackbuf + LWS_PRE, len, proto);
 
     if(n > 0 && (size_t)n > len)
       n = len;
@@ -1336,6 +1352,9 @@ lwsjs_socket_respond(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
 #ifdef HAVE_LWS_FINALIZE_WRITE_HTTP_HEADER_FLAGS
     BOOL will_have_body = (ptr && len > 0) || !list_empty(&s->write_queue);
     err = lws_finalize_write_http_header_flags(s->wsi, start, &p, end, LWS_WRITE_HTTP_HEADERS | (will_have_body ? 0 : LWS_WRITE_H2_STREAM_END)) ? -1 : 0;
+
+    if(!will_have_body && s->wsi->mux_substream)
+      s->h2_ended = TRUE;
 #else
     /* No flags control on this libwebsockets - a bodyless response under
        h2/h3 won't carry END_STREAM and the client will hang waiting for a

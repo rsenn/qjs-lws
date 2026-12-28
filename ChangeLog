@@ -1,5 +1,14 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-socket.c (socket_lws_write): New. Send nothing on an h2 server
+	stream after its END_STREAM. (socket_flush, lwsjs_socket_write): use
+	it. (lwsjs_socket_respond): note a response ended by its headers.
+	lws-socket.h (struct LWSSocket): h2_ended. serve() wrote an empty DATA
+	frame after a whole body, an empty one and a 204, and the lws client
+	closed the connection, so fetch() never reused it.
+	tests/unittests/test-serve-http2.js: check it.
+	BUGS: fetch-serve-h2-reuse-dropped removed.
+
 	* lib/fetch.js (lease, newLane, fetchOnce): give each lane of the pool a
 	fixed protocol, so fetch() with h2: false does not go out over an h2
 	connection an earlier request left open.
