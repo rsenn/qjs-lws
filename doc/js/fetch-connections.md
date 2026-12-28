@@ -34,8 +34,8 @@ request (a "lane"), chosen with `clientConnect({ vhost })`:
   h2 connection
 - there is no cap: a cap would make requests wait (T1), so the number of
   connections is the peak number of concurrent requests (T3), per protocol
-- HTTP/2 gets no special case: requests are not multiplexed, because streams
-  sharing a connection end each other (`BUGS`, h2-client-streams-close-together)
+- HTTP/2 gets no special case: `fetch()` does not multiplex requests onto one
+  connection (`httpClient()` with `LCCSCF_PIPELINE` can)
 - abort and `body.cancel()` close the connection of their own request only
 
 ## The process ends by itself

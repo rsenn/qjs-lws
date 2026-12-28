@@ -3,7 +3,9 @@
 import { tests, assert, eq } from './tinytest.js';
 import { fetch } from '../../lib/fetch.js';
 import { generateSelfSignedCert, tlsConnectFlags } from '../../lib/lws/tls.js';
-import { toString, LWS_SERVER_OPTION_H2_PRIOR_KNOWLEDGE } from 'lws.so';
+import { httpClient } from '../../lib/lws/protocols.js';
+import createContext from '../../lib/lws/context.js';
+import { toString, CONTEXT_PORT_NO_LISTEN, LCCSCF_PIPELINE, LWS_SERVER_OPTION_DO_SSL_GLOBAL_INIT, LWS_SERVER_OPTION_H2_PRIOR_KNOWLEDGE } from 'lws.so';
 import { serve, Response } from '../../lib/serve.js';
 import { ReadableStream } from '../../lib/lws/streams.js';
 import { URL } from '../../lib/lws/url.js';
@@ -184,6 +186,45 @@ await tests({
     eq(peers.length, 6);
     eq(new Set(peers).size, 1);
     await reused.stop(true);
+  },
+
+  async 'httpClient() requests sharing one HTTP/2 connection all end'() {
+    const peers = [];
+    const shared = serve({
+      ...options,
+      fetch: async (req, s) => {
+        const { pathname } = new URL(req.url);
+
+        peers.push(s.requestIP(req)?.port);
+        if(pathname == '/slow') await sleep(500);
+        return new Response(pathname);
+      },
+    });
+    const adapter = httpClient((req, res) => req.done(res), { error: (req, e) => req.fail(e), done: () => {} });
+    const context = createContext({ options: LWS_SERVER_OPTION_DO_SSL_GLOBAL_INIT, port: CONTEXT_PORT_NO_LISTEN, protocols: [{ name: 'http', ...adapter }] });
+
+    /* all at once: the later ones queue on the connection of the first while it is
+       being made, for that alpn has to offer http/1.1 too */
+    const get = path =>
+      new Promise((resolve, reject) => {
+        adapter
+          .connect(context, `https://127.0.0.1:${shared.port}${path}`, {
+            sslConnection: LCCSCF_PIPELINE | tlsConnectFlags({ rejectUnauthorized: false }),
+            alpn: 'h2,http/1.1',
+            started: req => {
+              req.done = res => res.text().then(resolve, reject);
+              req.fail = reject;
+            },
+          })
+          .catch(reject);
+      });
+
+    eq((await Promise.all(['/slow', '/a', '/b'].map(get))).join(), '/slow,/a,/b');
+    eq(peers.length, 3);
+    eq(new Set(peers).size, 1);
+
+    context.destroy();
+    await shared.stop(true);
   },
 
   async 'a client that pauses a large response gets all of it'() {

@@ -1,5 +1,12 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* tests/unittests/test-serve-http2.js: check that httpClient() requests
+	sharing one h2 connection all end. They failed with closed or dropped
+	through the DATA frame serve() sent after END_STREAM, fixed by the
+	socket_lws_write entry below.
+	doc/js/fetch-connections.md: no longer say such streams end each other.
+	BUGS: h2-client-streams-close-together removed.
+
 	* lib/serve.js (serve): no response stall limit. lws dropped a response
 	after 30 s without sending any of it, a streaming handler that went
 	quiet (HTTP/1.1 and h2) as well as a client that stopped reading.
