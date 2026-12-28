@@ -2991,7 +2991,7 @@ async function main() {
       if(other.old) throw new Error(`an older chat-bridge without /v1/version serves port ${o.listen}, stop it and start it again`);
       const since = t => new Date(t).toISOString();
       if(other.build >= BUILD) return console.log(`chat-bridge: already running on port ${o.listen} (pid ${other.pid}, built ${since(other.build)})`);
-      if(!(await call(o.listen, '/restart', {}))?.ok) throw new Error(`the chat-bridge on port ${o.listen} (pid ${other.pid}) did not take the restart`);
+      if(!(await call(o.listen, '/restart', {}))?.ok) throw new Error(`the chat-bridge on port ${o.listen} (pid ${other.pid}) did not take the restart, stop it and start it again`);
       return console.log(`chat-bridge: port ${o.listen} has an older one (pid ${other.pid}, built ${since(other.build)}, this is ${since(BUILD)}): it restarts`);
     }
     /* the logger goes on first: a wrong --log FILE must fail here, before anything else */
@@ -3112,7 +3112,11 @@ async function main() {
   const port = o.given.has('listen') ? o.listen : (savedPort(SERVE_FILE) ?? o.listen);
   if(cmd == 'status' || cmd == 'restart') {
     const answer = await call(port, `/${cmd}`, cmd == 'restart' ? {} : null);
-    if(answer?.source != 'chat-bridge') throw new Error(`no chat-bridge with /v1/${cmd} serves port ${port} (--listen)`);
+    if(answer?.source != 'chat-bridge') {
+      const v = await running(port);
+      if(!v) throw new Error(`no chat-bridge serves port ${port} (--listen)`);
+      throw new Error(`the chat-bridge on port ${port}${v.pid ? ` (pid ${v.pid})` : ''} runs older code without /v1/${cmd}, stop it and start it again`);
+    }
     return console.log(JSON.stringify(answer, null, 2));
   }
   if(cmd == 'send' && !arg) throw new Error('send needs a prompt');

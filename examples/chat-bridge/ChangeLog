@@ -1,5 +1,9 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (main): status and restart tell a bridge running older
+	code from no bridge at all.
+	* test/instance.sh: follow.
+
 	* chat-bridge.js (main): --verbose tells on stderr whether send, read and
 	eval go to a running bridge or use CDP.
 	* test/instance.sh, doc/DESIGN.md: follow.

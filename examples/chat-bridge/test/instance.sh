@@ -90,4 +90,14 @@ is "an older one is restarted" "has an older one" "$(cli --listen "$OLD" serve)"
 sleep 3
 is "it restarts itself" "restarting once" "$(cat "$W/old.log")"
 is "and serves again" '"source":"chat-bridge"' "$(curl -s -m 5 "http://127.0.0.1:$OLD/v1/version")"
+
+# a bridge from before /v1/status
+MID=$((PORT + 2))
+mkdir -p "$W/t/examples/mid"
+cp "$HERE"/../*.js "$W/t/examples/mid/"
+sed -i "s#path == '/status'#path == '/nostatus'#" "$W/t/examples/mid/chat-bridge.js"
+bridge "$W/t/examples/mid" "$MID" "$W/mid.log"
+wait_port "$MID" || exit 2
+is "status names a bridge with older code" "runs older code without /v1/status" "$(cli --listen "$MID" status)"
+is "status with no bridge" "no chat-bridge serves port" "$(cli --listen $((PORT + 3)) status)"
 exit "$rc"
