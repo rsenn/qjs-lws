@@ -1,5 +1,9 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* patches/apply-patches.sh: exit 1 when a patch does not apply, it
+	exited 0.
+	tests/unittests/test-apply-patches.js: check it.
+
 	* lib/serve.js (serve): give the internal http and raw protocols names
 	no Sec-WebSocket-Protocol can hold, a client offering raw or http was
 	bound to them and never reached the websocket handlers. A mount naming

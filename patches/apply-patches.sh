@@ -26,6 +26,6 @@ for p in "$PATCH_DIR"/*.patch; do
     echo "libwebsockets patch: $name already applied, skipping"
   else
     echo "libwebsockets patch: $name does not apply and isn't already applied - aborting" >&2
-    exit 0
+    exit 1
   fi
 done
