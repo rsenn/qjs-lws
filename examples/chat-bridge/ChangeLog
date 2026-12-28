@@ -1,5 +1,16 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (main): log the browser's version string alone.
+	* ../../CMakeLists.txt: install log.js and restart.js with chat-bridge.
+
+	* restart.js, test-restart.js: New.
+	* chat-bridge.js (main): serve restarts in place on SIGUSR1, once the
+	replies in flight are done; new completions meanwhile get 503.
+	(Bridge.busy, Bridge.release): New.
+	(Bridge.track, Bridge.acquireSession): a tab taken over is recorded as
+	such and stays unclosable after a restart.
+	* test/bind.sh: check the restart.
+
 	* test/bind.sh: clear the fake sidebar before the session checks, a long
 	one puts the rename menu off the page.
 	* BUGS: run-sh-repl-path-gone, new.

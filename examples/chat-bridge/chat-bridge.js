@@ -57,8 +57,9 @@ import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from
 import { attachmentParts, loadAttachments } from './attachments.js';
 import * as journal from './watch.js';
 import { setLog, log } from './log.js';
+import { restart } from './restart.js';
 import { TextDecoder } from 'textcode';
-import { setTimeout, signal, SIGINT, SIGTERM, mkdir, remove, rename } from 'os';
+import { setTimeout, signal, SIGINT, SIGTERM, SIGUSR1, mkdir, remove, rename } from 'os';
 import { getenv, exit, loadFile, open as fopen } from 'std';
 
 /* selectors verified live (2026-11) for deepseek, qwen, gemini, kimi,
@@ -1434,7 +1435,7 @@ class Bridge {
     if(!chat.targetId || chat.cdp.closed) return;
     try {
       const { href } = await chat.pageState();
-      saveTab(TABS_DIR, { browser: this.browserKey(), target: chat.targetId, site: name, session: chat.session, url: href ?? null, pid: ownPid() });
+      saveTab(TABS_DIR, { browser: this.browserKey(), target: chat.targetId, site: name, session: chat.session, url: href ?? null, foreign: chat.foreign, pid: ownPid() });
     } catch(e) {
       console.log(`chat-bridge: tab not noted: ${e.message}`);
     }
@@ -1461,6 +1462,11 @@ class Bridge {
           if(target) {
             chat = await this.attach(pages.find(p => p.id == target), ACTIVE[name]);
             chat.targetId = target;
+            /* a tab taken over by the process before a restart stays the person's */
+            if(records.find(r => r.target == target)?.foreign) {
+              chat.foreign = true;
+              this.#taken.add(target);
+            }
           } else chat = (await this.takeIdle(name)) ?? (await this.open(name));
           pool.push(chat);
         }
@@ -1601,6 +1607,21 @@ class Bridge {
   async closeAll() {
     for(const pool of this.pool.values())
       for(const c of pool) await this.dispose(c);
+  }
+
+  /* true while a request holds a tab or waits for one */
+  busy() {
+    return !!this.waiters.length || [...this.pool.values()].flat().some(c => c.busy);
+  }
+
+  /* before a restart: session tabs stay open for the next process, the others go as on shutdown */
+  async release() {
+    for(const pool of this.pool.values())
+      for(const c of pool)
+        if(c.session) c.cdp.close();
+        else await this.dispose(c);
+
+    this.#browser?.close();
   }
 
   /* close a tab the bridge created; a borrowed one goes back to blank */
@@ -2754,7 +2775,8 @@ const HELP = `chat-bridge - drive a chatbot web page in a real browser over CDP,
 Usage: qjsm chat-bridge.js [options] COMMAND [arg]
 
 Commands:
-  serve                    OpenAI-style server on 127.0.0.1 (--listen), run until killed
+  serve                    OpenAI-style server on 127.0.0.1 (--listen), run until killed; SIGUSR1 restarts it in
+                           place (same PID and port) once the replies in flight are done
   send "prompt"            open/create a chat, type the prompt, print the reply
   read                     print the latest reply on the chat page
   eval "expr"              raw Runtime.evaluate on the chat page
@@ -2768,7 +2790,7 @@ Commands:
 
 Options:
   --site NAME        chat/eval/read/send/list on this site; serve routes by model name
-                    (deepseek|qwen|gemini|kimi|chatgpt|duck|deepai|openrouter|mistral, default: first open)
+                    (deepseek|gemini|qwen|kimi|chatgpt|duck|deepai|openrouter|mistral, default: first open)
   --profile DIR      the bridge's own browser profile (default ~/.chat-bridge-profile, or CHAT_BRIDGE_PROFILE)
   --port N           the browser's CDP port, if it has to be started (default 9222, or the next free one)
   --host H           CDP host (default 127.0.0.1); a browser on another host cannot be started from here, so it implies --attach
@@ -2888,6 +2910,8 @@ async function main() {
     /* the logger goes on first: a wrong --log FILE must fail here, before anything else */
     setLog({ verbose: o.verbose || !!o.log, file: o.log });
     const handle = completions(bridge);
+    let restarting = false,
+      pending = 0;
 
     /* a browser to attach to: fail now, with the fix, rather than on the first request. An own one is started
        when it is first needed */
@@ -2897,7 +2921,7 @@ async function main() {
       throw new Error(`no browser on CDP ${o.host}:${o.port}, start one with: google-chrome --remote-debugging-port=${o.port} --user-data-dir=$HOME/.chat-bridge-profile`);
     }
     /* an own browser that is not started yet has no version to report */
-    log('tab', 'start', { version: await bridge.browserJson('/json/version').catch(() => null), port: o.port, profile: o.attach ? undefined : o.profile });
+    log('tab', 'start', { version: (await bridge.browserJson('/json/version').catch(() => null))?.Browser, port: o.port, profile: o.attach ? undefined : o.profile });
 
     /* loopback only: this endpoint types into logged-in sessions */
     let server;
@@ -2916,7 +2940,15 @@ async function main() {
           if(path == '/quota-forecast') return json(bridge.forecast());
           if(path == '/tabs') return json({ object: 'list', data: tabTable(loadTabs(TABS_DIR)) });
           if(path == '/health') return json({ status: 'ok', source: 'chat-bridge', ready: bridge.providers().providers.filter(p => p.status == 'healthy').length, browser: bridge.browserStatus() });
-          if(path == '/chat/completions' && req.method == 'POST') return handle(req);
+          if(path == '/chat/completions' && req.method == 'POST') {
+            if(restarting) return new Response(JSON.stringify({ error: { message: 'chat-bridge is restarting', type: 'api_error', code: 'restarting', retry_after: 2 } }), { status: 503, headers: { 'content-type': 'application/json', 'retry-after': '2' } });
+            pending++;
+            try {
+              return await handle(req);
+            } finally {
+              pending--;
+            }
+          }
           if(path == '/check' && req.method == 'POST') {
             /* body { site: name | [names] }, default every site that can be asked now (one real prompt each) */
             const want = [].concat((await req.json().catch(() => ({}))).site ?? Object.keys(ACTIVE));
@@ -2933,6 +2965,21 @@ async function main() {
 
     for(const sig of [SIGINT, SIGTERM])
       signal(sig, () => bridge.closeAll().finally(() => exit(0)));
+    signal(SIGUSR1, async () => {
+      if(restarting) return;
+      restarting = true;
+      console.log('chat-bridge: restarting once the replies in flight are done');
+      try {
+        while(pending || bridge.busy()) await sleep(200);
+        await sleep(500); /* lws sends the end of a reply on a later turn */
+        await bridge.release();
+        await server.stop(true);
+        restart(server.port);
+      } catch(e) {
+        console.log(`chat-bridge: restart failed: ${e.message}`);
+        exit(1);
+      }
+    });
     /* --listen 0 = any free port; this line is how a parent finds it */
     console.log(`chat-bridge: http://127.0.0.1:${server.port}/v1 (${o.attach ? `browser CDP ${o.host}:${o.port}` : `own browser, profile ${o.profile}`})`);
     return new Promise(() => {}); /* run until killed */

@@ -2,6 +2,9 @@
 
 ## Open threads (2026-12-28)
 
+- [ ] IN PROGRESS: restart on SIGUSR1 (doc/DESIGN.md "Restart on SIGUSR1"): restart.js, test-restart.js,
+  test/bind.sh; then install. After it: the input_held failure of b5a21b2 in test/bind.sh, then split chat-bridge.js
+  (errors.js, chat.js, stats.js, bridge.js, conversations.js, completions.js with move-function.js).
 - [x] tracking by (session, site) (doc/DESIGN.md "Tracking by session and model"): sidebar search by title, taking
   over unused tabs. Verbose logging below no longer waits: the sessions work is committed (b5a21b2).
 

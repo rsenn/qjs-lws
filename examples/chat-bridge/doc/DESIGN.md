@@ -364,6 +364,19 @@ presses Enter. Still, three guards keep it that way.
   pricing, subscribe, upgrade, payment, purchase or plans path, the request
   fails with 402 `payment_page_reached` and the site cools down for 5 minutes.
 
+## Restart on SIGUSR1 (decided 2026-12-28)
+
+`serve` restarts itself on SIGUSR1, so that a newly installed version runs without the parent noticing: the process
+image is replaced (execve), so the PID, the stdin/stdout pipes and the HTTP port stay (`--listen 0` is rewritten to
+the port in use). The script is read again from the same path.
+
+- Replies in flight are finished first. A new `/v1/chat/completions` meanwhile gets 503 `restarting` with
+  Retry-After 2.
+- Session tabs stay open and are picked up from the tab registry (same PID). A tab taken over is recorded as such,
+  so it is still never closed. Other tabs of the bridge are closed as on shutdown.
+- Lost with the old process: the x-session-id stickiness of auto routing and the watch cursors.
+- The startup line is printed again. Linux only (`/proc/self`).
+
 ## Verbose logging in serve mode (decided 2026-12-28, not built yet)
 
 `serve` logs what happens inside the bridge very extensively: routing, tabs, chats, typing, reply polling, CDP

@@ -38,6 +38,7 @@ attachments.js 67 - file parts of OpenAI messages
 history.js 54 - does a tab already hold a request
 chat-name.js 25 - designator of a chat in the sidebar
 tabs.js 84 - which tab has which session\'s chat
+restart.js 29 - restart in place on SIGUSR1
 test/run.sh 82 - main test: bridge, fake site, headless Chrome
 test/probe.js 329 - the checks run.sh makes against the bridge
 test/bind.sh 550 - named chats, errors, conversations
