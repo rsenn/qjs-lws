@@ -29,3 +29,8 @@
 - serve-websocket-internal-subprotocol (lib/serve.js:1047): an upgrade offering the subprotocol raw or http is bound to the internal protocol of that name, so the websocket handlers never see it. confirmed over HTTP/1.1, two such upgrades were answered 101 and one of them opened no websocket.
 
     new WebSocket('ws://127.0.0.1:3000/', 'raw')
+
+- test-fetch-keepalive-race-refused (tests/unittests/test-fetch-keepalive-race.js:14): failed once with ECONNREFUSED under ctest -j8 and passed three reruns. probably its server was not listening yet, the test picks a port and waits a fixed time instead of the server reporting it.
+
+    // ctest -j8 on a loaded machine
+

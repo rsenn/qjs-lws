@@ -1,5 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS: test-fetch-keepalive-race-refused added.
+
 	* patches/0011-ws-any-subprotocol-and-raw-uri.patch: New. The vhost
 	option LWS_SERVER_OPTION_WS_ANY_SUBPROTOCOL accepts a WebSocket that
 	offers only unknown subprotocols and answers with the first one, and
