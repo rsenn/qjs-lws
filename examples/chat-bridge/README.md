@@ -673,9 +673,15 @@ dashboard, `/route`, `/proxy` or sticky sessions.
       models, // optional: model names listed in /v1/models as site/model
       pick,   // optional: how site/model selects a model: { url: 'https://host/chat?model={model}' }
               // or { open: selector of the model menu button, option: selector of its entries } (clicked by text)
+      ready,  // optional: part of a request's address, waited for before typing
       reset,  // optional: a script run in a fresh chat for a known start state
       attach, attachOpen, // optional: file input selector (default input[type=file]), button to click first, see Attachments
     }
+
+`ready` (optional) is part of the address of a request the page makes once it
+has started: nothing is typed before that request is done, or 20 s have passed.
+qwen draws its input at once but drops a prompt sent from it in the first
+moments, without an error.
 
 `input` is waited for (up to 20 s) before typing; "input field not found,
 selector outdated?" means the site changed its markup. An input that has

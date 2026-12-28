@@ -337,9 +337,14 @@ async function take(t, typed) {
   }, s.delay_ms ?? 0);
 }
 
+/* ?boot=1, like qwen: the input is there at once, but a prompt sent before the page's start-up request is dropped */
+const boot = new URLSearchParams(location.search).has('boot');
+let started = !boot;
+if(boot) setTimeout(() => fetch('/?started=1').then(() => (started = true)), 1500);
 box.addEventListener('keydown', e => {
   if(e.key != 'Enter' || e.shiftKey) return;
   e.preventDefault();
+  if(!started) return void (box.value = '');
   take(box.value, true);
 });
 

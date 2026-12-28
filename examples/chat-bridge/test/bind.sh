@@ -20,7 +20,7 @@ cat > "$W/sites.json" <<JSON
 { "\$replace": true,
   "fakenouser": { "host": "127.0.0.5:$SITE", "home": "http://127.0.0.5:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "rename": true, "chat": "http://127.0.0.5:$SITE/c/{id}" },
   "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": true, "chat": "$URL/c/{id}" },
-  "fakeupload": { "host": "127.0.0.7:$SITE", "home": "http://127.0.0.7:$SITE/?gate=1", "input": "textarea", "reply": ".reply, .answer", "attach": "#up", "attachOpen": ["#menu", "#pick"], "attached": { "card": "#cards > *", "busy": ".uploading", "remove": "button", "seconds": 4 }, "capabilities": { "vision": true } },
+  "fakeupload": { "host": "127.0.0.7:$SITE", "home": "http://127.0.0.7:$SITE/?gate=1&boot=1", "ready": "?started=1", "input": "textarea", "reply": ".reply, .answer", "attach": "#up", "attachOpen": ["#menu", "#pick"], "attached": { "card": "#cards > *", "busy": ".uploading", "remove": "button", "seconds": 4 }, "capabilities": { "vision": true } },
   "fakedialog": { "host": "127.0.0.6:$SITE", "home": "http://127.0.0.6:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": { "entry": ".chat-item-drag-active", "more": "button[aria-label=\\"Chat Menu\\"]", "field": ".qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])", "confirm": ".qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black" }, "chat": "http://127.0.0.6:$SITE/c/{id}" } }
 JSON
 export HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json"
@@ -525,7 +525,7 @@ check "no user selector: each turn once" '.[0].data | map(.content[0].text) == [
 R=$(curl -s -X DELETE "http://127.0.0.1:$BRIDGE/v1/conversations/$WID"); check "delete drops the record" '.[0].deleted'
 R=$(ls "$HOME/.cache/chat-bridge/watch" | wc -l); check "and its journal, not the others" '.[0] >= 1'
 
-# an upload is checked before the prompt goes (see README, Attachments)
+# nothing is typed before the page has started (fakeupload drops it then); an upload is checked before the prompt goes (see README, Attachments)
 PNG="data:image/png;base64,iVBORw0KGgo="
 upload() { R=$(curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -d "{\"model\":\"fakeupload\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"$1\"},{\"type\":\"file\",\"file\":{\"filename\":\"$2\",\"file_data\":\"$PNG\"}}]}]}"); }
 upload "look at it" ok.png

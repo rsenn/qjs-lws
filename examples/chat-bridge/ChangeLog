@@ -1,5 +1,11 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (waitInput, SITES): wait for the site's ready request
+	before typing. qwen draws its input while the page is still starting and
+	drops a prompt sent then, the request ended as reply_timeout.
+
+	* test/fake-site.html, test/bind.sh, README.md, BUGS: the same.
+
 	* chat-bridge.js (class Chat, attach, openAttach, cards, removeCards,
 	SITES): open qwen's upload menu before the file is put in (qwen drops
 	a file otherwise and answered without it), wait for the upload cards of
