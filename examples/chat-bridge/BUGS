@@ -27,3 +27,11 @@
 - second-message-never-typed (chat-bridge.js:698): a chat.qwen.ai request stayed open for minutes with nothing typed into the chat; the first reply of the same chat had arrived, the next user message (a long one, planner task results) never showed up. seen once on 2026-12-28, cause unknown, not reproduced
 
     send a second long message to a qwen chat through the bridge and watch the tab
+
+- abort-drops-tab-chat (chat-bridge.js:472): when a client without x-chat-bridge-chat aborts a pending request, abandon() empties the tab history and goes to a new chat, so the next request (same conversation, new last message) starts another chat; if it arrives while the tab is still busy it opens a new tab. found by reading the code on 2026-12-28 (phalanx /say on a waiting planner), not reproduced
+
+    abort a second turn of a conversation, then send the same history with another last user message
+
+- stream-error-leaves-tab-busy (chat-bridge.js:2523): in the streaming path the catch block reads sent before its own const sent = chat.sent, a ReferenceError, so release() never runs, the tab stays busy and the next request opens another one. the error was confirmed with the same scoping in a small qjsm script
+
+    stream a request and let the site fail after the first reply text

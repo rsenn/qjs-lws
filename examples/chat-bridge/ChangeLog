@@ -1,5 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS: abort-drops-tab-chat, stream-error-leaves-tab-busy, new.
+
 	* BUGS: second-message-never-typed, new.
 
 	* INDEX.md, doc/USAGE.md, doc/DESIGN.md, doc/SPEC.md: New. The last
