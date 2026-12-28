@@ -2838,13 +2838,14 @@ const HELP = `chat-bridge - drive a chatbot web page in a real browser over CDP,
 Usage: qjsm chat-bridge.js [options] COMMAND [arg]
 
 Commands:
-  serve                    OpenAI-style server on 127.0.0.1 (--listen), run until killed; SIGUSR1 restarts it in
-                           place (same PID and port) once the replies in flight are done. If one already serves
+  serve                    OpenAI-style server on 127.0.0.1 (--listen), run until killed. If one already serves
                            the port: an older one is restarted, else nothing is done
   send "prompt"            type the prompt into the chat, print the reply
   read                     print the latest reply of the chat
   eval "expr"              raw Runtime.evaluate on the chat page
                            (these three need --id or --url; a running serve does them)
+  status                   state of the running serve, as JSON
+  restart                  the running serve starts again (same PID and port) once the replies in flight are done
   list                     list the browser's tabs: site, url, title
   check [site ...]        ask the running bridge (/v1/check) to probe a site with a real prompt and
                           print stage, timing and result; default: every site that can be asked now
@@ -2934,7 +2935,7 @@ async function main() {
   const o = parseArgs(scriptArgs.slice(1));
   const [cmd, arg] = o.rest;
   if(o.help) { console.log(HELP); return; }
-  if(!cmd) throw new Error('usage: qjsm chat-bridge.js [options] serve|send|read|eval|list|check|chats|help [arg]');
+  if(!cmd) throw new Error('usage: qjsm chat-bridge.js [options] serve|status|restart|send|read|eval|list|check|chats|help [arg]');
 
   clockFile = o.clock;
   /* serve picks its own destination below */
@@ -2986,7 +2987,7 @@ async function main() {
     /* one bridge per port: an older one is told to load the current code */
     const other = o.listen ? await running(o.listen) : null;
     if(other) {
-      if(other.old) throw new Error(`an older chat-bridge without /v1/version serves port ${o.listen}, restart it: kill -USR1 PID`);
+      if(other.old) throw new Error(`an older chat-bridge without /v1/version serves port ${o.listen}, stop it and start it again`);
       const since = t => new Date(t).toISOString();
       if(other.build >= BUILD) return console.log(`chat-bridge: already running on port ${o.listen} (pid ${other.pid}, built ${since(other.build)})`);
       if(!(await call(o.listen, '/restart', {}))?.ok) throw new Error(`the chat-bridge on port ${o.listen} (pid ${other.pid}) did not take the restart`);
@@ -3003,6 +3004,7 @@ async function main() {
       console.log(`chat-bridge: no log: ${e.message}`);
     }
     const handle = completions(bridge);
+    const started = new Date().toISOString();
     let restarting = false,
       pending = 0;
 
@@ -3034,7 +3036,8 @@ async function main() {
         exit(1);
       }
     };
-    signal(SIGUSR1, again);
+    /* no handler: ignored, so that a stray one does not end the process */
+    signal(SIGUSR1, undefined);
     /* loopback only: this endpoint types into logged-in sessions */
     try {
       server = serve({
@@ -3061,13 +3064,14 @@ async function main() {
             }
           }
           if(path == '/version') return json({ source: 'chat-bridge', build: BUILD, pid: ownPid(), browser: { host: o.host, port: o.port, profile: o.profile, ...bridge.browserStatus() } });
+          if(path == '/status') return json({ source: 'chat-bridge', pid: ownPid(), port: server.port, build: BUILD, started, restarting, pending, ready: bridge.providers().providers.filter(p => p.status == 'healthy').length, browser: bridge.browserStatus() });
           if((path == '/restart' || path == '/command') && req.method == 'POST') {
             /* a web page cannot send this header without a preflight, which gets a 404 */
             if(!req.headers.get('x-chat-bridge-cli') || req.headers.get('origin')) return json({ error: { message: 'forbidden' } }, 403);
             const body = await req.json();
             if(path == '/restart') {
               setTimeout(again, 100); /* the answer goes out first */
-              return json({ ok: true });
+              return json({ source: 'chat-bridge', ok: true, pid: ownPid(), build: BUILD });
             }
             if(restarting) return json({ error: { message: 'chat-bridge is restarting' } }, 503);
             pending++;
@@ -3103,10 +3107,15 @@ async function main() {
     return new Promise(() => {}); /* run until killed */
   }
 
-  if(!['send', 'read', 'eval'].includes(cmd)) throw new Error(`unknown command ${cmd}`);
+  if(!['send', 'read', 'eval', 'status', 'restart'].includes(cmd)) throw new Error(`unknown command ${cmd}`);
+  const port = o.given.has('listen') ? o.listen : (savedPort(SERVE_FILE) ?? o.listen);
+  if(cmd == 'status' || cmd == 'restart') {
+    const answer = await call(port, `/${cmd}`, cmd == 'restart' ? {} : null);
+    if(answer?.source != 'chat-bridge') throw new Error(`no chat-bridge with /v1/${cmd} serves port ${port} (--listen)`);
+    return console.log(JSON.stringify(answer, null, 2));
+  }
   if(cmd == 'send' && !arg) throw new Error('send needs a prompt');
   const request = { cmd, arg, id: o.id, url: o.url, site: o.site, ...(o.given.has('idle') ? { idle: o.idle } : {}), ...(o.given.has('timeout') ? { timeout: o.timeout } : {}) };
-  const port = o.given.has('listen') ? o.listen : (savedPort(SERVE_FILE) ?? o.listen);
   const server = await running(port);
   if(!server || server.old || !sameBrowser(o, server)) return console.log(await command(bridge, request));
 

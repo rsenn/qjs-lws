@@ -1,5 +1,9 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (main): restart and status, as commands and as
+	POST /v1/restart and GET /v1/status. SIGUSR1 is ignored.
+	* test/bind.sh, doc/DESIGN.md, doc/USAGE.md: follow.
+
 	* test/bind.sh: run five groups of checks side by side, each with its own
 	Chrome, bridge, site and ports, which takes 4 instead of 12 minutes.
 	bind.sh GROUP runs one of them. Find tabs with curl and jq, and use

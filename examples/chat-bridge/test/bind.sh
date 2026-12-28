@@ -686,7 +686,7 @@ stop_bridge
 R=$(n_tabs); check "a tab taken over stays open when the bridge ends" ".[0] == $TABS"
 start_bridge
 
-# SIGUSR1: the same process starts again on the same port, after the reply in flight, and the session keeps its tab
+# restart: the same process starts again on the same port, after the reply in flight, and the session keeps its tab
 starts() { grep -c 'chat-bridge: http' "$W/bridge.log"; }
 target() { curl -s "http://127.0.0.1:$BRIDGE/v1/tabs" | jq -r '.data[] | select(.session == "again") | .target'; }
 ask "" false "[$u1]" -H "x-session-name: again"
@@ -694,11 +694,16 @@ TABS=$(n_tabs) TAB=$(target) N=$(starts)
 ( ask "" false "[$u1,$a1,$u2]" -H "x-session-name: again"; echo "$R" >"$W/drain.json" ) &
 ASK=$!
 sleep 0.5
+cmd() { qjsm "$HERE/../chat-bridge.js" --listen "$BRIDGE" "$1" 2>&1; }
+R=$(cmd status); check "status of the running bridge" ".[0] | .pid == $BPID and .port == $BRIDGE and .pending == 1"
 kill -USR1 "$BPID"
+sleep 0.3
+R=$(starts); check "SIGUSR1 does nothing" ".[0] == $N"
+R=$(cmd restart); check "restart answers" ".[0].ok == true"
 wait "$ASK"
 R=$(cat "$W/drain.json"); check "the reply in flight is finished first" '.[0].choices[0].message.content | length > 0'
 for _ in $(seq 50); do [ "$(starts)" -gt "$N" ] && break; sleep 0.2; done
-R=$(starts); check "SIGUSR1 starts the bridge again" ".[0] == $((N + 1))"
+R=$(starts); check "restart starts the bridge again" ".[0] == $((N + 1))"
 if kill -0 "$BPID" 2>/dev/null; then echo "ok   under the same PID"; else echo "FAIL under the same PID"; rc=1; fi
 ask "" false "[$u1,$a1,$u2,$a1,$u1]" -H "x-session-name: again"
 R="\"$(target)\""; check "the session keeps its tab" ".[0] == \"$TAB\""

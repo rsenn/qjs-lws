@@ -1,6 +1,6 @@
 /**
  * restart: replaces the running process by a fresh one of the same command line, so that newly installed code runs
- * under the same PID and pipes. Linux only (/proc/self), quickjs only. See doc/DESIGN.md, "Restart on SIGUSR1".
+ * under the same PID and pipes. Linux only (/proc/self), quickjs only. See doc/DESIGN.md, "Restart and status".
  */
 import { readlink, signal } from 'os';
 import { open } from 'std';

@@ -374,7 +374,7 @@ presses Enter. Still, three guards keep it that way.
 `{ source, build, pid, browser }`. `build` is the newest modification time of the bridge's own `.js` files, read at
 start (an install sets it to the install time).
 
-- The running one is older: it is asked to restart in place (`POST /v1/restart`, as SIGUSR1) and the new command
+- The running one is older: it is asked to restart in place (`POST /v1/restart`) and the new command
   exits 0. It keeps its PID, options and parent, and reads its own path again. Why: whoever started it keeps it.
 - Same or newer: the new command says so and exits 0.
 - A bridge without `/v1/version` is only reported (exit 1).
@@ -387,11 +387,18 @@ tabs. The port is `--listen`, else that of the last `serve` (`~/.cache/chat-brid
 `/v1/restart` and `/v1/command` need the header `x-chat-bridge-cli` and refuse an `Origin`: `eval` runs script in
 logged-in sessions, and a web page must not reach it.
 
-## Restart on SIGUSR1 (decided 2026-12-28)
+## Restart and status (decided 2026-12-28)
 
-`serve` restarts itself on SIGUSR1, so that a newly installed version runs without the parent noticing: the process
-image is replaced (execve), so the PID, the stdin/stdout pipes and the HTTP port stay (`--listen 0` is rewritten to
-the port in use). The script is read again from the same path.
+`chat-bridge restart` (`POST /v1/restart`) makes `serve` start again, so that a newly installed version runs without
+the parent noticing: the process image is replaced (execve), so the PID, the stdin/stdout pipes and the HTTP port
+stay (`--listen 0` is rewritten to the port in use). The script is read again from the same path. The answer comes
+first: `{ source, ok, pid, build }`, with the build that is being replaced.
+
+`chat-bridge status` (`GET /v1/status`) answers `{ source, pid, port, build, started, restarting, pending, ready,
+browser }`.
+
+SIGUSR1 has no handler and is ignored. Why (user): restart is a command like `send` and `read`; ignoring keeps a
+stray signal from ending the process.
 
 - Replies in flight are finished first. A new `/v1/chat/completions` meanwhile gets 503 `restarting` with
   Retry-After 2.

@@ -84,8 +84,10 @@ the menu does not list it, so that a weaker model never answers unnoticed. Qwen
 uses `Qwen3.8-Max` (the page itself starts with Qwen3.7-Plus); another one is
 `qwen/NAME`.
 
-To run a newly installed version without restarting the parent, send `serve` SIGUSR1 (`kill -USR1 PID`): it
-finishes the replies in flight, then starts again under the same PID and port.
+To run a newly installed version without restarting the parent, run
+`chat-bridge restart`: the running `serve` finishes the replies in flight, then
+starts again under the same PID and port. `chat-bridge status` shows its PID,
+port, build time and pending requests.
 
 ## Install
 
