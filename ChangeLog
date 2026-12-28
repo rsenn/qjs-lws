@@ -1,5 +1,9 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS: add test-serve-http2-h1-refusal-timing and
+	test-serve-http2-upload-closed, note that the empty HTTP/2 answer did
+	not show up again.
+
 	* patches/apply-patches.sh: exit 1 when a patch does not apply, it
 	exited 0.
 	tests/unittests/test-apply-patches.js: check it.

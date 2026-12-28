@@ -10,7 +10,7 @@
 
         // the test prints the time of each post and answer
 
-- test-serve-http2-request-body-flaky (tests/unittests/test-serve-http2.js, cause unknown): requestIP() and a request body over HTTP/2 got an empty answer once under ctest -j8, the test passes alone.
+- test-serve-http2-request-body-flaky (tests/unittests/test-serve-http2.js, cause unknown): requestIP() and a request body over HTTP/2 got an empty answer once under ctest -j8, the test passes alone. not reproduced on 2026-12-28 in 2400 such requests from 8 servers at a load of 20 to 29.
 
         // ctest -j8
 
@@ -21,3 +21,11 @@
 - h2-skint-logged-as-error (libwebsockets/lib/sansio/h2/ops-h2.c:1062): a client that pauses a large response makes the server log ERR skint, although running out of window is normal. a change there needs a patch of libwebsockets.
 
         // the request above with a pause of 1 s
+
+- test-serve-http2-h1-refusal-timing (tests/unittests/test-serve-http2.js:298): the node server of the http1: false case exits 3 s after it listens, under load fetch() connects later than that and gets ECONNREFUSED. failed in 9 to 20 percent of runs at a load of 20 or more, none of 80 with 10 s.
+
+        // 8 runs of the test in parallel on a loaded machine
+
+- test-serve-http2-upload-closed (tests/unittests/test-serve-http2.js:259, cause unknown): the large upload to a pausing server failed twice in 60 parallel runs with the error closed. its node server exits after 8 s, not checked whether that is the reason.
+
+        // 8 runs of the test in parallel on a loaded machine
