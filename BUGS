@@ -33,12 +33,6 @@
 
         // ctest -j8 on a loaded machine
 
-- fetch-response-after-15s-fails (lib/fetch.js:54, cause not looked into): a response that takes longer than 15 s
-  to start makes fetch() reject with Timed out waiting server reply, there is no option for it. made selftest.js
-  of chat-bridge fail on slow replies.
-
-        // serve() answering after 20 s, fetch() of it rejects after 15.0 s
-
 - serve-long-url-414 (lib/serve.js:676): a request line of 5000 characters is answered 414, the header buffer keeps the lws default of 4096, the maxHttpHeaderData option raises it. node and bun take 16 KiB.
 
         // fetch(url + '/x?' + 'q'.repeat(5000))

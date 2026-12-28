@@ -1,5 +1,12 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/fetch.js (contextOptions): wait 15 minutes instead of 15 s for
+	a response, a model may take that long to start one. A caller aborts
+	to give up sooner. The limit also covers the TLS handshake and a gap
+	within an h2 body.
+	tests/unittests/test-fetch-slow-response.js: New.
+	BUGS: fetch-response-after-15s-fails removed.
+
 	* lws-socket.c (lwsjs_socket_respond): keep an h2 stream open when a
 	handler answers without a body, it may still write one. The response
 	ended with its headers, so a write() or wantWrite() after respond() did

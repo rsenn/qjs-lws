@@ -9,10 +9,10 @@
 - [x] 2026-12-27: the remaining BUGS entries which need no libwebsockets change are fixed.
 - [ ] BUGS entries left: a libwebsockets change (certificate alt names, %2F in paths, PROPFIND 501, offered
   websocket subprotocol: ask before touching the submodule), h2 (paused reader, client streams closing
-  together: not looked into), flaky tests and test-fetch-idle-gap-hang (not reproducible), fetch() failing
-  after 15 s, serve() answering 414 to a long url.
+  together: not looked into), flaky tests and test-fetch-idle-gap-hang (not reproducible),
+  serve() answering 414 to a long url.
 - [ ] fix the bug hunt findings of 2026-12-27 (BUGS; the redirect entries are done, hanging requests next). Not probed in depth: WebSocket over TLS and h2, UDP, backpressure under load, the CLI of serve.js.
-- [ ] connection reuse of the client side, httpClient() and fetch() (targets: doc/js/fetch-connections.md, tests: tests/client/). Done: scenarios, OpenAIClient baseline (phalanx/tests/net/), the fetch() pool, abort, cancel and exit. Open: the h2 client entries in BUGS, idle connections of fetch() close after 5 s (T2) and response headers are awaited 15 s (T5). The migration of phalanx from httpClient() to fetch() is dropped.
+- [ ] connection reuse of the client side, httpClient() and fetch() (targets: doc/js/fetch-connections.md, tests: tests/client/). Done: scenarios, OpenAIClient baseline (phalanx/tests/net/), the fetch() pool, abort, cancel and exit. Open: the h2 client entries in BUGS, idle connections of fetch() close after 5 s (T2). The migration of phalanx from httpClient() to fetch() is dropped.
 - [ ] socket registries (postponed): a `{ vhost }` filter.
 - [ ] `tcpInfo`: the phalanx side (`resources.js` drops `ownSockets`/`joinLws`); postponed: JS-counter fallback for wasm.
 - [ ] SSL (postponed): dietlibc OpenSSL build untested.
