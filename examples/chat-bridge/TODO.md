@@ -49,11 +49,11 @@ items into the Done section. "Idea N" is a number in [doc/PROVIDERS.md](doc/PROV
 
 ### 1. Models
 
-- No real site has a `pick` yet (the openrouter URL template and the duck/deepai menus are unverified), and the
-  model lists are a static `models` field (no picker scraping).
+- Only qwen has a `pick` (menu, default Qwen3.8-Max, checked live 2026-12-28; the openrouter URL template and the
+  duck/deepai menus are unverified), and the model lists are a static `models` field (no picker scraping).
 - No `reset` hook is set: deepai can sit in an image-edit mode; model pickers and modes should be reset by
   `newChat()`.
-- Only the mechanism of `site/model` is tested, on the fake site.
+- `site/model` as a whole request is tested on the fake site only.
 
 ### 2. Robustness against the sites
 
