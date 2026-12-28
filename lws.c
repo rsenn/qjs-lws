@@ -1160,14 +1160,17 @@ lwsjs_callback_log(int level, const char* line) {
    unconditionally strips one leading "<something>: " (normally the
    timestamp/level-name segment __lws_logv() adds ahead of the wsi tag),
    so this prepends a throwaway one of its own first to keep that contract
-   intact without eating into the real wsi tag. `wsi` isn't otherwise
-   used here - `buf` already carries its tag - but is taken anyway to
-   mirror lwsl_wsi_user()'s own signature at call sites. */
+   intact without eating into the real wsi tag. `wsi` picks the
+   runtime that gets the line, `buf` already carries its tag.
+
+   Like lwsl_wsi_user(), it drops the line unless LLL_USER is enabled. */
 void
 lwsjs_log_user(struct lws* wsi, const char* buf, size_t len) {
-  (void)wsi;
-
   static const char throwaway[] = "USER: ";
+
+  if(!(lwsjs_runtime_level() & LLL_USER))
+    return;
+
   /* on the heap: a line for a megabyte-sized message overflowed the stack */
   char* line = malloc(sizeof(throwaway) - 1 + len + 1);
 
@@ -1199,6 +1202,11 @@ lwsjs_log_user_line(struct lws* wsi, const char* prefix, size_t plen, const void
   static const char named_to[] = "abefnrtv";
   static const char hex[] = "0123456789abcdef";
   const uint8_t* in = data;
+
+  /* spare the escaping of a line lwsjs_log_user() would drop */
+  if(!(lwsjs_runtime_level() & LLL_USER))
+    return;
+
   /* on the heap: 4 bytes per byte of a megabyte-sized message overflowed the stack */
   char* line = malloc(plen + 4 * len + 1);
   size_t i, j = plen;

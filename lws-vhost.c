@@ -249,6 +249,10 @@ lwsjs_vhost_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSVal
   if(JS_IsObject(argv[1]))
     lwsjs_context_creation_info_fromobj(ctx, argv[1], &vh->info);
 
+  /* without it lws gives the vhost and the sockets it accepts its own log
+     context, past the runtime's handler and level */
+  vh->info.log_cx = &lc->log_cx;
+
   /* lws hands the port to htons(), so 70000 would silently listen on 4464 */
   if(vh->info.port > 65535) {
     JS_ThrowRangeError(ctx, "port %d out of range (0-65535)", vh->info.port);

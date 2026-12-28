@@ -1,5 +1,12 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws.c (lwsjs_log_user, lwsjs_log_user_line): drop the RX/TX traces
+	unless LLL_USER is enabled, they ignored the level of logLevel().
+	* lws-vhost.c (lwsjs_vhost_constructor): give the vhost the log context
+	of its LWSContext, so the lines of the vhost and of the sockets it
+	accepts reach the runtime's handler and follow its level.
+	* tests/unittests/test-vhost-log.js: New.
+
 	* patches/0012-x509-cert-alt-names.patch: New. lws_x509_cert_gen_info
 	takes further Subject Alt Names in alt_names, a list apart from san,
 	so that a comma in a name cannot add one.
