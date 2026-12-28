@@ -159,13 +159,17 @@ after its first reply, so two chats look alike):
 
 ### Sessions, chats and tabs (decided 2026-12-28)
 
-A request with `x-session-name` and no `x-chat-bridge-chat` belongs to a session. The name alone is the key, per site:
+A request with `x-session-name` and no `x-chat-bridge-chat` (or `new`) belongs to a session. The name alone is the key, per site:
 it is the chat's title and id (no `cb-` prefix, no hash). This replaces the history match for such requests.
 
 - **One session, one chat.** The first request starts it, every later one goes into it, also after an abort, a failed
   reply, a diverging history or a restart of the bridge. Only what follows the last assistant message is typed.
   Before typing, the bridge waits for the site to stop generating; it does not compare the reply on the page. A chat
   that no longer exists on the site is replaced by a new one. Why: the history match lost the chat on every abort.
+- **`x-chat-bridge-chat: new` starts the session over.** Neither the record nor the sidebar is used: a fresh chat is
+  titled with the name and is the session's chat from then on. The old chat keeps its title; the newest record wins.
+  A client sends it once, on the first request. `x-chat-bridge-context` says which happened: `continued` or
+  `replayed`. Why: a client must be able to decline resuming.
 - **The tab of a session is tracked at all times.** Which tab (CDP target) has which chat open, for which session and
   owned by which bridge process is written to `tabs/TARGET.json` beside `chats.json` (one file per tab, so bridges do
   not overwrite each other) on every change: claim, navigation, chat address known, close.

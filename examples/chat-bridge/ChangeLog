@@ -1,5 +1,11 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (completions): x-chat-bridge-chat: new with
+	x-session-name starts the session over: the new chat is named after it
+	and is its chat from then on, so a client can decline resuming.
+	* chat-bridge.js (resolveChat): take the newest record of a name.
+	* doc/DESIGN.md: record the rule.
+
 	* BUGS: note that the awk builtin of shish does not unescape -F, which
 	fails test/bind.sh.
 

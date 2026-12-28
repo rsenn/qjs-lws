@@ -1106,7 +1106,8 @@ function resolveChat(value, name) {
     return { url: rec.url ?? null, ref: rec.url ?? value, conv: value, fresh: !rec.url };
   }
 
-  const rec = list.find(c => c.site == name && c.url && (recordId(c) == value || chatId(c.url) == value));
+  /* a session started over has several records of its name: the newest */
+  const rec = list.findLast(c => c.site == name && c.url && (recordId(c) == value || chatId(c.url) == value));
   if(rec) return { url: rec.url, ref: recordId(rec), conv: convId(rec) };
   return { url: chatAddress(site, value), ref: value, conv: null };
 }
@@ -2392,7 +2393,9 @@ function completions(bridge) {
 
     let chat, gen, full, fresh, bound, turn, plan, unlock;
     /* the session of a request that names no chat: it has one chat and one tab */
-    const session = req.headers.get('x-chat-bridge-chat') ? null : sessionName(ctx.label);
+    /* "new" with a session name starts the session over: the new chat is its chat from then on */
+    const chatArg = req.headers.get('x-chat-bridge-chat');
+    const session = chatArg && chatArg != 'new' ? null : sessionName(ctx.label);
     let ref = null; /* { id, url } of the chat, for error.chat and the headers */
     let designator = null; /* cb-xxxxxx of the recorded chat */
     const release = () => {
@@ -2464,14 +2467,14 @@ function completions(bridge) {
 
     try {
       const named = req.headers.get('x-chat-bridge-chat');
-      if(named) {
+      if(named && !session) {
         bound = resolveChat(named, name);
         ref = chatRef(ACTIVE[name], bound.url);
         if(!bound.fresh) unlock = await bridge.lock(chatKey(name, bound.url ?? bound.ref));
       } else if(session) {
         const own = await bridge.lock(`${name} session ${session}`);
         unlock = own;
-        const last = loadChats().filter(c => c.site == name && c.id == session && c.url).pop();
+        const last = named ? null : loadChats().filter(c => c.site == name && c.id == session && c.url).pop();
         bound = last ? { url: last.url, ref: last.url, conv: convId(last) } : { fresh: true, url: null };
         if(last) {
           ref = chatRef(ACTIVE[name], last.url);
@@ -2499,7 +2502,7 @@ function completions(bridge) {
         log('chat', found ? 'found' : 'not_found', { session, url: found });
         if(found) bound = { url: found, ref: found, found: true };
       };
-      if(session && bound.fresh) await lookUp();
+      if(session && bound.fresh && !named) await lookUp();
       if(bound && !bound.fresh)
         try {
           url = await chat.openChat(bound.url, bound.ref, pick);
