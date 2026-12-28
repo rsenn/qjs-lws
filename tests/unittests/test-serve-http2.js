@@ -206,6 +206,32 @@ await tests({
     await large.stop(true);
   },
 
+  async 'a large fetch() upload to a server that pauses it'() {
+    if(!node) return console.log('skipped: no node');
+
+    const port = 17000 + (server.port % 1000);
+    const script = `
+      const s = require('http2').createSecureServer({ cert: process.env.CERT, key: process.env.KEY });
+      s.on('stream', st => {
+        let n = 0;
+        st.on('data', d => (n += d.length));
+        st.on('end', () => { st.respond(); st.end(String(n), () => process.exit(0)); });
+        st.pause();
+        setTimeout(() => st.resume(), 500);
+      });
+      s.listen(${port});
+      setTimeout(() => process.exit(0), 8000);`;
+    const { cert, key } = generateSelfSignedCert({ commonName: 'localhost' });
+    const done = run(`CERT="${toString(cert)}" KEY="${toString(key)}" node -e "${script}"`);
+
+    await sleep(1000);
+
+    const res = await fetch(`https://127.0.0.1:${port}/`, { method: 'POST', body: new Uint8Array(8 << 20), http1: false, tls: { rejectUnauthorized: false } });
+
+    eq(await res.text(), String(8 << 20));
+    await done;
+  },
+
   async 'fetch() with http1: false takes HTTP/2 or nothing'() {
     const init = { http1: false, method: 'POST', body: 'abc', tls: { rejectUnauthorized: false } };
     const res = await fetch(`https://127.0.0.1:${h2only.port}/`, init);
