@@ -724,9 +724,10 @@ entry first; the user commits it together with the change.
   entry per logical change, entries separated by a blank line. The
   description is wrapped at 75 columns.
 - **Changes under `examples/` are exempt** from this root ChangeLog (they keep
-  their own `TODO.md`, see above), with one exception: `examples/ollama-repl/`
-  has its own `ChangeLog` (see below). Everything else - `lib/`, the C files,
-  `cmake/`, `tests/`, `doc/`, `BUGS` - is logged.
+  their own `TODO.md`, see above), with two exceptions: `examples/ollama-repl/`
+  and `examples/chat-bridge/` have their own `ChangeLog` (see below).
+  Everything else - `lib/`, the C files, `cmake/`, `tests/`, `doc/`, `BUGS` -
+  is logged.
 - **`examples/ollama-repl/ChangeLog`** is a GNU-style ChangeLog in exactly the
   format above (dated header, TAB entries, 75 columns, newest first), paths
   relative to `examples/ollama-repl/`. It is updated for **every change of the
@@ -735,6 +736,13 @@ entry first; the user commits it together with the change.
   user commits it together with the change. Create the file with the first
   entry if it does not exist yet. A change under `examples/ollama-repl/` is not
   logged in the root `ChangeLog`.
+- **`examples/chat-bridge/ChangeLog`** is a GNU-style ChangeLog in the same
+  format, paths relative to `examples/chat-bridge/`. It is updated for
+  **every change of chat-bridge** (its `.js` files, `test/`, `test-*.js`,
+  `doc/`, `README.md`, `PROVIDERS.md`, `BUGS`, `TODO.md`), in the same task
+  as the change; the user commits it together with the change. Create the
+  file with the first entry if it does not exist yet. A change under
+  `examples/chat-bridge/` is not logged in the root `ChangeLog`.
 - `ChangeLog.md` (Keep a Changelog format) predates this file and is no
   longer maintained.
 

@@ -1,5 +1,8 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CLAUDE.md: examples/chat-bridge/ keeps its own GNU style ChangeLog,
+	its changes are not logged here.
+
 	* tests/unittests/test-serve-http2.js: check that httpClient() requests
 	sharing one h2 connection all end. They failed with closed or dropped
 	through the DATA frame serve() sent after END_STREAM, fixed by the
