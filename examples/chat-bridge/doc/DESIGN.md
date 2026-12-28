@@ -363,3 +363,28 @@ presses Enter. Still, three guards keep it that way.
 - **Payment pages.** If a send makes the tab move to a checkout, billing,
   pricing, subscribe, upgrade, payment, purchase or plans path, the request
   fails with 402 `payment_page_reached` and the site cools down for 5 minutes.
+
+## Verbose logging in serve mode (decided 2026-12-28, not built yet)
+
+`serve` logs what happens inside the bridge very extensively: routing, tabs, chats, typing, reply polling, CDP
+traffic, state files and every caught error. The one exception is the HTTP traffic of the OpenAI connection to the
+client (phalanx): its headers, bodies and stream chunks are not logged.
+
+Open: the switch, the destination and the line format; whether a separate protocol dumper is built for that HTTP
+traffic.
+
+## Tracking by session and model (decided 2026-12-28)
+
+The tracking engine of the bridge maps tabs and chats to the pair (session, site): it alone knows and decides which
+tab and which chat a pair has. "Model" here is the site: the session `phalanx` asking for `deepseek` and for `qwen`
+gives the two entities `phalanx/deepseek` and `phalanx/qwen`. There is never a second one of a pair, since a site
+holds one chat titled `phalanx`. A first request of a pair:
+
+1. takes over an unused open tab of the site (no other session, no other live bridge, nothing typed into it, no reply
+   being written), else opens one;
+2. opens the chat titled with the session name, from the record or else from the site's sidebar (exact title, the
+   newest if a person made several);
+3. else starts a new chat and renames it after the first reply.
+
+A tab taken over is the person's: the bridge never closes or blanks it. Limit: only the entries the sidebar has
+rendered are searched. With `auto` and a failover the pair is that of the site asked (not discussed, as before).

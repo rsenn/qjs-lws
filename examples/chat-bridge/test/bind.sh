@@ -541,6 +541,7 @@ n_tabs() { curl -s "http://127.0.0.1:$CDP/json" | jq '[.[] | select(.type == "pa
 tab_of() { curl -s "http://127.0.0.1:$BRIDGE/v1/tabs" | jq -c '[.data[] | select(.session == "planner")]'; }
 own "[$u1]"
 PID1=$(header x-chat-bridge-chat-id)
+echo "DBG $(header x-chat-bridge-warning)"
 R="\"$(header x-chat-bridge-chat-name)\""; check "a session chat is named by the session" '.[0] == "planner"'
 R=$(title_of "$PID1" | jq -R .); check "and titled with the name alone" '.[0] == "planner"'
 CHATS=$(n_chats)
@@ -559,6 +560,27 @@ start_bridge
 own "[$u1,$a1,{\"role\":\"user\",\"content\":\"after a restart\"}]"
 R="\"$(header x-chat-bridge-chat-id)\""; check "a restarted bridge keeps the chat" ".[0] == \"$PID1\""
 R=$(tab_of); check "and one record for its tab" '.[0] | length == 1'
+
+# a session without a record finds its chat by title, and takes over an open tab of the site that nobody uses
+PID1_CHATS=$(n_chats)
+C="$HOME/.cache/chat-bridge/chats.json"; jq '[.[] | select(.id != "planner")]' "$C" >"$W/c.json" && mv "$W/c.json" "$C"
+stop_bridge
+start_bridge
+own "[$u1,$a1,{\"role\":\"user\",\"content\":\"records lost\"}]"
+R="\"$(header x-chat-bridge-chat-id)\""; check "a chat is found by its title in the sidebar" ".[0] == \"$PID1\""
+stop_bridge
+curl -s -X PUT "http://127.0.0.1:$CDP/json/new?http://127.0.0.4:$SITE/?names=1" >/dev/null
+sleep 1
+rm -rf "$HOME/.cache/chat-bridge/tabs"
+start_bridge
+IDLE=$(curl -s "http://127.0.0.1:$CDP/json" | jq -c '[.[] | select(.type == "page" and (.url | startswith("http://127.0.0.4:'"$SITE"'"))) | .id]')
+TABS=$(n_tabs)
+ask "" false "[$u1]" -H "x-session-name: taker"
+R=$(n_tabs); check "an unused tab of the site is taken over, none is opened" ".[0] == $TABS"
+R=$(curl -s "http://127.0.0.1:$BRIDGE/v1/tabs" | jq -c "[.data[] | select(.session == \"taker\") | .target] | inside($IDLE)"); check "the session has that tab" '.[0]'
+stop_bridge
+R=$(n_tabs); check "a tab taken over stays open when the bridge ends" ".[0] == $TABS"
+start_bridge
 
 # the browser goes away
 kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null

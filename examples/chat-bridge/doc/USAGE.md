@@ -23,6 +23,8 @@
 | `--allow-paid` | off | `serve`: also use pay-as-you-go sites (`billing: 'metered'`, now openrouter); also `CHAT_BRIDGE_ALLOW_PAID=1` |
 | `--new-tabs` | off | always create tabs with `Target.createTarget`; by default blank tabs that are already open are navigated first (see below) |
 | `--no-rename` | off | do not rename the chats the bridge creates, see [Naming the chats](DESIGN.md#naming-the-chats-decided-2026-12-05-built-for-deepseek-qwen-gemini-and-kimi) |
+| `--verbose` | off | `serve`: one log line per event to stderr, see [LOGGING.md](LOGGING.md) |
+| `--log FILE` | off | `serve`: append the log lines to FILE (implies `--verbose`); a path that cannot be opened fails the start |
 | `--max-replay N` | 60000 | `serve`: longest transcript (characters) replayed on another site |
 | `--idle SEC` | 2.5 | reply unchanged this long = finished |
 | `--timeout SEC` | 180 | give up waiting for a reply |
@@ -81,7 +83,7 @@ uses `Qwen3.8-Max` (the page itself starts with Qwen3.7-Plus); another one is
 
 `cmake --install` puts the entry script in `bin/` as `chat-bridge` and its own
 files (`tool-calls.js`, `history.js`, `chat-name.js`, `attachments.js`,
-`chats.js`, `browser.js`, `watch.js`, `selftest.js`) in
+`chats.js`, `browser.js`, `watch.js`, `log.js`, `selftest.js`) in
 `<prefix>/lib/qjs-lws/chat-bridge/`. At install time (so `--prefix` and
 `DESTDIR` are honoured, `cmake/install-example.cmake`) the imports are
 rewritten: `../../lib/X` becomes the bare module name `X` from the QuickJS

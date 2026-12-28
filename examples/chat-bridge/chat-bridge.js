@@ -56,6 +56,7 @@ import { chatId, idIn, newId, titleFor } from './chat-name.js';
 import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from './tabs.js';
 import { attachmentParts, loadAttachments } from './attachments.js';
 import * as journal from './watch.js';
+import { setLog, log } from './log.js';
 import { TextDecoder } from 'textcode';
 import { setTimeout, signal, SIGINT, SIGTERM, mkdir, remove, rename } from 'os';
 import { getenv, exit, loadFile, open as fopen } from 'std';
@@ -445,6 +446,33 @@ class Chat {
     }
 
     return (this.boundUrl = href);
+  }
+
+  /* the chat of this tab's site titled `title` in its sidebar, opened. null if there is none; a site the bridge
+     cannot rename chats on is not searched */
+  async findChat(title) {
+    if(!this.site.rename) return null;
+    const { Chats } = await import('./chats.js');
+    const chats = new Chats(this.cdp, this.site);
+    const { href } = await this.pageState();
+    if(new URL(href).host != this.site.host) {
+      await this.cdp.send('Page.navigate', { url: this.site.home });
+      await sleep(800);
+    }
+    await this.waitInput();
+    this.checkLogin((await this.pageState()).href);
+    /* the sidebar may load late: wait longer while it is empty */
+    for(let i = 0, listed = 0; i < 10 && listed < 3; i++, await sleep(500)) {
+      const all = await chats.list();
+      if(all.length) listed++;
+      const hit = all.find(c => c.title == title && c.id);
+      if(!hit) continue;
+      this.dirty = true;
+      const r = await chats.select(hit.id);
+      if(!r.ok) throw new BridgeError('chat_not_found', `chat "${title}" is listed on ${this.site.host} and cannot be opened: ${r.why}`);
+      return (await this.pageState()).href;
+    }
+    return null;
   }
 
   /* open the site's model menu and click the entry whose text contains the model (case-insensitive) */
@@ -1292,6 +1320,7 @@ class Bridge {
   cooldown = new Map(); /* site name -> { until (ms), err } for a refusing site */
   sticky = new Map(); /* x-session-id -> the site that last answered it (auto routing keeps a conversation on one site) */
   #browser;
+  #taken = new Set(); /* tabs taken over */
   #opening = Promise.resolve();
   #closing = Promise.resolve();
   #gone = new Set(); /* targets closed, Chrome may list one a little longer */
@@ -1432,7 +1461,7 @@ class Bridge {
           if(target) {
             chat = await this.attach(pages.find(p => p.id == target), ACTIVE[name]);
             chat.targetId = target;
-          } else chat = await this.open(name);
+          } else chat = (await this.takeIdle(name)) ?? (await this.open(name));
           pool.push(chat);
         }
       }
@@ -1460,6 +1489,28 @@ class Bridge {
     let chat = this.chats.get(tab.id);
     if(!chat || chat.cdp.closed) this.chats.set(tab.id, (chat = await this.attach(tab, this.siteOf(tab)[1])));
     return chat;
+  }
+
+  /* an open tab of the site that nobody uses, taken over for a session: no tab of this or another live bridge,
+     nothing typed into it, no reply being written. null if there is none. Such a tab is never closed (foreign) */
+  async takeIdle(name) {
+    for(const tab of await this.tabs()) {
+      if((this.siteOf(tab) ?? [])[0] != name || this.#taken.has(tab.id)) continue;
+      if([...this.pool.values()].flat().some(c => c.targetId == tab.id)) continue;
+      if(loadTabs(TABS_DIR).some(r => r.browser == this.browserKey() && r.target == tab.id && r.pid != ownPid() && alive(r.pid))) continue;
+      this.#taken.add(tab.id); /* before the first await: two sessions must not get the same one */
+      const chat = await this.attach(tab, ACTIVE[name]);
+      chat.targetId = tab.id;
+      chat.foreign = true;
+      chat.dirty = true; /* it shows whatever the person left there */
+      if((await chat.hasDraft()) || (await chat.readReply()).busy) {
+        chat.cdp.close();
+        this.#taken.delete(tab.id);
+        continue;
+      }
+      return chat;
+    }
+    return null;
   }
 
   /* a tab for a chat: by default a blank tab that is already open gets
@@ -1555,6 +1606,7 @@ class Bridge {
   /* close a tab the bridge created; a borrowed one goes back to blank */
   async dispose(chat) {
     if(await chat.hasDraft()) return; /* the tab stays, with what was typed into it */
+    if(chat.foreign) return this.closeTab(chat);
     if(chat.borrowed) {
       dropTab(TABS_DIR, chat.targetId);
       await chat.cdp.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
@@ -1566,6 +1618,11 @@ class Bridge {
      blank. One at a time, so two closings do not both see the other's tab */
   closeTab(chat) {
     if(chat.targetId) dropTab(TABS_DIR, chat.targetId);
+    if(chat.foreign) {
+      this.#taken.delete(chat.targetId);
+      chat.cdp.close();
+      return Promise.resolve();
+    }
     return (this.#closing = this.#closing.then(async () => {
       const others = await this.tabs().then(l => l.some(t => t.id != chat.targetId && !this.#gone.has(t.id)), () => true);
       if(others) {
@@ -2290,6 +2347,8 @@ function completions(bridge) {
       /* the first turn of a new chat has nothing before it */
       if(bound?.fresh) Object.assign(patch, { prev: '', before: '', count: 0 });
       if(bound?.adopted) patch.adopted = true;
+      /* found by its title: it needs no rename */
+      if(bound?.found) Object.assign(patch, { title: session, renamed: true });
       if(bound) Object.assign(patch, { turn: chat.sent ? turn.prompt : null, reply: msg ? reply : null, given: msg ? line(msg) : null, delivered: !!msg });
       try {
         /* a new chat gets its address a moment after the first prompt */
@@ -2360,6 +2419,12 @@ function completions(bridge) {
 
       let resume, expected, rec;
       let url = null;
+      /* a session without a record: its chat may be on the site already */
+      const lookUp = async () => {
+        const found = await chat.findChat(session);
+        if(found) bound = { url: found, ref: found, found: true };
+      };
+      if(session && bound.fresh) await lookUp();
       if(bound && !bound.fresh)
         try {
           url = await chat.openChat(bound.url, bound.ref, pick);
@@ -2368,12 +2433,14 @@ function completions(bridge) {
           if(!session || e.code != 'chat_not_found') throw e;
           bound = { fresh: true, url: null };
           ref = null;
+          await lookUp();
+          if(!bound.fresh) url = bound.url;
         }
       if(bound && !bound.fresh) {
         ref = chatRef(ACTIVE[name], url);
         rec = loadChats().find(sameChat(name, url));
         if(rec) bound.conv = convId(rec);
-        else bound.adopted = true;
+        else if(!bound.found) bound.adopted = true;
         turn = newTurn(messages, format);
         ({ expected } = turn);
         if(!turn.sent.length) throw new BridgeError('invalid_chat', 'no message after the last assistant one', { phase: 'send' });
@@ -2682,10 +2749,58 @@ function completions(bridge) {
   };
 }
 
+const HELP = `chat-bridge - drive a chatbot web page in a real browser over CDP, from the command line or as an OpenAI-compatible HTTP endpoint.
+
+Usage: qjsm chat-bridge.js [options] COMMAND [arg]
+
+Commands:
+  serve                    OpenAI-style server on 127.0.0.1 (--listen), run until killed
+  send "prompt"            open/create a chat, type the prompt, print the reply
+  read                     print the latest reply on the chat page
+  eval "expr"              raw Runtime.evaluate on the chat page
+  list                     list the browser's tabs: site, url, title
+  check [site ...]        ask the running bridge (/v1/check) to probe a site with a real prompt and
+                          print stage, timing and result; default: every site that can be asked now
+  chats | chats forget [site]
+                           list the chats the bridge created (or forget the records; the sites'
+                           own history is untouched)
+  help                     this text
+
+Options:
+  --site NAME        chat/eval/read/send/list on this site; serve routes by model name
+                    (deepseek|qwen|gemini|kimi|chatgpt|duck|deepai|openrouter|mistral, default: first open)
+  --profile DIR      the bridge's own browser profile (default ~/.chat-bridge-profile, or CHAT_BRIDGE_PROFILE)
+  --port N           the browser's CDP port, if it has to be started (default 9222, or the next free one)
+  --host H           CDP host (default 127.0.0.1); a browser on another host cannot be started from here, so it implies --attach
+  --attach           use the browser on --host:--port as it is, instead of starting the bridge's own one
+  --clock FILE       tests: read the time for cooldowns from FILE (unix seconds)
+  --listen N         serve: listen port (default 8089, 0 = any free port)
+  --max N            serve: chat tabs per site (default 3)
+  --idle SEC         a reply unchanged this long = done (default 2.5)
+  --timeout SEC      give up waiting for a reply after this long (default 180)
+  --max-replay N     how many characters of history to replay on another site after a failure (default 60000)
+  --allow-paid       serve: also route to pay-as-you-go sites such as openrouter, refused by default
+                    (or CHAT_BRIDGE_ALLOW_PAID=1)
+  --new-tabs         serve: always create tabs with Target.createTarget; by default an already
+                    open blank tab is navigated instead, because some browsers open a new window
+                    for a created target
+  --no-rename        serve: don't rename the tabs after the first reply
+  --verbose          serve: one log line per event to stderr: doc/LOGGING.md
+  --log FILE         serve: append the log lines to FILE (implies --verbose)
+
+Environment:
+  CHAT_BRIDGE_PROFILE      same as --profile
+  CHAT_BRIDGE_ALLOW_PAID   same as --allow-paid, when set to 1
+`;
+
 function parseArgs(argv) {
   const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, clock: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, rest: [] };
   const num = new Set(['port', 'listen', 'max', 'idle', 'timeout', 'maxReplay']);
   for(let i = 0; i < argv.length; i++) {
+    if(argv[i] == '--help' || argv[i] == '-h') {
+      o.help = true;
+      continue;
+    }
     if(argv[i] == '--allow-paid') {
       o.allowPaid = true;
       continue;
@@ -2702,6 +2817,14 @@ function parseArgs(argv) {
       o.noRename = true;
       continue;
     }
+    if(argv[i] == '--verbose') {
+      o.verbose = true;
+      continue;
+    }
+    if(argv[i] == '--log') {
+      o.log = argv[++i];
+      continue;
+    }
     const m = /^--(\w+)$/.exec(argv[i].replace(/^--max-replay$/, '--maxReplay'));
     if(m && m[1] in o && m[1] != 'rest') o[m[1]] = num.has(m[1]) ? +argv[++i] : argv[++i];
     else o.rest.push(argv[i]);
@@ -2714,7 +2837,8 @@ function parseArgs(argv) {
 async function main() {
   const o = parseArgs(scriptArgs.slice(1));
   const [cmd, arg] = o.rest;
-  if(!cmd) throw new Error('usage: chat-bridge.js [options] serve|send|read|eval|list [arg]');
+  if(o.help) { console.log(HELP); return; }
+  if(!cmd) throw new Error('usage: qjsm chat-bridge.js [options] serve|send|read|eval|list|check|chats|help [arg]');
 
   clockFile = o.clock;
   const bridge = new Bridge(o);
@@ -2744,6 +2868,8 @@ async function main() {
     return;
   }
 
+  if(cmd == 'help') { console.log(HELP); return; }
+
   if(cmd == 'tabs') {
     for(const t of tabTable(loadTabs(TABS_DIR))) console.log(`${t.site}\t${t.session ?? '-'}\t${t.url ?? '-'}\t${t.target}\tpid ${t.pid}${t.alive ? '' : ' (gone)'}`);
     return;
@@ -2759,6 +2885,8 @@ async function main() {
   }
 
   if(cmd == 'serve') {
+    /* the logger goes on first: a wrong --log FILE must fail here, before anything else */
+    setLog({ verbose: o.verbose || !!o.log, file: o.log });
     const handle = completions(bridge);
 
     /* a browser to attach to: fail now, with the fix, rather than on the first request. An own one is started
@@ -2768,6 +2896,8 @@ async function main() {
     } catch(e) {
       throw new Error(`no browser on CDP ${o.host}:${o.port}, start one with: google-chrome --remote-debugging-port=${o.port} --user-data-dir=$HOME/.chat-bridge-profile`);
     }
+    /* an own browser that is not started yet has no version to report */
+    log('tab', 'start', { version: await bridge.browserJson('/json/version').catch(() => null), port: o.port, profile: o.attach ? undefined : o.profile });
 
     /* loopback only: this endpoint types into logged-in sessions */
     let server;

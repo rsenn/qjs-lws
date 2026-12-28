@@ -1,8 +1,17 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (Chat.findChat, Bridge.takeIdle): New.
+	(Bridge.acquireSession, completions, Bridge.dispose, Bridge.closeTab):
+	a session without a record resumes the chat titled with its name from
+	the site's sidebar, and takes over an unused open tab of the site, which
+	is never closed.
+	* test/bind.sh: check both.
+
 	* doc/LOGGING.md: how to implement it, portable to node and bun.
 
 	* doc/LOGGING.md: New. Plan for basic logging in serve mode.
+
+	* doc/DESIGN.md, TODO.md: tracking by session and model, decided.
 
 	* tabs.js, test-tabs.js: New. One record per browser tab (site,
 	session, chat address, owning process) and the choice of the tab a
@@ -17,6 +26,8 @@
 	check the session chats.
 	* doc/DESIGN.md, doc/HACKING.md, doc/SPEC.md, doc/USAGE.md, INDEX.md:
 	describe it.
+
+	* doc/DESIGN.md, TODO.md: verbose logging in serve mode, decided.
 
 	* BUGS: abort-drops-tab-chat, stream-error-leaves-tab-busy, new.
 
