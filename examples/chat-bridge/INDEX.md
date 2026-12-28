@@ -23,6 +23,7 @@ Task -> files:
 - watching a chat (conversations API): watch.js, test-watch.js, doc/PLANNER.md
 - attachments: attachments.js, test-attachments.js
 - the bridge's browser: browser.js, test/browser.sh
+- logging (planned): doc/LOGGING.md
 - run the tests: test/run.sh (bridge against a fake site), test/bind.sh, test/chats-run.sh; `qjsm test-<name>.js`
 - known defects, open work: BUGS, TODO.md
 
