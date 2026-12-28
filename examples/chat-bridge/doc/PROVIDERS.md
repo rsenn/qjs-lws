@@ -2,8 +2,8 @@
 
 What each site behind the bridge actually does when driven through
 `chat-bridge.js`, measured on 2026-11-04 with the browser logged in as the
-author (all on free plans, EU, German UI). Design and spec: [README.md](README.md).
-Open work: [TODO.md](TODO.md).
+author (all on free plans, EU, German UI). Design and spec: [README.md](../README.md).
+Open work: [TODO.md](../TODO.md).
 
 Since 2026-11-19 the table below is no longer only prose: `rank` in the site
 table is taken from these verdicts (auto routing order), `capabilities.tools`
@@ -54,8 +54,8 @@ preamble says.
 - Code blocks carry the page's button labels in their text ("Kopieren",
   "Herunterladen"). Once a tool call came back as that text plus
   `{"name": "read_file", "path": "slug.js"}` (flat arguments instead of under
-  `arguments`), which `extractCalls()` rejects; a retry then sent
-  `read_file {}` before the right call. See TODO "tool call tolerance".
+  `arguments`), which `extractCalls()` rejected then (it accepts them now); a
+  retry then sent `read_file {}` before the right call.
 - Chats pile up in the sidebar (every fresh chat is a new entry).
 
 ### qwen (`chat.qwen.ai`)
@@ -165,10 +165,11 @@ Looked at read-only on 2026-11-04 (nothing clicked or entered).
 ## Ideas to improve the chat-bridge
 
 Collected during this sweep, most valuable first. The actionable ones are in
-[TODO.md](TODO.md). **Decided by the user (2026-11-04) to be wanted: 1, 2, 3,
+[TODO.md](../TODO.md). **Decided by the user (2026-11-04) to be wanted: 1, 2, 3,
 5, 6, 8, 9, 10, 11, 12, 13**, to be done one at a time, not as a batch;
-4 and 7 were not chosen. Done so far: 1 (billing guard: `billing` class per site, `--allow-paid`,
-Enter only with focus in the prompt box, payment page detection).
+4 and 7 were not chosen. Done: 1 (billing guard: `billing` class per site, `--allow-paid`,
+Enter only with focus in the prompt box, payment page detection), 2 (`site/model`, no real picker yet),
+3 (without the retry message), 5, 8, 9, 13. What is left is in TODO.md.
 
 1. **Billing guard for openrouter.** Pick `:free` models only, or refuse a
    model whose price is not zero; read the model from the page before sending.

@@ -1,0 +1,137 @@
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+
+	* doc/HACKING.md, doc/PROVIDERS.md, doc/HARNESS.md, BUGS, TODO.md:
+	bring up to date with the code, drop finished and stale entries.
+	ChangeLog: New, the earlier entries are written from the git
+	history.
+
+	* tool-calls.js (extractCalls), chat-bridge.js (holdIndex): read
+	tool calls in DeepSeek's DSML markup and hold it back while
+	streaming.
+
+	* doc/DEEPSEEK-TOOLCALL.md: New. DeepSeek's tool-call markup.
+
+	* chats.js (Chats): wait for a chat's address after a sidebar
+	select, find, pin and rename qwen chats, rename when only the name
+	after the designator changes. test/chats-run.sh: New.
+
+	* chat-bridge.js (class Chat): read a kimi answer whole, and only
+	once it is finished.
+
+	* chat-bridge.js (rename): rename chats on qwen again, wait for
+	late menus and titles. Name the chat after the session name, send
+	x-chat-bridge-chat-name.
+
+	* BUGS: the moved mistral chat address.
+
+2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
+
+	* browser.js: New. The bridge starts and finds a browser with its
+	own profile; --attach takes a running one. test/browser.sh: New.
+
+	* chat-bridge.js (class Chat): never type over text a person left
+	in the prompt box (input_busy).
+
+	* watch.js, test-watch.js: New. Chat watch with a journal of turns.
+	doc/PLANNER.md: New.
+
+	* test/fake-site.html, test/fake-site-server.js: script the fake
+	page (/control, /log), --clock.
+
+	* tool-calls.js, chat-bridge.js: WRITE_FILE and PATCH_FILE code
+	blocks are tool calls on sites with fileBlocks.
+
+	* chat-bridge.js (attach), selftest.js: upload each file to the
+	input that takes it, selftest stage file.
+
+	* BUGS: New.
+
+2026-12-26  Roman Senn  <roman.l.senn@gmail.com>
+
+	* chat-bridge.js (class Chat): drop the workaround for the 15 s
+	response timeout of fetch(). test/fake-site.html: a slow history.
+
+2026-12-25  Roman Senn  <roman.l.senn@gmail.com>
+
+	* chat-bridge.js: x-chat-bridge-chat binds a request to a chat and
+	resumes it, error codes and fields, /v1/chats?model=,
+	/v1/conversations with the history of any chat as items. Record
+	streamed replies too. test/bind.sh: New.
+
+	* chat-bridge.js (SITES): read the user turns of kimi and deepai,
+	do not record the home page of kimi.
+
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* attachments.js, test-attachments.js: New. Upload image, audio and
+	file parts of a request into the chat.
+
+	* tool-calls.js: XML tool calls. selftest.js, history.js: New.
+	Header x-chat-bridge-context.
+
+	* chat-name.js, chats.js, test-chat-name.js, test/test-chats.js,
+	test/fake-chats-server.js: New.
+
+	* doc/HACKING.md: New.
+
+	* ../../CMakeLists.txt: install the modules to
+	lib/qjs-lws/chat-bridge/.
+
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+	* README.md, TODO.md, test/fake-site.html: managing and naming the
+	chats.
+
+2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
+
+	* test/run.sh: take the harness from OLLAMA_REPL.
+
+2026-12-05  Roman Senn  <roman.l.senn@gmail.com>
+
+	* chat-bridge.js (planPrompt): a session keeps its chat, a tool
+	round continues it instead of replaying into a new one. Name the
+	chats the bridge creates in the site's sidebar.
+
+2026-11-19  Roman Senn  <roman.l.senn@gmail.com>
+
+	* test/run.sh, test/probe.js, test/fake-site.html,
+	test/fake-site-server.js, test-tool-calls.js: New. Test against a
+	fake chat site.
+
+	* doc/HARNESS.md: New.
+
+	* chat-bridge.js: what the ollama-repl harness needs: model
+	metadata, estimated usage, routing headers, counters, learned
+	budgets, state file, usage, providers and quota-forecast endpoints,
+	auto routing with failover and sticky sessions, site/model,
+	max_tokens and stop, streaming with tools, cancel on disconnect,
+	timeouts, check. test/shape.js: New.
+
+2026-11-14  Roman Senn  <roman.l.senn@gmail.com>
+
+	* tool-calls.js: New. Tolerant parsing of tool calls.
+
+	* doc/PROVIDERS.md: move from the top directory.
+
+2026-11-06  Roman Senn  <roman.l.senn@gmail.com>
+
+	* chat-bridge.js: navigate blank tabs that are already open before
+	creating one (--new-tabs), extra sites from CHAT_BRIDGE_SITES.
+
+2026-11-05  Roman Senn  <roman.l.senn@gmail.com>
+
+	* chat-bridge.js: record the chats the bridge creates (chats
+	command), maxPrompt per site, keep the code fences of a reply, read
+	the arguments from scriptArgs.
+
+	* PROVIDERS.md: more findings.
+
+2026-11-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	* chat-bridge.js: own directory, New sites chatgpt, duck, deepai,
+	openrouter and mistral. Refusals are 429, 401 and 502 errors with
+	Retry-After, with a cooldown and availability in /v1/models.
+	Billing guard (--allow-paid), tab retirement, tool preamble.
+	--listen 0 prints the port, serve checks the CDP port.
+
+	* README.md, PROVIDERS.md: tool calling and the site table.

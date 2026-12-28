@@ -1,27 +1,27 @@
-- last-tab-closed-on-rate-limit (chat-bridge.js:1394): after a
+- last-tab-closed-on-rate-limit (chat-bridge.js:1478): after a
   site's limit notice retire() closes its tabs, also the browser's last one; an
   attached browser then answers every request with "Failed to open new tab - no
   browser is open" (seen headless in test/bind.sh, which now keeps a spare tab).
 
       a rate limited reply in a browser whose only tab is the site's, then any request
 
-- qwen-attachment-silently-dropped (chat-bridge.js:558): on chat.qwen.ai a file put into the input is taken and
+- qwen-attachment-silently-dropped (chat-bridge.js:595): on chat.qwen.ai a file put into the input is taken and
   no upload starts, the prompt is sent without it and the answer is 200 with a made up reply. seen live with
   --force and 1.5 s after attaching; qwen is not marked vision, so without force the request is refused.
 
       qjsm selftest.js --force --stages image,file qwen
 
-- kimi-image-upload-error (chat-bridge.js:558): on kimi.ai the upload of a 96x96 png ends marked as failed, the
+- kimi-image-upload-error (chat-bridge.js:595): on kimi.ai the upload of a 96x96 png ends marked as failed, the
   send button stays off and the prompt stays in the box, which the site keeps over a reload. cause unknown.
 
       qjsm selftest.js --force --stages image kimi
 
-- attach-unverified (chat-bridge.js:558): the bridge waits a fixed time after attaching and never looks whether
+- attach-unverified (chat-bridge.js:595): the bridge waits a fixed time after attaching and never looks whether
   the upload is there before it sends.
 
       no script: a site that drops or rejects the file, see the two entries above
 
-- deepseek-send-failed-not-recognised (chat-bridge.js:590): chat.deepseek.com answering a send with Send failed.
+- deepseek-send-failed-not-recognised (chat-bridge.js:188): chat.deepseek.com answering a send with Send failed.
   Try again later. is not seen as a refusal, the request ends as 504 no reply seen before timeout.
 
       any request while the site refuses sends
@@ -32,20 +32,18 @@
 
       a reply with a json code block through bridge:qwen
 
-- bind-test-input-held (test/bind.sh:366, cause unknown): the input_held check failed in 3 runs in a row on
+- bind-test-input-held (test/bind.sh:402, cause unknown): the input_held check failed in 3 runs in a row on
   2026-12-27 with the upload changes in the tree and another ctest loading the machine. not yet compared with
-  the committed code.
+  the committed code. passed in one run on 2026-12-28.
 
       bash test/bind.sh
 
-- run-sh-harness-check-needs-ollama-repl (test/run.sh:80): the check that the harness reads the bridge loads ~/Sources/ollama-repl/repl.js, which does not exist here, so run.sh exits 1 with everything else passing (seen 2026-12-27).
+- run-sh-harness-path (test/run.sh:67): the check that the harness reads the bridge loads
+  ~/Sources/ollama-repl/repl.js, but the harness moved to ~/Sources/phalanx, so run.sh exits 1 with everything
+  else passing unless OLLAMA_REPL is set.
 
-      examples/chat-bridge/test/run.sh
+      bash test/run.sh
 
-- run-sh-harness-path (test/run.sh:67): the harness check defaults to ~/Sources/ollama-repl/repl.js, which moved to ~/Sources/phalanx, so it fails unless OLLAMA_REPL is set
-
-    bash test/run.sh
-
-- mistral-chat-address (chat-bridge.js:78): the site opens a chat at /work/ID and asks a login there, while the mistral entry still has /chat/{id} as its chat address; seen in the bridge browser's tabs on 2026-12-28, reopening by id not tried
+- mistral-chat-address (chat-bridge.js:79): the site opens a chat at /work/ID and asks a login there, while the mistral entry still has /chat/{id} as its chat address; seen in the bridge browser's tabs on 2026-12-28, reopening by id not tried
 
     chat-bridge --site mistral chats list

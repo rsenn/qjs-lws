@@ -12,6 +12,10 @@ Files this touches: `examples/chat-bridge/chat-bridge.js`,
 `examples/ollama-repl/repl.js`. Open work lives in [../TODO.md](../TODO.md),
 site facts in [PROVIDERS.md](PROVIDERS.md).
 
+All six steps are done (2026-11-19). Sections 1 and 2 record the state at the
+time of planning, not today's. The ollama-repl harness has since moved to its
+own repository, so its paths here are relative to that checkout.
+
 ## 1. What the harness uses from freellmapi
 
 Measured on the code (2026-11-19). `gateway.enabled` is decided by
@@ -74,7 +78,7 @@ contained in it); tab continuity by history match.
    behind `lib/gateway.js` with two backends (`FreellmBackend` as today,
    `BridgeBackend`), each returning the same plain structures: `models()`,
    `limits()`, `usage()`, `providers()`, `ranking()`, `probe(id)`.
-5. **State in `~/.config/chat-bridge/`** (as ollama-repl's `~/.config/ollama-repl/`):
+5. **State in `~/.cache/chat-bridge/`** (planned as `~/.config/chat-bridge/`, like ollama-repl's):
    `sites.json` (site table overrides, exists as `$CHAT_BRIDGE_SITES`),
    `state.json` (cooldowns, learned budgets, counters, latency, success
    counts), written atomically, read at start.
@@ -185,22 +189,13 @@ The README of ollama-repl and chat-bridge document the contract.
 
 ## 5. Open questions
 
-1. **Identity.** Same endpoint shapes plus a marker (recommended, section 3)
-   or a distinct `/v1/bridge/*` set that the harness learns separately?
-   The first keeps one code path; the second keeps the bridge from looking
-   like a metered API to other clients that probe `/v1/usage`.
-2. **Where routing lives.** The bridge (step 4) or the harness (today's
-   failover plus handoff)? In the bridge it serves every client; in the
-   harness the handoff can summarize with a local model. The plan keeps both
-   until step 4 shows which one is used.
-3. **Learned budgets.** The first refusal teaches the limit, so a fresh
-   install knows nothing. Ship a table of the known free limits (messages per
-   day and per window) or leave unknown until learned?
-4. **Estimated tokens.** `chars / 4` is crude for German text and code; is a
+Settled: the identity is the same endpoint shapes plus a marker; routing is in
+the bridge, and the client failover stays for pinned sites (step 6); budgets
+are learned, no table of limits is shipped; model selection is built as a
+mechanism only, no real site has a picker yet.
+
+1. **Estimated tokens.** `chars / 4` is crude for German text and code; is a
    tokenizer for a few families worth it, or is a labelled estimate enough?
-5. **Scope of step 5.** `site/model` needs UI scraping per site and breaks
-   with each redesign; do the three sites with URL-based model selection
-   first (openrouter) and leave the rest?
 
 ## 6. Verification
 

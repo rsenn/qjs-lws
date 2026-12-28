@@ -10,6 +10,7 @@ Read it top to bottom once, then use the recipes (part 8) and the pitfalls
 | [../README.md](../README.md) | usage, design, the HTTP specification |
 | [PROVIDERS.md](PROVIDERS.md) | what each site does and where it is quirky |
 | [HARNESS.md](HARNESS.md) | how ollama-repl reads the bridge like a gateway |
+| [PLANNER.md](PLANNER.md) | the contract of the phalanx web planner: browser, chat watch, limits |
 | [DEEPSEEK-TOOLCALL.md](DEEPSEEK-TOOLCALL.md) | DeepSeek's tool-call markup, what leaks, which parsers read it |
 | [../TODO.md](../TODO.md) | open work and decisions, newest threads on top |
 
@@ -41,7 +42,7 @@ a free web chat but no free API. chat-bridge makes the chat page *be* the API:
     (ollama-repl, curl)     (qjsm program)                 (logged in)
 
 - A browser runs with a dedicated profile that is logged in to the sites and
-  has **remote debugging** on (`--remote-debugging-port=9222`).
+  has **remote debugging** on. The bridge starts and finds it itself.
 - chat-bridge talks to that browser with the **Chrome DevTools Protocol
   (CDP)**: JSON messages over a WebSocket. It can evaluate JavaScript in a
   page (`Runtime.evaluate`), type text (`Input.insertText`), press keys
@@ -54,7 +55,7 @@ a free web chat but no free API. chat-bridge makes the chat page *be* the API:
   `POST /v1/chat/completions` (plain and SSE streaming), `GET /v1/models`,
   and gateway-style status endpoints.
 
-Everything else in the 1600 lines is about making that robust:
+Everything else in its 2600 lines is about making that robust:
 
 - **Which tab** gets which request (a tab pool, history matching, so a
   conversation keeps its chat instead of opening a new one per turn).
@@ -84,13 +85,16 @@ Two properties shape every design decision:
 You need `qjsm` (the QuickJS runtime from qjs-modules) with the `lws.so`
 module of this repository on `QUICKJS_MODULE_PATH`, and Chrome.
 
-**Browser.** Use a dedicated profile so your own browsing is not touched:
+**Browser.** The bridge only uses its own browser, a Chrome with a profile of
+its own (`--profile DIR`), which it starts at the first use and leaves running
+([README](../README.md), "The browser"). `--attach` takes the browser on
+`--host`:`--port` as it is instead, for example one you started by hand:
 
     google-chrome --remote-debugging-port=9222 \
       --user-data-dir=$HOME/.chat-bridge-profile \
       https://chat.deepseek.com https://chat.qwen.ai
 
-Log in once in that window (and accept any terms dialogs yourself: the bridge
+Log in once in the bridge's window (and accept any terms dialogs yourself: the bridge
 never clicks them). Leave two or three `about:blank` tabs open: the bridge
 prefers to *borrow* a blank tab and navigate it, because some browsers open a
 whole new window for a tab created over CDP (`--new-tabs` forces creation).
@@ -102,7 +106,8 @@ whole new window for a tab created over CDP (`--new-tabs` forces creation).
 
 **Run the bridge** (from `examples/chat-bridge/`):
 
-    qjsm chat-bridge.js serve                         # port 8089, CDP 9222
+    qjsm chat-bridge.js serve                         # port 8089
+    qjsm chat-bridge.js --attach --port 9222 serve    # a browser already running
     qjsm chat-bridge.js --listen 0 serve              # any free port, printed at startup
     qjsm chat-bridge.js --idle 4 --timeout 300 serve  # a slow site
 
@@ -212,8 +217,8 @@ it).
 | `attachments.js` | image, audio, file parts of OpenAI messages to `{ name, mime, b64 }` |
 | `selftest.js` | a client that exercises a running bridge: chat continuity, tools, image, audio |
 | `test-*.js` | unit tests, runnable with `qjsm test-X.js` |
-| `test/` | `run.sh` (end-to-end on a fake site), `probe.js` (the HTTP checks), `fake-site.html`, `shape.js`, `chats-run.sh` |
-| `doc/` | this file, `PROVIDERS.md`, `HARNESS.md` |
+| `test/` | `run.sh` (end-to-end on a fake site), `bind.sh` (named chats and watch), `browser.sh` (the own browser), `chats-run.sh`, `probe.js`, `shape.js`, `test-chats.js`, `fake-site.html`, `fake-*-server.js` |
+| `doc/` | this file, `PROVIDERS.md`, `HARNESS.md`, `PLANNER.md`, `DEEPSEEK-TOOLCALL.md` |
 
 `history.js`, `chat-name.js`, `tool-calls.js` and `attachments.js` have no
 dependency on the browser or on `lws.so`: they are plain functions on strings
@@ -227,13 +232,15 @@ Inside `chat-bridge.js`, in file order:
 | `SITES`, `ACTIVE` | the site table, and the same without entries that carry a `skip` reason |
 | `resolveModel()` | the request's `model` string to `{ site, pick }` |
 | `SiteRefusal`, `REFUSALS`, `LIMIT_RE`, `LOGIN_RE`, `PAY_RE`, `parseReset()` | how a page's refusal is recognized and mapped to an HTTP status |
+| `ERRORS`, `BridgeError`, `failure()` | the failures of the bridge itself and the one error shape |
 | `CDP` | one WebSocket to a tab or the browser |
 | `Chat` | one tab: read, type, wait, navigate, rename, attach, ask |
-| `toolPreamble()`, `TOOL_REMINDER`, `planPrompt()` | what text is typed |
-| `recordChat()`, `loadChats()`, `saveChats()` | the list of chats the bridge made |
+| `toolPreamble()`, `TOOL_REMINDER`, `planPrompt()`, `newTurn()` | what text is typed |
+| `recordChat()`, `loadItems()`, `resolveChat()`, `verifyChat()` | the chat records, a named chat and the check that it is the asked one |
 | `Stats` | the counters, learned budgets, cooldowns, kept in `state.json` |
 | `Bridge` | tab discovery, the tab pool, routing, `check()`, the model list, the status endpoints |
 | `json()`, `refusalResponse()`, `holdIndex()`, `limiter()` | HTTP response helpers |
+| `conversations()`, `watch()` | `/v1/conversations`, its items and the watch long poll |
 | `completions()` | the whole `/v1/chat/completions` handler |
 | `parseArgs()`, `main()` | the CLI |
 
@@ -342,6 +349,9 @@ that serializes asks on the tab.
   "look again next poll".
 - `waitInput(ms)` polls (300 ms) until a *visible* element matches `input`,
   failing after 20 s with "input field not found, selector outdated?".
+- `hasDraft()` / `keepDraft()`: text in the prompt box which the bridge did not
+  type is never typed over or navigated away from (409 `input_busy`,
+  `x-chat-bridge-input-wait` waits for it to go).
 - `inputEmpty()` reads `.value` or `.innerText` of the visible input. "The page
   took the prompt" is defined as: the input became empty.
 
@@ -357,7 +367,8 @@ navigating is deliberate: if the pick fails halfway, the tab is navigated
 again next time.
 
 **Typing and waiting: `#ask(prompt, o)`**, an async generator that yields the
-reply text each time it changes:
+reply text each time it changes. Steps 1 to 5 are in `#ask`, the waiting of step
+6 is `#reply`, which also reads the reply of a turn asked again:
 
 1. `stopped = false`, `dirty = true`, wait for the input; upload `o.files` via
    `attach()` if any.
@@ -380,7 +391,9 @@ reply text each time it changes:
    reset the idle clock; when it did not change for the idle time (`o.idle` >
    site `idle` > `--idle`), return: **the reply is "finished" when it has not
    changed for `idle` seconds**. There is no portable "done" signal across
-   sites (stop buttons differ and change), hence the timer. If no reply
+   sites (stop buttons differ and change), hence the timer; a site with a
+   `busy` selector (kimi's stop button) is not finished while that shows.
+   If no reply
    appeared at all, throw "no reply seen before timeout".
 
 `ask()` wraps this so asks on one tab run one after the other (`#tail`), and
@@ -413,7 +426,8 @@ first suspect; `eval` the page text and test the regex by hand.
   to those, not to `.click()`. The per-site `rename` entry can be `true` or
   `{ entry, more, item }` to override the selectors.
 - `attach(files)` builds `File` objects in the page from base64, puts them in
-  the page's `input[type=file]` through a `DataTransfer`, and dispatches
+  the first `input[type=file]` whose `accept` takes each, through a
+  `DataTransfer`, and dispatches
   `input` and `change` events. No local path is needed, so it works with a
   browser on another machine. `attachOpen` names a button to click first when
   the input only exists after that; `attach` overrides the selector. Then it
@@ -561,7 +575,9 @@ The response header `x-chat-bridge-context` says which way a request went:
 
 Web chats have no tool API, so the contract is carried by text.
 
-**Asking.** On a fresh chat `toolPreamble(tools, format)` goes in front of the
+**Asking.** A site with `fileBlocks` (deepseek) is also asked to write files and
+patches as `WRITE_FILE:` / `PATCH_FILE:` code blocks ([README](../README.md),
+"File blocks"). On a fresh chat `toolPreamble(tools, format)` goes in front of the
 first prompt. It tells the model it is the engine of an automated agent with no
 human reading, lists every tool (`name: description` and its JSON schema),
 shows the call format with a worked example built from the first tool's schema
@@ -601,6 +617,9 @@ its trained format.
   parsed JSON per the tool's schema type. A missing closing tag is tolerated.
   The matched ranges are then blanked out of the text, so a JSON object
   *inside a parameter value* is not read as a call of its own.
+- DeepSeek's DSML markup is read too ([DEEPSEEK-TOOLCALL.md](DEEPSEEK-TOOLCALL.md)),
+  and the file blocks become `write_file` / `edit_file` calls when the request
+  has such a tool.
 - Then every top-level `{...}` object in the remaining text is parsed (a small
   scanner that respects strings and escapes) and passed through `callOf()`,
   which accepts `{"name":..,"arguments":{..}}`, `parameters`/`args`/`input`,
@@ -613,8 +632,9 @@ its trained format.
 
 **Delivering.** Whether a reply holds calls is only known once it is whole, so
 `holdIndex()` limits what is streamed: text up to the first `{`, ` ``` `,
-`tool_call`, `<tool_call` or `<function` (or the start of one, which the
-next poll may complete) is streamed, the rest is held. The calls are then
+`tool_call`, `<tool_call`, `<function`, `<｜` (DSML), `WRITE_FILE:` or
+`PATCH_FILE:` (or the start of one, which the next poll may complete) is
+streamed, the rest is held. The calls are then
 emitted as one `tool_calls` delta and `finish_reason: tool_calls`. A reply with
 calls cannot move to another site any more, and `max_tokens`/`stop` never cut a
 tool call.
@@ -625,8 +645,7 @@ tool call.
 (`data: {chat.completion.chunk}\n\n`, ending with a chunk carrying
 `usage` and `data: [DONE]`). Only **append-only growth** is streamable:
 when a site re-renders markdown and earlier text changes, the new text waits
-until it is append-only again. The strings are enqueued as strings, not bytes
-(`serve()` drops `Uint8Array` chunks, see `BUGS`).
+until it is append-only again.
 
 `limiter(body)` returns a function `text => { text, finish }`:
 `max_tokens` cuts at four characters per token (`finish: length`), the first
@@ -658,8 +677,9 @@ on a continuation, the earlier ones are already in the page.
 Every chat the bridge creates stays in the site's sidebar. To make them
 findable, `recordChat()` runs after each reply: once the chat has its own URL
 (not the home page) it is appended to `chats.json` with a designator `cb-xxxxxx`
-(`newId()`), and, for sites with a `rename` entry (and unless `--no-rename`),
-renamed in the sidebar to `titleFor(id, session)` (the designator first,
+(`newId()`, sent back as `x-chat-bridge-chat-name`), and, for sites with a `rename` entry (and unless `--no-rename`),
+renamed in the sidebar to `titleFor(id, label)` (label: `x-session-name`, else
+`x-session-id`; the designator first,
 because a narrow sidebar cuts the end of a title). A rename that did not stick
 is retried after later replies, three times at most.
 
@@ -681,7 +701,9 @@ duplicates part of `Chats.rename()` (see `TODO.md`).
 | path | content |
 |---|---|
 | `~/.cache/chat-bridge/state.json` (`$CHAT_BRIDGE_STATE`) | `Stats`: counters, learned budgets, cooldowns |
-| `~/.cache/chat-bridge/chats.json` | `[{ site, url, created, id, session, title, renamed, tries, why }]`, the chats the bridge made |
+| `~/.cache/chat-bridge/chats.json` | the chats the bridge made or adopted, see the comment above `loadChats()` |
+| `~/.cache/chat-bridge/items/` | the last read history of a conversation, one file each, plain text |
+| `~/.cache/chat-bridge/watch/` | the journal of a watched chat (turn ids, cursors), plain text |
 | the browser profile (`--user-data-dir`) | the logins; the only credential store |
 
 Deleting `state.json` forgets learned limits and cooldowns; deleting
@@ -693,6 +715,9 @@ Deleting `state.json` forgets learned limits and cooldowns; deleting
 |---|---|
 | `CHAT_BRIDGE_SITES` | JSON file merged over `SITES` (`"$replace": true` replaces) |
 | `CHAT_BRIDGE_STATE` | path of `state.json` |
+| `CHAT_BRIDGE_PROFILE` | profile directory of the bridge's browser |
+| `CHAT_BRIDGE_BROWSER` | its executable (default: google-chrome or chromium in `PATH`) |
+| `CHAT_BRIDGE_BROWSER_ARGS` | more arguments for it |
 | `CHAT_BRIDGE_ALLOW_PAID` | `1` = same as `--allow-paid` |
 | `HOME` | base of the default cache directory |
 
@@ -710,17 +735,20 @@ refused without `--allow-paid`), `auto: false` (never picked by `auto`),
 **Request headers read by the server**: `x-session-id` /
 `x-chat-bridge-conversation` (sticky routing, designator title),
 `x-chat-bridge-timeout`, `x-chat-bridge-idle`, `x-chat-bridge-tool-format`,
-`x-chat-bridge-force`.
+`x-chat-bridge-force`, `x-chat-bridge-chat` (`new`, id or URL),
+`x-chat-bridge-input-wait`, `x-session-name` (title of the chat).
 
 **Response headers set**: `x-routed-via` (`site/model`), `x-request-id`,
 `x-response-ms`, `x-chat-bridge-context`, `x-fallback-attempts`,
 `x-fallback-trail`, `x-ratelimit-limit|remaining|reset` (once a budget is
-learned), `retry-after` on a refusal.
+learned), `retry-after` on a refusal, and for a chat
+`x-chat-bridge-chat-id`, `-url`, `-name` and `x-chat-bridge-warning`.
 
 **Error mapping** (`REFUSALS`): `rate_limit` 429 `rate_limit_exceeded`, `login`
 401 `login_required`, `not_accepted` 502 `prompt_not_accepted`, `billing` 402
-`paid_site_blocked`, `payment_page` 402 `payment_page_reached`. A timeout is
-504, an unknown model 404, bad input 400.
+`paid_site_blocked`, `payment_page` 402 `payment_page_reached`. The bridge's own
+failures are in `ERRORS`; the whole table is in the [README](../README.md),
+"Errors". An unknown model is 404, bad input 400.
 
 ---
 
@@ -789,7 +817,8 @@ probe case to `test/probe.js`.
 
 ### Add an HTTP endpoint
 
-In the `fetch(req)` handler of `serve()` inside `main()`: a `path ==` branch.
+In the `fetch(req)` handler of `serve()` inside `main()`: a `path ==` branch
+(`/conversations` has its own function, `conversations()`).
 The path has `/v1` stripped. Use `json()` for the answer. Keep the endpoint
 loopback-only like the rest: it types into logged-in sessions and has no
 authentication.
@@ -838,7 +867,6 @@ chat stage catches exactly that regression.
 - **Tool calls and streaming conflict.** Text with a possible call start is
   held, so a request with tools shows no text at the start of a call. Do not
   stream tool call text to the client; it would arrive twice.
-- **`serve()` drops `Uint8Array` chunks**: enqueue strings (SSE is text).
 - **Template strings in `eval()`.** Backslashes and backticks inside the
   expression are the bridge's, not the page's; embed data with
   `JSON.stringify`. A stray quote ends up as an evaluation error in the *page*
@@ -873,7 +901,9 @@ chat stage catches exactly that regression.
 | designators | `qjsm test-chat-name.js` |
 | attachments | `qjsm test-attachments.js` |
 | the whole bridge against a fake site | `test/run.sh` (needs `google-chrome` or `$CHROME`) |
-| the chat-management module | `test/chats-run.sh` |
+| the chat-management module | `test/chats-run.sh`, `qjsm test/test-chats.js` |
+| named chats, conversations, watch | `test/bind.sh` |
+| finding and starting the own browser | `test/browser.sh` |
 | a real bridge against real sites | `qjsm selftest.js [--force] [site...]` |
 
 `test/run.sh` starts a throwaway headless Chrome (own profile, CDP port 9333),
@@ -884,8 +914,9 @@ can never reach a real provider, starts the bridge on 18089 and runs
 that behaves like a model. Ports are overridable (`CDP_PORT`, `SITE_PORT`,
 `BRIDGE_PORT`). Its last step reads the bridge through the ollama-repl
 harness and reports a failure ("the harness does not read the bridge") when
-that checkout is not at `~/Sources/ollama-repl`: that failure is the
-environment, not the bridge.
+there is none at `$OLLAMA_REPL` (default `~/Sources/ollama-repl/repl.js`, the
+harness now lives in `~/Sources/phalanx`): that failure is the environment, not
+the bridge.
 
 **The fake site** is a single HTML file. The prompt text carries markers that
 pick the behaviour: `[[pong]]`, `[[stream]]`, `[[tool]]` / `[[flat]]` /
@@ -919,12 +950,12 @@ on `fakename` precisely so it is not affected.
   default goes into `README.md` (specification) or `TODO.md` first, and is
   corrected there if the code changes. The README must never describe
   something other than what the code does.
-- **TODO.md** holds open threads (newest on top) and the Done list; update it
-  in the same change. Bugs found on the way go to `BUGS` in the repository root,
-  in the format described in the root `CLAUDE.md`, and are removed once fixed.
-- **ChangeLog.** Changes under `examples/` are exempt from the root
-  `ChangeLog` (this example keeps no ChangeLog of its own); a change outside
-  `examples/`, such as `CMakeLists.txt`, is logged there.
+- **TODO.md** holds open threads and the Done list; update it in the same
+  change. Bugs found on the way go to `examples/chat-bridge/BUGS`, in the format
+  described in the root `CLAUDE.md`, and are removed once fixed.
+- **ChangeLog.** chat-bridge has its own GNU style `ChangeLog` in this example's
+  directory, paths relative to it; a change outside `examples/`, such as
+  `CMakeLists.txt`, is logged in the root one.
 - **Commits.** Stage files by name, never a whole directory: the working tree
   may hold other people's edits. No attribution trailers in this project.
 - **Do not break the quota.** Prefer the fake site, keep `--max` small, and
