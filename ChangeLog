@@ -1,6 +1,6 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
-	* lws-protocol.c (protocol callback): read a client's response headers
+	* lws-protocol.c (lwsjs_callback_protocol): read a client's response headers
 	anew at CLIENT_FILTER_PRE_ESTABLISH and ESTABLISHED_CLIENT_HTTP. A
 	stream queued on an open h2 connection reports the latter twice, first
 	without a response, and fetch() kept the empty headers of that call, so
