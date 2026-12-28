@@ -30,6 +30,7 @@
      [[slow]]   a 1200 character answer, about 16 s
      [[late]]   a sentence, then a tool_call block
      [[mute]]   takes the prompt and never answers
+     [[sendfail]] takes the prompt, then says it could not send it (like deepseek)
      [[parts]]  a thought, a sentence, 3 s of silence, a second sentence (like kimi)
      [[title]]  answers, and a sidebar chat title about a limit appears
      [[once]]   with [[limit]]: only the first time (localStorage keeps count)
@@ -69,7 +70,10 @@ function card(file) {
   document.getElementById('cards').append(c);
   if(!file.name.includes('stuck')) setTimeout(() => (c.classList.remove('uploading'), note([file])), 1000);
 }
+/* ?drop=1, like gemini: the first files of a page are dropped without a word */
+let drop = new URLSearchParams(location.search).has('drop');
 up.addEventListener('change', () => {
+  if(drop) return (drop = false), (up.value = '');
   if(!gate) return note([...up.files].filter(f => f.type.startsWith('image/')));
   if(picked) [...up.files].forEach(card);
   up.value = '';
@@ -303,6 +307,7 @@ async function take(t, typed) {
   if(names && !location.pathname.startsWith('/c/')) sidebar(true);
   keep();
   if(s.refuse) return add('notice', s.refuse);
+  if(t.includes('[[sendfail]]')) return add('notice', 'Send failed. Try again later.');
   if(t.includes('[[mute]]')) return;
   if(t.includes('[[title]]')) document.body.insertAdjacentHTML('beforeend', '<nav><a>Daily limit reached last resort</a></nav>');
   if(refuse('[[limit]]') || t.includes(`[[limit@${location.port}]]`)) {

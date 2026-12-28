@@ -575,14 +575,17 @@ Decision (recorded before the code, see attachments.js):
   new `card` per file and none matching or holding `busy`, within 60 s plus
   10 s per MB (or `seconds`). Else the prompt is not typed, the new cards are removed and the
   request fails with `prompt_not_accepted`, so a reply never answers without
-  its file. Sites without `attached` (all but qwen so far) wait a fixed time.
+  its file. A page that is still loading drops files without a word (gemini), so
+  as long as no card at all has appeared the files are set again every 5 s.
+  `busy` also matches a failed upload (kimi). Entries: qwen, gemini, kimi,
+  chatgpt, duck, deepai; the rest wait a fixed time.
 - Only sites with `capabilities.vision: true` (today `gemini`) take attachments. A request
   with attachments for another site is a 400 `invalid_request_error` (code
   `attachments_not_supported`), never silently dropped. With `model: auto`
   such a request is only routed to a site with `vision`.
 - At most 5 attachments and 20 MB of data per request, else 400.
-- Open: `attached` for the other sites; without it the pause is 1.5 s plus
-  0.5 s per MB.
+- Open: `attached` for deepseek, mistral and openrouter (no logged in page
+  to look at); without it the pause is 1.5 s plus 0.5 s per MB.
 
 ### Code blocks of a reply
 
@@ -675,6 +678,7 @@ dashboard, `/route`, `/proxy` or sticky sessions.
               // or { open: selector of the model menu button, option: selector of its entries } (clicked by text)
       ready,  // optional: part of a request's address, waited for before typing
       reset,  // optional: a script run in a fresh chat for a known start state
+      sendFailed, // optional: text the page shows when it could not send the prompt
       attach, attachOpen, // optional: file input selector (default input[type=file]), button to click first, see Attachments
     }
 
@@ -682,6 +686,11 @@ dashboard, `/route`, `/proxy` or sticky sessions.
 has started: nothing is typed before that request is done, or 20 s have passed.
 qwen draws its input at once but drops a prompt sent from it in the first
 moments, without an error.
+
+`sendFailed` (optional) is text the page shows when it could not send a prompt
+(deepseek: "Send failed. Try again later."). New on the page with no reply, it
+ends the request with `prompt_not_accepted` and `prompt_sent: false` instead of
+running into the reply timeout.
 
 `input` is waited for (up to 20 s) before typing; "input field not found,
 selector outdated?" means the site changed its markup. An input that has

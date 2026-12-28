@@ -20,20 +20,13 @@ Contract: doc/PLANNER.md. Built: watch, `input_busy`, the own browser, fake page
 
 Queued 2026-12-27, in this order (the last three are user requests relayed by phalanx-x and phalanx-y):
 
-- [ ] IN PROGRESS (paused 2026-12-27 ~22:50 on the user's word): photo/audio/file upload.
-  - committed and installed: each file goes to the input whose `accept` takes it (`attach()` in chat-bridge.js),
-    selftest stage `file`.
-  - tested with that code: run.sh 40, browser.sh 13, unit tests pass; bind.sh 115, 1 fails (BUGS
-    bind-test-input-held, run it on the code before that change to see whether it is from it).
-  - qwen fixed 2026-12-28: upload menu opened first, the upload is checked (`attached` in SITES).
-  - live (--force, deepseek, kimi; BUGS): kimi fails the image upload,
-    deepseek shows an attached png but refused sends. gemini not tried live (a bridge of another session used
-    it). only gemini is flagged `vision`.
-  - open: `attached` for the sites other than qwen; per-kind capabilities; try gemini live; audio
-    (no speech synthesizer here).
-  - to do when the browser is used again: the kimi tab may still hold the test draft with the failed image.
-  - phalanx-y waits to hear that this is committed and installed.
-- [ ] deepseek "Send failed. Try again later." is not seen as a refusal: the request ends as a 504.
+- [ ] photo/audio/file upload. each file goes to the input whose `accept` takes it, the upload is checked
+  (`attached` in SITES) on qwen, gemini, kimi, chatgpt (logged out), duck and deepai; image passes live on
+  gemini, kimi, chatgpt, deepai (2026-12-28), duck stops at its consent dialog (BUGS duck-consent-dialog).
+  - open: `attached` for deepseek, mistral, openrouter (BUGS attach-unverified); per-kind capabilities; audio
+    (no speech synthesizer here); kimi passes the image stage, so `capabilities.vision: true` could be set for it
+    (and for chatgpt, deepai), which lets requests with attachments go there.
+  - deepseek's `sendFailed` text is from the recorded message, not seen live since (not logged in).
 - [ ] housekeeping before a new tab: take over an open unused tab (empty new chat, nothing typed or sent), close
   the other unused ones, keep 1 per provider. Never take or close a tab another bridge process holds: several
   share the Chrome on 9223.
@@ -76,7 +69,7 @@ items into the Done section. "Idea N" is a number in [doc/PROVIDERS.md](doc/PROV
 ### 3. API completeness
 
 - `response_format: json_object` via an added instruction, `/v1/completions`.
-- Attachments: `attached` (upload check) for sites other than qwen, selectors verified live per site.
+- Attachments: `attached` for deepseek, mistral and openrouter.
 - `x-ratelimit-reset` is an estimate, only monthly counters, no `/v1/health` details.
 
 ### 4. Context matching

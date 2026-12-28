@@ -20,7 +20,7 @@ cat > "$W/sites.json" <<JSON
 { "\$replace": true,
   "fakenouser": { "host": "127.0.0.5:$SITE", "home": "http://127.0.0.5:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "rename": true, "chat": "http://127.0.0.5:$SITE/c/{id}" },
   "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": true, "chat": "$URL/c/{id}" },
-  "fakeupload": { "host": "127.0.0.7:$SITE", "home": "http://127.0.0.7:$SITE/?gate=1&boot=1", "ready": "?started=1", "input": "textarea", "reply": ".reply, .answer", "attach": "#up", "attachOpen": ["#menu", "#pick"], "attached": { "card": "#cards > *", "busy": ".uploading", "remove": "button", "seconds": 4 }, "capabilities": { "vision": true } },
+  "fakeupload": { "host": "127.0.0.7:$SITE", "home": "http://127.0.0.7:$SITE/?gate=1&boot=1&drop=1", "sendFailed": "Send failed. Try again later", "ready": "?started=1", "input": "textarea", "reply": ".reply, .answer", "attach": "#up", "attachOpen": ["#menu", "#pick"], "attached": { "card": "#cards > *", "busy": ".uploading", "remove": "button", "seconds": 12 }, "capabilities": { "vision": true } },
   "fakedialog": { "host": "127.0.0.6:$SITE", "home": "http://127.0.0.6:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": { "entry": ".chat-item-drag-active", "more": "button[aria-label=\\"Chat Menu\\"]", "field": ".qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])", "confirm": ".qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black" }, "chat": "http://127.0.0.6:$SITE/c/{id}" } }
 JSON
 export HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json"
@@ -532,6 +532,8 @@ upload "look at it" ok.png
 check "the file is picked, uploaded and then sent" '.[0].choices[0].message.content | contains("[files: ok.png")'
 upload "and this" stuck.png
 check "an upload that does not finish fails the request" '.[0].error | .code == "prompt_not_accepted" and .prompt_sent == false and (.message | contains("did not finish uploading stuck.png"))'
+R=$(curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -d '{"model":"fakeupload","messages":[{"role":"user","content":"[[sendfail]]"}]}')
+check "a send the page could not do is a refusal, not a timeout" '.[0].error | .code == "prompt_not_accepted" and .prompt_sent == false and (.message | contains("Send failed"))'
 
 # the browser goes away
 kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null

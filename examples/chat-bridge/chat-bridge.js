@@ -67,20 +67,20 @@ import { getenv, exit, loadFile, open as fopen } from 'std';
    last one is read), drop = parts of one that are not said, busy = on the page
    while the site still answers */
 const SITES = {
-  deepseek: { name: 'DeepSeek', rank: 1, rename: true, fileBlocks: true, chat: 'https://chat.deepseek.com/a/chat/s/{id}', host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', input: 'textarea', reply: '.ds-markdown', user: '.ds-message:not(:has(.ds-markdown))', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  deepseek: { name: 'DeepSeek', rank: 1, rename: true, fileBlocks: true, chat: 'https://chat.deepseek.com/a/chat/s/{id}', host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', sendFailed: 'Send failed. Try again later', input: 'textarea', reply: '.ds-markdown', user: '.ds-message:not(:has(.ds-markdown))', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   qwen: { name: 'Qwen', rank: 2, rename: {
       entry: '.chat-item-drag-active',
       more: 'button[aria-label="Chat Menu"]',
       field: '.qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])',
       confirm: '.qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black',
     }, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', ready: '/api/v2/chats/?page=', attachOpen: ['.mode-select-open', '[role=menuitem].mode-select-common-item'], attached: { card: '.file-card-list > *', busy: '[class*=uploading], [class*=loading-icon]', remove: '.close-button' }, reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  gemini: { name: 'Gemini', rank: 3, rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
-  kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', input: 'div[contenteditable="true"], textarea', reply: '.segment-assistant', drop: '.process-flow__header, .process-flow__entry:not(.is-body-text)', busy: '.send-button-container.stop', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  gemini: { name: 'Gemini', rank: 3, rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', attached: { card: 'uploader-file-preview', busy: '.loading, mat-spinner', remove: 'button[aria-label="Remove attachment"]' }, input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
+  kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', attached: { card: '[data-testid="input-attachment-list"] :is(.image-thumbnail, .file-card-container)', busy: '.uploading, .error', remove: '.image-delete-icon, .file-card-delete' }, input: 'div[contenteditable="true"], textarea', reply: '.segment-assistant', drop: '.process-flow__header, .process-flow__entry:not(.is-body-text)', busy: '.send-button-container.stop', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   mistral: { name: 'Mistral', rank: 5, chat: 'https://chat.mistral.ai/chat/{id}', host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  chatgpt: { name: 'ChatGPT', rank: 6, chat: 'https://chatgpt.com/c/{id}', host: 'chatgpt.com', home: 'https://chatgpt.com/', input: '#prompt-textarea, #mobile-composer-prompt, div.ProseMirror[contenteditable="true"]', reply: '[data-message-author-role="assistant"], li[data-message-role="assistant"], [data-markdown-text-style="assistant-message"]', user: '[data-user-message-bubble="true"]', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
+  chatgpt: { name: 'ChatGPT', rank: 6, chat: 'https://chatgpt.com/c/{id}', host: 'chatgpt.com', home: 'https://chatgpt.com/', attached: { card: 'figure[data-composer-image-attachment]', busy: '[data-composer-image-upload-status]', remove: '[data-composer-remove-image]' }, input: '#prompt-textarea, #mobile-composer-prompt, div.ProseMirror[contenteditable="true"]', reply: '[data-message-author-role="assistant"], li[data-message-role="assistant"], [data-markdown-text-style="assistant-message"]', user: '[data-user-message-bubble="true"]', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
   venice: { host: 'venice.ai', home: 'https://venice.ai/chat', input: 'textarea', reply: '.prose', skip: 'no reply read in a test (anonymous use is rate-limited and gated), so not worth the fragility' },
-  duck: { name: 'Duck', rank: 8, chat: 'https://duck.ai/chat?chatID={id}', host: 'duck.ai', home: 'https://duck.ai/chat', maxPrompt: 16000, input: 'textarea', reply: 'div.space-y-4.whitespace-normal', context: Math.floor(16000/3.5), capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
-  deepai: { name: 'DeepAI', rank: 9, chat: 'https://deepai.org/chat#{id}', host: 'deepai.org', home: 'https://deepai.org/chat', input: '#persistentChatbox', reply: '.markdownContainer', user: '.chatbox-wrapper textarea.chatbox', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
+  duck: { name: 'Duck', rank: 8, chat: 'https://duck.ai/chat?chatID={id}', host: 'duck.ai', home: 'https://duck.ai/chat', maxPrompt: 16000, attached: { card: 'li:has(button[aria-label^="Remove "])', busy: '[data-loading], [data-invalid]', remove: 'button[aria-label^="Remove "]' }, input: 'textarea', reply: 'div.space-y-4.whitespace-normal', context: Math.floor(16000/3.5), capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
+  deepai: { name: 'DeepAI', rank: 9, chat: 'https://deepai.org/chat#{id}', host: 'deepai.org', home: 'https://deepai.org/chat', attached: { card: '.upload-preview-container', busy: '.uploading', remove: '.close-button' }, input: '#persistentChatbox', reply: '.markdownContainer', user: '.chatbox-wrapper textarea.chatbox', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
   openrouter: { name: 'OpenRouter', rank: 7, host: 'openrouter.ai', home: 'https://openrouter.ai/chat', input: 'textarea', reply: '[data-message-bubble="assistant"]', billing: 'metered', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   aistudio: { host: 'aistudio.google.com', home: 'https://aistudio.google.com/prompts/new_chat', input: 'textarea', reply: 'ms-text-chunk', billing: 'metered', skip: 'free Gemini API key exists, and gemini is already covered by the gemini site' },
   groq: { host: 'console.groq.com', home: 'https://console.groq.com/playground', input: 'textarea', reply: '.prose', billing: 'metered', skip: 'API playground behind a login, not a chat, and groq has an OpenAI-compatible API' },
@@ -605,9 +605,10 @@ class Chat {
     const had = attached ? await this.cards() : 0;
     /* each file goes to the first input that takes its kind, a page may have one for photos and one for documents.
        Result: true, or the file no input takes, or false while the page has no input at all */
-    let ok = false;
-    for(let i = 0; i < 10 && ok !== true; i++) {
-      ok = await this.cdp.eval(`(() => { const inputs = [...document.querySelectorAll(${JSON.stringify(sel)})]; if(!inputs.length) return false;
+    const put = async () => {
+      let ok = false;
+      for(let i = 0; i < 10 && ok !== true; i++) {
+        ok = await this.cdp.eval(`(() => { const inputs = [...document.querySelectorAll(${JSON.stringify(sel)})]; if(!inputs.length) return false;
         const takes = (e, f) => !e.accept || e.accept.split(',').map(a => a.trim().toLowerCase()).some(a =>
           a.startsWith('.') ? f.name.toLowerCase().endsWith(a) : a.endsWith('/*') ? f.type.startsWith(a.slice(0, -1)) : f.type == a);
         const chosen = new Map();
@@ -618,12 +619,18 @@ class Chat {
           chosen.get(e).items.add(file); }
         for(const [e, dt] of chosen) { e.files = dt.files; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }
         return true; })()`);
-      if(ok !== true) await sleep(300);
-    }
-    if(ok !== true) throw new SiteRefusal('not_accepted', ok ? `${this.site.host} has no file input that takes ${ok}` : `${this.site.host} has no file input (${sel}) for the attachments`);
+        if(ok !== true) await sleep(300);
+      }
+      if(ok !== true) throw new SiteRefusal('not_accepted', ok ? `${this.site.host} has no file input that takes ${ok}` : `${this.site.host} has no file input (${sel}) for the attachments`);
+    };
+    await put();
     const mb = files.reduce((n, f) => n + (f.b64.length * 3) / 4, 0) / 1048576;
     if(!attached) return sleep(1500 + 500 * mb);
-    for(const end = Date.now() + (attached.seconds ?? 60 + 10 * mb) * 1000; Date.now() < end; await sleep(500)) if((await this.cards(had)) >= files.length) return;
+    for(let polls = 1, end = Date.now() + (attached.seconds ?? 60 + 10 * mb) * 1000; Date.now() < end; polls++, await sleep(500)) {
+      if((await this.cards(had)) >= files.length) return;
+      /* a page still loading drops files without a word: no card at all after 5 s, so they go in again */
+      if(polls % 10 == 0 && (await this.cards()) == had) await put();
+    }
     await this.removeCards(had);
     throw new SiteRefusal('not_accepted', `${this.site.host} did not finish uploading ${files.map(f => f.name).join(', ')}`);
   }
@@ -742,7 +749,10 @@ class Chat {
       /* a reopened page may still be loading its older replies */
       if((o.resume && cur.count < before.count) || (cur.count <= before.count && cur.text == before.text)) {
         const why = this.refusal(await this.pageState(), seen, prompt, startPath);
-        if(why) throw why;
+        if(why) {
+          if(why.kind == 'not_accepted') this.sent = false;
+          throw why;
+        }
         continue;
       }
       if(cur.text != last) {
@@ -764,6 +774,8 @@ class Chat {
     if(path != startPath && PAY_RE.test(path)) return new SiteRefusal('payment_page', `${this.site.host} sent the tab to a payment page (${path}); the bridge never buys anything, close it yourself`, 300);
     if(path != startPath && LOGIN_RE.test(path)) return new SiteRefusal('login', `${this.site.host} wants a login (${state.href})`, 30);
     const fresh = state.lines.filter(l => !seen.has(l) && !prompt.includes(l)).join('\n');
+    const { sendFailed } = this.site;
+    if(sendFailed && fresh.includes(sendFailed)) return new SiteRefusal('not_accepted', `${this.site.host}: ${fresh.split('\n').find(l => l.includes(sendFailed))}`, 60);
     const m = LIMIT_RE.exec(fresh);
     if(!m) return undefined;
     const line = fresh.split('\n').find(l => LIMIT_RE.test(l)) ?? m[0];

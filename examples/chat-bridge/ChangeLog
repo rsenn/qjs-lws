@@ -1,5 +1,18 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (SITES, class Chat attach): check the upload on gemini,
+	kimi, chatgpt, duck and deepai too, and set the files again while no
+	card at all shows, gemini drops them while the page loads.
+
+	* chat-bridge.js (class Chat, refusal, #reply, SITES): sendFailed, a
+	site's text for a prompt it could not send; deepseek's ended as
+	reply_timeout.
+
+	* selftest.js (GREEN): a valid PNG, the old one had a wrong IDAT
+	checksum and kimi marked its upload as failed.
+
+	* test/fake-site.html, test/bind.sh, README.md, BUGS, TODO.md: the same.
+
 	* chat-bridge.js (waitInput, SITES): wait for the site's ready request
 	before typing. qwen draws its input while the page is still starting and
 	drops a prompt sent then, the request ended as reply_timeout.

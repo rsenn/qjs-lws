@@ -1,17 +1,13 @@
-- kimi-image-upload-error (chat-bridge.js:595): on kimi.ai the upload of a 96x96 png ends marked as failed, the
-  send button stays off and the prompt stays in the box, which the site keeps over a reload. cause unknown.
+- attach-unverified (chat-bridge.js:600): the deepseek, mistral and openrouter entries have no attached, the
+  bridge waits a fixed time there and never looks whether the upload is there before it sends. none of them has a
+  logged in page in the bridge browser to read the selectors from.
 
-      qjsm selftest.js --force --stages image kimi
+      qjsm selftest.js --force --stages image deepseek
 
-- attach-unverified (chat-bridge.js:600): only the qwen entry has attached, so on every other site the bridge
-  waits a fixed time after attaching and never looks whether the upload is there before it sends.
+- duck-consent-dialog (chat-bridge.js:720): duck.ai asks to agree to its terms on the first send of a profile,
+  the request ends as the prompt box does not have the focus and the typed prompt stays in the box.
 
-      no script: a site that drops or rejects the file, see the entry above
-
-- deepseek-send-failed-not-recognised (chat-bridge.js:188): chat.deepseek.com answering a send with Send failed.
-  Try again later. is not seen as a refusal, the request ends as 504 no reply seen before timeout.
-
-      any request while the site refuses sends
+      chat in a browser profile that never agreed
 
 - bind-test-input-held (test/bind.sh:407, cause unknown): the input_held check fails when another build or test
   run loads the machine, also with the code of 3b0ea2e (2026-12-28). passed in one run on 2026-12-28.
