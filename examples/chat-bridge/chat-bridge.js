@@ -73,7 +73,7 @@ const SITES = {
       more: 'button[aria-label="Chat Menu"]',
       field: '.qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])',
       confirm: '.qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black',
-    }, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+    }, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', attachOpen: ['.mode-select-open', '[role=menuitem].mode-select-common-item'], attached: { card: '.file-card-list > *', busy: '[class*=uploading], [class*=loading-icon]', remove: '.close-button' }, reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   gemini: { name: 'Gemini', rank: 3, rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
   kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', input: 'div[contenteditable="true"], textarea', reply: '.segment-assistant', drop: '.process-flow__header, .process-flow__entry:not(.is-body-text)', busy: '.send-button-container.stop', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   mistral: { name: 'Mistral', rank: 5, chat: 'https://chat.mistral.ai/chat/{id}', host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
@@ -591,13 +591,13 @@ class Chat {
 
   /* put files ({ name, mime, b64 }) into the page's file input the way a person's choice would: a File built in the
      page, set on the input through a DataTransfer, then input and change events. No local path, so it works with a
-     browser on another host. The site's `attachOpen` button is clicked first when the input only exists after it */
+     browser on another host. The site's `attachOpen` is clicked first, and its `attached` cards tell whether the
+     upload arrived */
   async attach(files) {
     const sel = this.site.attach ?? 'input[type=file]';
-    if(this.site.attachOpen) {
-      await this.cdp.eval(`document.querySelector(${JSON.stringify(this.site.attachOpen)})?.click()`);
-      await sleep(500);
-    }
+    const { attached } = this.site;
+    await this.openAttach();
+    const had = attached ? await this.cards() : 0;
     /* each file goes to the first input that takes its kind, a page may have one for photos and one for documents.
        Result: true, or the file no input takes, or false while the page has no input at all */
     let ok = false;
@@ -617,7 +617,43 @@ class Chat {
     }
     if(ok !== true) throw new SiteRefusal('not_accepted', ok ? `${this.site.host} has no file input that takes ${ok}` : `${this.site.host} has no file input (${sel}) for the attachments`);
     const mb = files.reduce((n, f) => n + (f.b64.length * 3) / 4, 0) / 1048576;
-    await sleep(1500 + 500 * mb);
+    if(!attached) return sleep(1500 + 500 * mb);
+    for(const end = Date.now() + (attached.seconds ?? 60 + 10 * mb) * 1000; Date.now() < end; await sleep(500)) if((await this.cards(had)) >= files.length) return;
+    await this.removeCards(had);
+    throw new SiteRefusal('not_accepted', `${this.site.host} did not finish uploading ${files.map(f => f.name).join(', ')}`);
+  }
+
+  /* clicks the selectors of `attachOpen` in order. Again from the first when one does not show up: a menu does not
+     open on a page that is still loading */
+  async openAttach() {
+    const steps = [this.site.attachOpen ?? []].flat();
+    for(let tries = 0; tries < 5 && steps.length; tries++) {
+      let i = 0;
+      for(; i < steps.length; i++) {
+        const clicked = await this.cdp.eval(`(async () => { for(let i = 0; i < 15; i++, await new Promise(r => setTimeout(r, 100))) {
+          const e = document.querySelector(${JSON.stringify(steps[i])}); if(!e) continue;
+          for(const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+            e.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, { bubbles: true, button: 0 }));
+          return true; }
+          return false; })()`);
+        if(!clicked) break;
+      }
+      await sleep(500);
+      if(i == steps.length) return;
+    }
+  }
+
+  /* how many upload cards after the first `had` are done, all of them without `had` */
+  cards(had) {
+    const { card, busy } = this.site.attached;
+    return this.cdp.eval(`(() => { const all = [...document.querySelectorAll(${JSON.stringify(card)})], busy = ${JSON.stringify(busy)};
+      ${had == null ? 'return all.length;' : `return all.slice(${had}).filter(c => !c.matches(busy) && !c.querySelector(busy)).length;`} })()`);
+  }
+
+  /* takes the cards after the first `had` out of the prompt box, they would go with the next prompt */
+  removeCards(had) {
+    const { card, remove } = this.site.attached;
+    return this.cdp.eval(`[...document.querySelectorAll(${JSON.stringify(card)})].slice(${had}).forEach(c => c.querySelector(${JSON.stringify(remove)})?.click())`).catch(() => {});
   }
 
   /* async generator: yields the reply text as it grows, returns when idle */
@@ -1228,6 +1264,8 @@ class Bridge {
   sticky = new Map(); /* x-session-id -> the site that last answered it (auto routing keeps a conversation on one site) */
   #browser;
   #opening = Promise.resolve();
+  #closing = Promise.resolve();
+  #gone = new Set(); /* targets closed, Chrome may list one a little longer */
 
   constructor(o) {
     this.o = o;
@@ -1437,7 +1475,21 @@ class Bridge {
   async dispose(chat) {
     if(await chat.hasDraft()) return; /* the tab stays, with what was typed into it */
     if(chat.borrowed) await chat.cdp.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
-    else await this.#browser?.send('Target.closeTarget', { targetId: chat.targetId }).catch(() => {});
+    else await this.closeTab(chat);
+  }
+
+  /* closes a tab of the bridge, never the browser's last one (an attached browser would end with it): that one goes
+     blank. One at a time, so two closings do not both see the other's tab */
+  closeTab(chat) {
+    return (this.#closing = this.#closing.then(async () => {
+      const others = await this.tabs().then(l => l.some(t => t.id != chat.targetId && !this.#gone.has(t.id)), () => true);
+      if(others) {
+        this.#gone.add(chat.targetId);
+        return this.#browser?.send('Target.closeTarget', { targetId: chat.targetId });
+      }
+      await chat.cdp.send('Page.navigate', { url: 'about:blank' });
+      chat.cdp.close();
+    }).catch(() => {}));
   }
 
   release(chat) {
@@ -1485,7 +1537,7 @@ class Bridge {
         continue;
       }
       pool.splice(i, 1);
-      await this.#browser?.send('Target.closeTarget', { targetId: c.targetId }).catch(() => {});
+      await this.closeTab(c);
     }
   }
 

@@ -27,4 +27,6 @@ class H(socketserver.StreamRequestHandler):
 class S(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
 
-S(('127.0.0.1', int(sys.argv[1])), H).serve_forever()
+s = S(('127.0.0.1', 0), H)
+print(s.server_address[1], flush=True)  # the test waits for this
+s.serve_forever()

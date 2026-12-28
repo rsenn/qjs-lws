@@ -1,5 +1,23 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (class Chat, attach, openAttach, cards, removeCards,
+	SITES): open qwen's upload menu before the file is put in (qwen drops
+	a file otherwise and answered without it), wait for the upload cards of
+	a site with attached, fail with prompt_not_accepted when one does not
+	finish.
+
+	* chat-bridge.js (closeTab, dispose, retire): never close the browser's
+	last tab, an attached browser would end with it; it goes blank.
+
+	* tool-calls.js (PAGE_TEXT): take a code block's source and language
+	from the renderer's token, qwen's code editor gave its label and line
+	numbers as code.
+
+	* test/bind.sh, test/fake-site.html, test-tool-calls.js: tests for the
+	three above.
+
+	* README.md, BUGS, TODO.md: the same.
+
 	* README.md: bring up to date with the code: model lookup, commands and
 	options, streaming with tools, naming and reopening chats, endpoints,
 	installed files, links.

@@ -100,4 +100,8 @@ const same = (label, got, want) => { if(got != want) { fail++; console.log('FAIL
 same('page text, a repeated block', page(el('x\nx\nx', pre('x'), pre('x')), null), `${F}\nx\n${F}\n${F}\nx\n${F}\nx`);
 same('page text, a longer fence round a fence', page(el(`${F}\na\n${F}`, pre(`${F}\na\n${F}`)), null), `\`${F}\n${F}\na\n${F}\n\`${F}`);
 
+/* a code editor shows a label and line numbers: the renderer's token holds the source */
+const drawn = { ...pre('json\n1\n2\n{\n}'), __reactFiber$x: { memoizedProps: {}, return: { memoizedProps: { token: { type: 'code', lang: 'json', text: '{\n}' } } } } };
+same('page text, a code block drawn by an editor', page(el('a\njson\n1\n2\n{\n}\nb', drawn), null), `a\n${F}json\n{\n}\n${F}\nb`);
+
 console.log(fail ? `${fail} failed` : 'all passed');

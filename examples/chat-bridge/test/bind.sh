@@ -20,6 +20,7 @@ cat > "$W/sites.json" <<JSON
 { "\$replace": true,
   "fakenouser": { "host": "127.0.0.5:$SITE", "home": "http://127.0.0.5:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "rename": true, "chat": "http://127.0.0.5:$SITE/c/{id}" },
   "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": true, "chat": "$URL/c/{id}" },
+  "fakeupload": { "host": "127.0.0.7:$SITE", "home": "http://127.0.0.7:$SITE/?gate=1", "input": "textarea", "reply": ".reply, .answer", "attach": "#up", "attachOpen": ["#menu", "#pick"], "attached": { "card": "#cards > *", "busy": ".uploading", "remove": "button", "seconds": 4 }, "capabilities": { "vision": true } },
   "fakedialog": { "host": "127.0.0.6:$SITE", "home": "http://127.0.0.6:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": { "entry": ".chat-item-drag-active", "more": "button[aria-label=\\"Chat Menu\\"]", "field": ".qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])", "confirm": ".qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black" }, "chat": "http://127.0.0.6:$SITE/c/{id}" } }
 JSON
 export HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json"
@@ -336,8 +337,8 @@ control '{"replies":[{"match":"scripted","text":"as the script says","delay_ms":
 ask new false '[{"role":"user","content":"a scripted one"}]'
 check "a scripted reply" '.[0].choices[0].message.content == "as the script says"'
 R=$(curl -s "$URL/log"); check "the log has the prompt" '.[0] | map(.text) | index("a scripted one") != null'
-# a tab of no site, so that closing a limited site's tabs does not close the browser (BUGS)
-curl -s -X PUT "http://127.0.0.1:$CDP/json/new?data:text/html,keep" >/dev/null
+# the site's tab is the only one: the limit must not close the browser with it
+for t in $(curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg p "$URL/" '.[] | select(.type == "page" and (.url | startswith($p) | not)) | .id'); do curl -s "http://127.0.0.1:$CDP/json/close/$t" >/dev/null; done
 control '{"replies":[],"clock":4000000000,"limits":{"window":{"count":1,"seconds":600}}}'
 ask new false '[{"role":"user","content":"window one"}]'
 check "first send of the window" '.[0].choices[0].message.content == "echo: window one"'
@@ -345,6 +346,10 @@ ask new false '[{"role":"user","content":"window two"}]'
 check "the second is over quota" '.[0].error.code == "rate_limit_exceeded"'
 ask new false '[{"role":"user","content":"window three"}]'
 check "cooldown: not sent again" '.[0].error.code == "rate_limit_exceeded"'
+sleep 1
+R=$(curl -s "http://127.0.0.1:$CDP/json/list" | jq '[.[] | select(.type == "page") | .url]'); check "the browser keeps a blank tab" '.[0] == ["about:blank"]'
+# a tab of no site: the steps below close tabs themselves
+curl -s -X PUT "http://127.0.0.1:$CDP/json/new?data:text/html,keep" >/dev/null
 R=$(curl -s "$URL/log"); check "the page never took it" '.[0] | map(.text) | index("window three") == null and index("window two") == null'
 control '{"clock":4000000700}'
 ask new false '[{"role":"user","content":"window four"}]'
@@ -519,6 +524,14 @@ check "no user selector: each turn once" '.[0].data | map(.content[0].text) == [
 
 R=$(curl -s -X DELETE "http://127.0.0.1:$BRIDGE/v1/conversations/$WID"); check "delete drops the record" '.[0].deleted'
 R=$(ls "$HOME/.cache/chat-bridge/watch" | wc -l); check "and its journal, not the others" '.[0] >= 1'
+
+# an upload is checked before the prompt goes (see README, Attachments)
+PNG="data:image/png;base64,iVBORw0KGgo="
+upload() { R=$(curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -d "{\"model\":\"fakeupload\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"$1\"},{\"type\":\"file\",\"file\":{\"filename\":\"$2\",\"file_data\":\"$PNG\"}}]}]}"); }
+upload "look at it" ok.png
+check "the file is picked, uploaded and then sent" '.[0].choices[0].message.content | contains("[files: ok.png")'
+upload "and this" stuck.png
+check "an upload that does not finish fails the request" '.[0].error | .code == "prompt_not_accepted" and .prompt_sent == false and (.message | contains("did not finish uploading stuck.png"))'
 
 # the browser goes away
 kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null

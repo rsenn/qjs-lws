@@ -25,10 +25,11 @@ Queued 2026-12-27, in this order (the last three are user requests relayed by ph
     selftest stage `file`.
   - tested with that code: run.sh 40, browser.sh 13, unit tests pass; bind.sh 115, 1 fails (BUGS
     bind-test-input-held, run it on the code before that change to see whether it is from it).
-  - live (--force, deepseek, qwen, kimi; BUGS): qwen drops the file silently, kimi fails the image upload,
+  - qwen fixed 2026-12-28: upload menu opened first, the upload is checked (`attached` in SITES).
+  - live (--force, deepseek, kimi; BUGS): kimi fails the image upload,
     deepseek shows an attached png but refused sends. gemini not tried live (a bridge of another session used
     it). only gemini is flagged `vision`.
-  - open: check the upload arrived before sending, per-site; per-kind capabilities; try gemini live; audio
+  - open: `attached` for the sites other than qwen; per-kind capabilities; try gemini live; audio
     (no speech synthesizer here).
   - to do when the browser is used again: the kimi tab may still hold the test draft with the failed image.
   - phalanx-y waits to hear that this is committed and installed.
@@ -75,7 +76,7 @@ items into the Done section. "Idea N" is a number in [doc/PROVIDERS.md](doc/PROV
 ### 3. API completeness
 
 - `response_format: json_object` via an added instruction, `/v1/completions`.
-- Attachments: per-site upload-done selector, selectors verified live per site.
+- Attachments: `attached` (upload check) for sites other than qwen, selectors verified live per site.
 - `x-ratelimit-reset` is an estimate, only monthly counters, no `/v1/health` details.
 
 ### 4. Context matching

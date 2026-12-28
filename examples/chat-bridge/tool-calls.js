@@ -130,8 +130,14 @@ export const PAGE_TEXT = `(el, drop) => { const hidden = drop ? [...el.querySele
   for(const pre of el.querySelectorAll('pre')) {
     const code = pre.querySelector('code'), raw = pre.innerText, at = text.indexOf(raw, done);
     if(!raw || at < 0) continue;
-    const lang = ((code ?? pre).className.match(/language-([\\w+-]+)/) ?? [])[1] ?? '';
-    const body = (code ?? pre).innerText.replace(/\\n$/, '');
+    let token = null; /* the renderer's own source of the block (React props) */
+    const fiber = Object.keys(pre).find(k => k.startsWith('__reactFiber'));
+    for(let f = pre[fiber], i = 0; f && i < 3 && !token; f = f.return, i++) {
+      const t = f.memoizedProps?.token;
+      if(t?.type == 'code' && typeof t.text == 'string') token = t;
+    }
+    const lang = token ? (token.lang ?? '').split(' ')[0] : (((code ?? pre).className.match(/language-([\\w+-]+)/) ?? [])[1] ?? '');
+    const body = (token ? token.text : (code ?? pre).innerText).replace(/\\n$/, '');
     const fence = '\\x60'.repeat(Math.max(3, ...(body.match(/^\\x60{3,}/gm) ?? []).map(f => f.length + 1)));
     const block = fence + lang + '\\n' + body + '\\n' + fence;
     text = text.slice(0, at) + block + text.slice(at + raw.length);

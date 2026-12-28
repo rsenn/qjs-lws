@@ -115,7 +115,8 @@ name is a 404 `model_not_found`.
   use any more: its site hit a message limit, so it cannot receive a prompt
   until the limit resets. A chat that was used and can still take a prompt is
   never closed, and neither is a tab waiting for you to log in or accept a
-  dialog. It never reuses or closes tabs it did not
+  dialog. The browser's last tab is never closed either (an attached browser
+  would end with it): it is set to `about:blank` instead. It never reuses or closes tabs it did not
   create (`send`/`read`/`eval` are the exception: they attach to an
   existing tab of the site).
 
@@ -565,17 +566,30 @@ Decision (recorded before the code, see attachments.js):
 - Of the inputs the selector finds, each file goes to the first one whose
   `accept` takes it (Gemini has one for photos and others for documents); a
   file none takes is refused (`not_accepted`).
-- The input is the site's `attach` selector (default `input[type=file]`);
-  `attachOpen` (optional) is clicked first for sites that create the input
-  only after the attach button was pressed.
+- The input is the site's `attach` selector (default `input[type=file]`).
+  `attachOpen` (optional, a selector or a list of them) is clicked first, in
+  order, with pointer events: some sites create the input only then, and qwen
+  takes a file only after "Upload attachment" was picked in its mode menu
+  (without it the input is emptied and nothing uploads).
+- A site with `attached: { card, busy, remove }` has its upload checked: one
+  new `card` per file and none matching or holding `busy`, within 60 s plus
+  10 s per MB (or `seconds`). Else the prompt is not typed, the new cards are removed and the
+  request fails with `prompt_not_accepted`, so a reply never answers without
+  its file. Sites without `attached` (all but qwen so far) wait a fixed time.
 - Only sites with `capabilities.vision: true` (today `gemini`) take attachments. A request
   with attachments for another site is a 400 `invalid_request_error` (code
   `attachments_not_supported`), never silently dropped. With `model: auto`
   such a request is only routed to a site with `vision`.
 - At most 5 attachments and 20 MB of data per request, else 400.
-- Open: waiting for the upload to finish is a fixed pause (1.5 s plus 0.5 s
-  per MB) followed by the usual Enter retries; a per-site "upload done"
-  selector is not done.
+- Open: `attached` for the other sites; without it the pause is 1.5 s plus
+  0.5 s per MB.
+
+### Code blocks of a reply
+
+A code block is read from the markdown token the page's renderer keeps with it
+(React props of the `pre`, `{ type: 'code', lang, text }`), where there is one,
+else from its text. qwen draws code with an editor, whose text holds the
+language label and line numbers and may leave lines out.
 
 Everything else returns 404. Fields that are accepted and ignored:
 `temperature`, `top_p`, `response_format`, … (a web

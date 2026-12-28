@@ -49,7 +49,31 @@ const up = document.getElementById('up');
 let attached = '';
 const named = files => files.map(f => `${f.name} ${f.type} ${f.size}`).join(', ');
 const note = files => files.length && (attached = [attached, named(files)].filter(Boolean).join(', '));
-up.addEventListener('change', () => note([...up.files].filter(f => f.type.startsWith('image/'))));
+/* ?gate=1, like qwen: a file is taken only once "upload" was picked in a menu that opens on pointerdown, and it has a
+   card that is "uploading" for a second. A file with "stuck" in its name never finishes */
+const gate = new URLSearchParams(location.search).has('gate');
+let picked = false;
+if(gate) {
+  document.body.insertAdjacentHTML('afterbegin', '<button id="menu">+</button><div id="items"></div><div id="cards"></div>');
+  document.getElementById('menu').addEventListener('pointerdown', () => {
+    const items = document.getElementById('items');
+    items.innerHTML = '<button id="pick">upload</button>';
+    items.firstChild.onclick = () => ((picked = true), (items.innerHTML = ''));
+  });
+}
+function card(file) {
+  const c = document.createElement('div');
+  c.className = 'card uploading';
+  c.innerHTML = '<button>x</button>';
+  c.firstChild.onclick = () => c.remove();
+  document.getElementById('cards').append(c);
+  if(!file.name.includes('stuck')) setTimeout(() => (c.classList.remove('uploading'), note([file])), 1000);
+}
+up.addEventListener('change', () => {
+  if(!gate) return note([...up.files].filter(f => f.type.startsWith('image/')));
+  if(picked) [...up.files].forEach(card);
+  up.value = '';
+});
 let codeWord = '';
 docs.addEventListener('change', async () => {
   const files = [...docs.files].filter(f => /\.(txt|pdf)$/.test(f.name));

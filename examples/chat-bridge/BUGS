@@ -1,40 +1,20 @@
-- last-tab-closed-on-rate-limit (chat-bridge.js:1478): after a
-  site's limit notice retire() closes its tabs, also the browser's last one; an
-  attached browser then answers every request with "Failed to open new tab - no
-  browser is open" (seen headless in test/bind.sh, which now keeps a spare tab).
-
-      a rate limited reply in a browser whose only tab is the site's, then any request
-
-- qwen-attachment-silently-dropped (chat-bridge.js:595): on chat.qwen.ai a file put into the input is taken and
-  no upload starts, the prompt is sent without it and the answer is 200 with a made up reply. seen live with
-  --force and 1.5 s after attaching; qwen is not marked vision, so without force the request is refused.
-
-      qjsm selftest.js --force --stages image,file qwen
-
 - kimi-image-upload-error (chat-bridge.js:595): on kimi.ai the upload of a 96x96 png ends marked as failed, the
   send button stays off and the prompt stays in the box, which the site keeps over a reload. cause unknown.
 
       qjsm selftest.js --force --stages image kimi
 
-- attach-unverified (chat-bridge.js:595): the bridge waits a fixed time after attaching and never looks whether
-  the upload is there before it sends.
+- attach-unverified (chat-bridge.js:600): only the qwen entry has attached, so on every other site the bridge
+  waits a fixed time after attaching and never looks whether the upload is there before it sends.
 
-      no script: a site that drops or rejects the file, see the two entries above
+      no script: a site that drops or rejects the file, see the entry above
 
 - deepseek-send-failed-not-recognised (chat-bridge.js:188): chat.deepseek.com answering a send with Send failed.
   Try again later. is not seen as a refusal, the request ends as 504 no reply seen before timeout.
 
       any request while the site refuses sends
 
-- qwen-code-block-gutter (chat-bridge.js, reply reading, cause not looked into): a fenced code block of qwen
-  arrives with the language label and the line numbers 1..n as lines of the code and an empty fence language.
-  reported by phalanx-y, not reproduced here.
-
-      a reply with a json code block through bridge:qwen
-
-- bind-test-input-held (test/bind.sh:402, cause unknown): the input_held check failed in 3 runs in a row on
-  2026-12-27 with the upload changes in the tree and another ctest loading the machine. not yet compared with
-  the committed code. passed in one run on 2026-12-28.
+- bind-test-input-held (test/bind.sh:407, cause unknown): the input_held check fails when another build or test
+  run loads the machine, also with the code of 3b0ea2e (2026-12-28). passed in one run on 2026-12-28.
 
       bash test/bind.sh
 
@@ -47,3 +27,9 @@
 - mistral-chat-address (chat-bridge.js:79): the site opens a chat at /work/ID and asks a login there, while the mistral entry still has /chat/{id} as its chat address; seen in the bridge browser's tabs on 2026-12-28, reopening by id not tried
 
     chat-bridge --site mistral chats list
+
+- qwen-send-makes-no-chat (chat-bridge.js, ask, cause unknown): on 2026-12-28 chat.qwen.ai took plain prompts out
+  of the box but opened no chat, the request ended as 504 no reply seen before timeout. same with the code of
+  3b0ea2e, on a loaded machine; image and file requests had passed minutes before.
+
+      curl .../v1/chat/completions with model qwen
