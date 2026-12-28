@@ -1,0 +1,37 @@
+/* test-tabs.js: the tab records and which tab a session goes into (qjsm test-tabs.js) */
+import { getenv } from 'std';
+import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from './tabs.js';
+
+let fail = 0;
+const t = (label, got, want) => {
+  if(JSON.stringify(got) !== JSON.stringify(want)) {
+    fail++;
+    console.log('FAIL', label, JSON.stringify(got), '!=', JSON.stringify(want));
+  } else console.log('ok  ', label);
+};
+
+const dir = `${getenv('TMPDIR') || '/tmp'}/test-tabs-${ownPid()}`,
+  url = 'https://chat.qwen.ai/c/abcdef123456',
+  rec = { browser: 'h:1', target: 'T1', site: 'qwen', session: 'planner', url, pid: ownPid() };
+
+t('this process runs', alive(ownPid()), true);
+saveTab(dir, rec);
+saveTab(dir, { ...rec, target: 'T2', session: 'other' });
+saveTab(dir, { ...rec, target: 'T3', browser: 'h:2' });
+t('one record per tab', loadTabs(dir).length, 3);
+
+const left = reconcile(dir, 'h:1', [{ id: 'T1', url: 'about:blank' }]);
+t('a tab that is gone is forgotten, one of another browser is kept', loadTabs(dir).map(r => r.target).sort(), ['T1', 'T3']);
+t('the address is read from the page', left.map(r => r.url), ['about:blank']);
+dropTab(dir, 'T1');
+dropTab(dir, 'T3');
+
+const pages = [{ id: 'T1', url: 'about:blank' }, { id: 'T9', url }];
+const pick = (records, pid = 1, isAlive = () => true) => sessionTab({ records, pages, site: 'qwen', session: 'planner', url, pid, isAlive });
+t('the recorded tab of the session', pick([{ ...rec, pid: 1 }]), 'T1');
+t('not while another live bridge owns it', pick([{ ...rec, pid: 2 }, { ...rec, target: 'T9', session: null, pid: 2 }]), null);
+t('taken over from a bridge that is gone', pick([{ ...rec, pid: 2 }], 1, () => false), 'T1');
+t('else a tab already showing the chat', pick([]), 'T9');
+t('never the tab of another session', pick([{ ...rec, target: 'T9', session: 'other', pid: 1 }]), null);
+
+if(fail) throw new Error(`${fail} failed`);

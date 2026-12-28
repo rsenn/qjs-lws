@@ -20,10 +20,10 @@ let n = 0;
 t('newId shape', newId(() => (n++ % 16) / 16), 'cb-012345');
 t('newId always matches idIn', /^cb-[0-9a-f]{6}$/.test(newId()) && idIn(newId()) !== null, true);
 
-t('title with a session', titleFor('cb-a3f9d2', 'qjs-lws'), 'cb-a3f9d2 qjs-lws');
+t('title with a session', titleFor('cb-a3f9d2', 'qjs-lws'), 'qjs-lws');
 t('title without a session', titleFor('cb-a3f9d2'), 'cb-a3f9d2');
-t('a long session is cut at 24', titleFor('cb-a3f9d2', 'x'.repeat(40)), `cb-a3f9d2 ${'x'.repeat(24)}`);
-t('blanks in a session are folded', titleFor('cb-a3f9d2', ' a\n  b '), 'cb-a3f9d2 a b');
+t('a long session is cut at 60', titleFor('cb-a3f9d2', 'x'.repeat(90)), 'x'.repeat(60));
+t('blanks in a session are folded', titleFor('cb-a3f9d2', ' a\n  b '), 'a b');
 
 t('idIn finds the designator in a sidebar text', idIn('  cb-a3f9d2 qjs-lws  '), 'cb-a3f9d2');
 t('idIn: none', idIn('Compact Tool Call Display'), null);

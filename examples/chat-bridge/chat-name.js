@@ -18,8 +18,8 @@ export function chatId(href) {
 /** a new designator, `cb-` and six hex digits: cb-a3f9d2 */
 export const newId = (rand = Math.random) => `cb-${Array.from({ length: 6 }, () => Math.floor(rand() * 16).toString(16)).join('')}`;
 
-/** the title of a chat: the designator first (a narrow sidebar cuts the end), then the session, 24 characters at most */
-export const titleFor = (id, session = null) => (session ? `${id} ${String(session).replace(/\s+/g, ' ').trim().slice(0, 24)}`.trim() : id);
+/** the title of a chat: the session's name alone, the designator for a chat without one */
+export const titleFor = (id, session = null) => String(session ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || id;
 
 /** the designator inside a title or a sidebar text, null if there is none */
 export const idIn = text => /\bcb-[0-9a-f]{6}\b/.exec(String(text ?? ''))?.[0] ?? null;

@@ -1,5 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CMakeLists.txt: install examples/chat-bridge/tabs.js.
+
 	* INDEX.md: New. Jump targets, task lines and all C sources.
 	* README.md: condensed; add how the parts fit together and where they
 	are. The longer examples moved to doc/getting-started.md (New.), the

@@ -178,21 +178,21 @@ check "a chat title about a limit is no rate limit" '.[0].choices[0].message.con
 
 # the sidebar title follows the session name
 title_of() { page "JSON.parse(localStorage.getItem('fakechats')).find(c => c.id == '$1').title" | jq -r .; }
-named() { R=$(title_of "$1" | jq -R .); check "$3" '.[0] | test("^cb-[0-9a-f]{6}'"$2"'$")'; }
+named() { R=$(title_of "$1" | jq -R .); check "$3" '.[0] | test("^'"$2"'$")'; }
 ask new true "[$u1]" -H "x-session-name: sess-a" -H "x-session-id: key-1"
 SID=$(header x-chat-bridge-chat-id)
 [ -n "$SID" ] || SID=$(printf '%s' "$R" | jq -rs '.[-1].chat_bridge.chat.id')
-named "$SID" " sess-a" "a new chat is named after the session name"
+named "$SID" "sess-a" "a new chat is named after the session name"
 ask new false "[$u1]" -H "x-session-id: key-2"
 SID=$(header x-chat-bridge-chat-id)
-named "$SID" " key-2" "without a name, after the session id"
+named "$SID" "key-2" "without a name, after the session id"
 ask new false "[$u1]"
 SID=$(header x-chat-bridge-chat-id)
-named "$SID" "" "without either, the designator alone"
+named "$SID" "cb-[0-9a-f]{6}" "without either, the designator alone"
 ask "$SID" false "[$u1,$a1,$u2]" -H "x-session-name: sess-b"
-named "$SID" " sess-b" "a bare title gets the name later"
+named "$SID" "sess-b" "a bare title gets the name later"
 ask "$SID" false "[$u1,$a1,$u2,$a2,{\"role\":\"user\",\"content\":\"three\"}]" -H "x-session-name: sess-c"
-named "$SID" " sess-c" "a renamed session renames its chat"
+named "$SID" "sess-c" "a renamed session renames its chat"
 ask "$TID" false "[$uw,$CALL,$RESULT,$a5,{\"role\":\"user\",\"content\":\"after forgetting\"},{\"role\":\"assistant\",\"content\":\"echo: after forgetting\"},{\"role\":\"user\",\"content\":\"more\"}]" -H "x-session-name: sess-d"
 R=$(title_of "$TID" | jq -R .); check "an adopted chat ignores the session name" ". == [$TITLE]"
 
@@ -203,7 +203,7 @@ DID=$(header x-chat-bridge-chat-name)
 dialog_page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --site fakedialog eval "$1"; }
 dialog_title() { dialog_page "JSON.parse(localStorage.getItem('fakechats'))[0].title + (document.querySelector('.qwen-chat-comp-item-rename-modal') ? ' [dialog open]' : '')"; }
 R=$(printf '%s' "$(header x-chat-bridge-warning)" | jq -R .); check "rename dialog: no warning" '. == [] or .[0] == ""'
-R=$(dialog_title); check "rename dialog: confirmed and closed" ".[0] == \"$DID dlg\""
+R=$(dialog_title); check "rename dialog: confirmed and closed" ".[0] == \"$DID\""
 DCONV=$(chats "?model=fakedialog" | jq -r '.data[0].conversation')
 dialog_page "location.href = '/?names=1'" >/dev/null
 api "/$DCONV" -d '{"metadata":{"title":"retitled by hand"}}' >/dev/null
@@ -534,6 +534,31 @@ upload "and this" stuck.png
 check "an upload that does not finish fails the request" '.[0].error | .code == "prompt_not_accepted" and .prompt_sent == false and (.message | contains("did not finish uploading stuck.png"))'
 R=$(curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -d '{"model":"fakeupload","messages":[{"role":"user","content":"[[sendfail]]"}]}')
 check "a send the page could not do is a refusal, not a timeout" '.[0].error | .code == "prompt_not_accepted" and .prompt_sent == false and (.message | contains("Send failed"))'
+
+# a session (x-session-name, no chat named): one chat and one tracked tab, see doc/DESIGN.md
+own() { ask "" false "$1" -H "x-session-name: planner"; }
+n_tabs() { curl -s "http://127.0.0.1:$CDP/json" | jq '[.[] | select(.type == "page")] | length'; }
+tab_of() { curl -s "http://127.0.0.1:$BRIDGE/v1/tabs" | jq -c '[.data[] | select(.session == "planner")]'; }
+own "[$u1]"
+PID1=$(header x-chat-bridge-chat-id)
+R="\"$(header x-chat-bridge-chat-name)\""; check "a session chat is named by the session" '.[0] == "planner"'
+R=$(title_of "$PID1" | jq -R .); check "and titled with the name alone" '.[0] == "planner"'
+CHATS=$(n_chats)
+own "[$u1,{\"role\":\"assistant\",\"content\":\"not what the page shows\"},$u2]"
+R="\"$(header x-chat-bridge-chat-id)\""; check "a diverging history stays in the chat" ".[0] == \"$PID1\""
+TABS=$(n_tabs)
+curl -s -m 2 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-session-name: planner" -d "{\"model\":\"fakename\",\"messages\":[$u1,$a1,$u2,$a2,{\"role\":\"user\",\"content\":\"[[slow]] dropped\"}]}" >/dev/null
+own "[$u1,$a1,$u2,$a2,{\"role\":\"user\",\"content\":\"instead\"}]"
+check "after an abort the next turn is answered" '.[0].choices[0].message.content == "echo: instead"'
+R="\"$(header x-chat-bridge-chat-id)\""; check "in the same chat" ".[0] == \"$PID1\""
+R=$(n_tabs); check "and the same tab" ".[0] == $TABS"
+R=$(n_chats); check "no chat was added" ".[0] == $CHATS"
+R=$(tab_of); check "the tab is tracked with its session and chat" '.[0] | length == 1 and (.[0].url | contains("'"$PID1"'")) and .[0].alive'
+stop_bridge
+start_bridge
+own "[$u1,$a1,{\"role\":\"user\",\"content\":\"after a restart\"}]"
+R="\"$(header x-chat-bridge-chat-id)\""; check "a restarted bridge keeps the chat" ".[0] == \"$PID1\""
+R=$(tab_of); check "and one record for its tab" '.[0] | length == 1'
 
 # the browser goes away
 kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null

@@ -53,6 +53,7 @@ import { ownBrowser, profilePid } from './browser.js';
 import { extractCalls, fileTools, PAGE_TEXT } from './tool-calls.js';
 import { formatCall, heldPrefix, line, strip } from './history.js';
 import { chatId, idIn, newId, titleFor } from './chat-name.js';
+import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from './tabs.js';
 import { attachmentParts, loadAttachments } from './attachments.js';
 import * as journal from './watch.js';
 import { TextDecoder } from 'textcode';
@@ -277,6 +278,7 @@ const KEY = `e => { const k = e.closest('[data-virtual-list-item-key]')?.getAttr
 /* one Chat per browser tab: owns the CDP session and serializes asks */
 class Chat {
   history = []; /* messages known to be in the open chat */
+  session = null; /* the session this tab belongs to */
   dirty = false; /* anything typed since the page was loaded */
   model = null; /* the model picked on the site (site/model), null = the site's default */
   picked = null; /* the model picked in the page that was loaded last */
@@ -892,6 +894,10 @@ function newTurn(messages, format = 'json') {
    turn, prev, before, count, reply, given, delivered }] */
 const CHATS_DIR = `${getenv('HOME') ?? '.'}/.cache/chat-bridge`;
 const CHATS_FILE = `${CHATS_DIR}/chats.json`;
+const TABS_DIR = `${CHATS_DIR}/tabs`;
+
+/* the name a session goes by: its chat's id and title */
+const sessionName = label => String(label ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || null;
 
 /* a file's content is replaced at once, never half written */
 function replaceFile(path, text) {
@@ -975,15 +981,16 @@ function chatRef(site, url) {
    cb-xxxxxx plus `label`, the session's name, else the session; a title made here follows a changed name.
    A rename that did not stick is tried again after the next reply, three times at most.
    `patch` is merged into the record. Returns { rec, warning } */
-async function recordChat(site, name, chat, { session = null, label = null, noRename = false, conv = null, patch = {} } = {}) {
+async function recordChat(site, name, chat, { session = null, label = null, own = null, noRename = false, conv = null, patch = {} } = {}) {
   const { href } = await chat.pageState();
   if(!isChatUrl(site, href)) return { rec: null };
 
   const match = c => (conv && convId(c) == conv) || sameChat(name, href)(c);
-  let rec = upsert(match, { ...patch, url: href, site: name }, { session, ...(conv ? { conv } : {}) });
+  let rec = upsert(match, { ...patch, url: href, site: name }, { session, ...(conv ? { conv } : {}), ...(own ? { id: own } : {}) });
   let warning;
   const id = recordId(rec),
-    made = !rec.title || rec.title == id || rec.title == titleFor(id, rec.label ?? rec.session),
+    /* also the `cb-xxxxxx name` titles made before 2026-12-28 */
+    made = !rec.title || rec.title == id || rec.title == titleFor(id, rec.label ?? rec.session) || rec.title.startsWith(`${id} `),
     title = made ? titleFor(id, label ?? rec.label ?? rec.session ?? session) : rec.title;
 
   if(label) rec = upsert(match, { label });
@@ -1388,6 +1395,54 @@ class Bridge {
     return Object.entries(ACTIVE).find(([, s]) => s.host == host);
   }
 
+  /* the browser a tab record belongs to */
+  browserKey() {
+    return `${this.o.host}:${this.o.port}`;
+  }
+
+  /* writes down which chat the tab of `chat` shows, for which session, see doc/DESIGN.md "Sessions, chats and tabs" */
+  async track(chat, name) {
+    if(!chat.targetId || chat.cdp.closed) return;
+    try {
+      const { href } = await chat.pageState();
+      saveTab(TABS_DIR, { browser: this.browserKey(), target: chat.targetId, site: name, session: chat.session, url: href ?? null, pid: ownPid() });
+    } catch(e) {
+      console.log(`chat-bridge: tab not noted: ${e.message}`);
+    }
+  }
+
+  /* the tab of a session, busy on return: the one it has, else the recorded one or one showing its chat, else a free
+     or new one. It does not count against --max */
+  async acquireSession(name, url, session) {
+    if(!this.pool.has(name)) this.pool.set(name, []);
+    const pool = this.pool.get(name);
+    for(;;) {
+      for(let i = pool.length; i-- > 0; ) if(pool[i].cdp.closed) pool.splice(i, 1);
+      let chat = pool.find(c => c.session == session);
+      if(chat?.busy) {
+        await new Promise(r => this.waiters.push(r));
+        continue;
+      }
+      if(!chat) {
+        const pages = await this.tabs();
+        const records = reconcile(TABS_DIR, this.browserKey(), pages);
+        const target = sessionTab({ records, pages, site: name, session, url, pid: ownPid() });
+        chat = pool.find(c => !c.busy && !c.session && (target ? c.targetId == target : !c.boundUrl));
+        if(!chat) {
+          if(target) {
+            chat = await this.attach(pages.find(p => p.id == target), ACTIVE[name]);
+            chat.targetId = target;
+          } else chat = await this.open(name);
+          pool.push(chat);
+        }
+      }
+      chat.session = session;
+      chat.busy = true;
+      await this.track(chat, name);
+      return chat;
+    }
+  }
+
   async attach(tab, site) {
     const cdp = new CDP();
     await cdp.open(this.ws(tab.webSocketDebuggerUrl));
@@ -1427,6 +1482,7 @@ class Bridge {
   async #open(name) {
     if(!this.o.newTabs) {
       const owned = new Set([...this.pool.values()].flat().map(c => c.targetId));
+      for(const r of loadTabs(TABS_DIR)) if(r.browser == this.browserKey() && r.pid != ownPid() && alive(r.pid)) owned.add(r.target);
       const spare = (await this.tabs()).find(t => !owned.has(t.id) && BLANK_RE.test(t.url));
       if(spare) {
         const chat = await this.attach(spare, ACTIVE[name]);
@@ -1451,19 +1507,21 @@ class Bridge {
   /* a free chat for the request: one already holding its history, else
      any idle one (reset to a fresh chat), else a new tab up to --max,
      else wait for one to be released */
-  async acquire(name, messages, model = null, url = null) {
+  async acquire(name, messages, model = null, url = null, session = null) {
     if(!ACTIVE[name]) throw new Error(`unknown model, use one of: ${Object.keys(ACTIVE).join(', ')}`);
+    if(session) return this.acquireSession(name, url, session);
     const drafts = new Set(); /* tabs left alone, a person typed there */
     for(;;) {
       if(!this.pool.has(name)) this.pool.set(name, []);
       const pool = this.pool.get(name); /* same array throughout, open() awaits */
       for(let i = pool.length; i-- > 0; ) if(pool[i].cdp.closed) pool.splice(i, 1);
-      const free = pool.filter(c => !c.busy && !drafts.has(c));
+      /* the tab of a session serves only a request for its chat */
+      const free = pool.filter(c => !c.busy && !drafts.has(c) && (!c.session || (url && c.boundUrl && chatKey(name, c.boundUrl) == chatKey(name, url))));
       /* the chat holding the history, else an idle one that already has the model, else any idle one; a tab holding
          a named chat only when no other can be had */
       const plain = free.filter(c => !c.boundUrl);
       let chat = url ? (free.find(c => c.boundUrl && chatKey(name, c.boundUrl) == chatKey(name, url)) ?? plain[0]) : (plain.find(c => c.continues(messages, model)) ?? plain.find(c => c.model === model) ?? plain[0]);
-      if(!chat && pool.length + (this.opening.get(name) ?? 0) < this.o.max) {
+      if(!chat && pool.filter(c => !c.session).length + (this.opening.get(name) ?? 0) < this.o.max) {
         this.opening.set(name, (this.opening.get(name) ?? 0) + 1);
         try {
           chat = await this.open(name);
@@ -1471,6 +1529,7 @@ class Bridge {
           this.opening.set(name, this.opening.get(name) - 1);
         }
         pool.push(chat);
+        await this.track(chat, name);
       }
       chat ??= free[0];
       if(chat) {
@@ -1496,13 +1555,17 @@ class Bridge {
   /* close a tab the bridge created; a borrowed one goes back to blank */
   async dispose(chat) {
     if(await chat.hasDraft()) return; /* the tab stays, with what was typed into it */
-    if(chat.borrowed) await chat.cdp.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+    if(chat.borrowed) {
+      dropTab(TABS_DIR, chat.targetId);
+      await chat.cdp.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+    }
     else await this.closeTab(chat);
   }
 
   /* closes a tab of the bridge, never the browser's last one (an attached browser would end with it): that one goes
      blank. One at a time, so two closings do not both see the other's tab */
   closeTab(chat) {
+    if(chat.targetId) dropTab(TABS_DIR, chat.targetId);
     return (this.#closing = this.#closing.then(async () => {
       const others = await this.tabs().then(l => l.some(t => t.id != chat.targetId && !this.#gone.has(t.id)), () => true);
       if(others) {
@@ -1838,6 +1901,9 @@ function limiter(body) {
   limit.hold = Math.max(0, ...stops.map(x => x.length - 1)); /* a stop string may arrive split over two polls */
   return limit;
 }
+
+/* the tracked tabs: what each shows, for which session, and whether its bridge still runs */
+const tabTable = list => list.map(({ target, site, session, url, pid, at }) => ({ target, site, session, url, pid, alive: alive(pid), at }));
 
 /* a record as GET /v1/chats lists it */
 const listed = r => ({ id: recordId(r), conversation: convId(r), model: r.model ?? r.site, site: r.site, title: r.title ?? null, url: r.url ?? null, created: r.created, session: r.session ?? null, renamed: !!r.renamed, ...(r.why ? { why: r.why } : {}) });
@@ -2198,10 +2264,15 @@ function completions(bridge) {
     }
 
     let chat, gen, full, fresh, bound, turn, plan, unlock;
+    /* the session of a request that names no chat: it has one chat and one tab */
+    const session = req.headers.get('x-chat-bridge-chat') ? null : sessionName(ctx.label);
     let ref = null; /* { id, url } of the chat, for error.chat and the headers */
     let designator = null; /* cb-xxxxxx of the recorded chat */
     const release = () => {
-      if(chat) bridge.release(chat);
+      if(chat) {
+        const held = chat;
+        bridge.track(held, name).finally(() => bridge.release(held));
+      }
       unlock?.();
       chat = unlock = null;
     };
@@ -2223,10 +2294,11 @@ function completions(bridge) {
       try {
         /* a new chat gets its address a moment after the first prompt */
         if(bound?.fresh && chat.sent) for(let i = 0; i < 33 && !chatRef(ACTIVE[name], (await chat.pageState()).href); i++) await sleep(300);
-        const { rec, warning } = await recordChat(ACTIVE[name], name, chat, { session: ctx.session, label: ctx.label, noRename: bridge.o.noRename, conv: bound?.conv, patch });
+        const { rec, warning } = await recordChat(ACTIVE[name], name, chat, { session: ctx.session, label: session ?? ctx.label, own: session, noRename: bridge.o.noRename, conv: bound?.conv, patch });
         ref = chatRef(ACTIVE[name], rec?.url) ?? ref;
         if(rec) designator = recordId(rec);
         if(bound && rec) chat.boundUrl = rec.url;
+        await bridge.track(chat, name);
         let turns;
         if(rec && !msg && chat.sent) withJournal(convId(rec), j => ({ save: true, value: journal.typed(j, ownText('user', full)) }));
         if(rec && msg) {
@@ -2246,7 +2318,7 @@ function completions(bridge) {
       try {
         const { href } = await chat.pageState();
         if(!isChatUrl(ACTIVE[name], href)) return;
-        const rec = upsert(sameChat(name, href), { url: href, site: name });
+        const rec = upsert(sameChat(name, href), { url: href, site: name }, session ? { id: session } : {});
         withJournal(convId(rec), j => ({ save: true, value: journal.typed(j, ownText('user', full)) }));
       } catch(e) {
         console.log(`chat-bridge: prompt not noted: ${e.message}`);
@@ -2254,7 +2326,7 @@ function completions(bridge) {
     };
     const chatHeaders = warning => ({
       ...(bound && ref ? { 'x-chat-bridge-chat-id': ref.id, 'x-chat-bridge-chat-url': ref.url } : {}),
-      ...(designator ? { 'x-chat-bridge-chat-name': designator } : {}),
+      ...(designator ? { 'x-chat-bridge-chat-name': designator.replace(/[^\x20-\x7e]+/g, ' ') } : {}),
       ...(warning ? { 'x-chat-bridge-warning': String(warning).replace(/[^\x20-\x7e]+/g, ' ') } : {}),
     });
 
@@ -2264,16 +2336,40 @@ function completions(bridge) {
         bound = resolveChat(named, name);
         ref = chatRef(ACTIVE[name], bound.url);
         if(!bound.fresh) unlock = await bridge.lock(chatKey(name, bound.url ?? bound.ref));
+      } else if(session) {
+        const own = await bridge.lock(`${name} session ${session}`);
+        unlock = own;
+        const last = loadChats().filter(c => c.site == name && c.id == session && c.url).pop();
+        bound = last ? { url: last.url, ref: last.url, conv: convId(last) } : { fresh: true, url: null };
+        if(last) {
+          ref = chatRef(ACTIVE[name], last.url);
+          const chatLock = await bridge.lock(chatKey(name, last.url));
+          unlock = () => (chatLock(), own());
+        }
+      }
+      /* the client left while the request waited: nothing is typed */
+      if(cancelled) {
+        release();
+        return json({ error: { message: 'the client closed the request' } }, 499);
       }
 
-      chat = await bridge.acquire(name, messages, pick, bound?.url);
+      chat = await bridge.acquire(name, messages, pick, bound?.url, session);
       chat.sent = false;
       chat.phase = 'find';
       current = chat;
 
       let resume, expected, rec;
+      let url = null;
+      if(bound && !bound.fresh)
+        try {
+          url = await chat.openChat(bound.url, bound.ref, pick);
+        } catch(e) {
+          /* the chat of a session was deleted on the site: it gets a new one */
+          if(!session || e.code != 'chat_not_found') throw e;
+          bound = { fresh: true, url: null };
+          ref = null;
+        }
       if(bound && !bound.fresh) {
-        const url = await chat.openChat(bound.url, bound.ref, pick);
         ref = chatRef(ACTIVE[name], url);
         rec = loadChats().find(sameChat(name, url));
         if(rec) bound.conv = convId(rec);
@@ -2286,6 +2382,10 @@ function completions(bridge) {
         if(rec?.turn === turn.prompt && rec.prev === prev && !(rec.delivered && rec.given === prev)) {
           await settledTurns(chat, () => true, 5000);
           resume = { count: rec.count, text: rec.before };
+        } else if(session) {
+          /* an aborted turn may still be answered: type after the site has finished, whatever it shows */
+          await settledTurns(chat, () => true);
+          for(const end = Date.now() + (over.timeout ?? ACTIVE[name].timeout ?? bridge.o.timeout) * 1000; Date.now() < end && (await chat.readReply()).busy; ) await sleep(400);
         } else {
           chat.phase = 'verify';
           await verifyChat(chat, expected, rec, tools);
@@ -2332,7 +2432,7 @@ function completions(bridge) {
         } catch(e) {
           console.log(`chat-bridge: watch journal not brought up to date: ${e.message}`);
         }
-      gen = chat.ask(full, { ...over, files: send, resume, onSend, strict: !!bound });
+      gen = chat.ask(full, { ...over, files: send, resume, onSend, strict: !!bound && !session });
     } catch(e) {
       /* typed text in the box is no failure of the site */
       if(e.code != 'input_busy') bridge.stats.record(name, { ok: false, ms: Date.now() - t0, promptChars: full?.length, kind: e.kind ?? 'error', message: e.message });
@@ -2522,10 +2622,10 @@ function completions(bridge) {
             if(e.code != 'input_busy') chat.history = [];
             done(false, sent, e);
             if(e instanceof SiteRefusal) bridge.refused(name, e);
-            const sent = chat.sent;
+            const typed = chat.sent;
             if(bound) refusedTurn(chat, e, ref?.url);
             if(chat.sent) await record(text, null);
-            else if(sent) await noteTyped();
+            else if(typed) await noteTyped();
             emit(`data: ${JSON.stringify(failure(e, { chat, ref }).body)}\n\n`);
           }
           release();
@@ -2644,6 +2744,11 @@ async function main() {
     return;
   }
 
+  if(cmd == 'tabs') {
+    for(const t of tabTable(loadTabs(TABS_DIR))) console.log(`${t.site}\t${t.session ?? '-'}\t${t.url ?? '-'}\t${t.target}\tpid ${t.pid}${t.alive ? '' : ' (gone)'}`);
+    return;
+  }
+
   if(cmd == 'check') {
     /* asks the running bridge (tabs it holds are busy for it, and its stats are the ones that count) */
     const r = await fetch(`http://127.0.0.1:${o.listen}/v1/check`, { method: 'POST', body: JSON.stringify(o.rest.length > 1 ? { site: o.rest.slice(1) } : {}) }).catch(() => null);
@@ -2679,6 +2784,7 @@ async function main() {
           if(path == '/usage') return json(bridge.usage());
           if(path == '/providers') return json(bridge.providers());
           if(path == '/quota-forecast') return json(bridge.forecast());
+          if(path == '/tabs') return json({ object: 'list', data: tabTable(loadTabs(TABS_DIR)) });
           if(path == '/health') return json({ status: 'ok', source: 'chat-bridge', ready: bridge.providers().providers.filter(p => p.status == 'healthy').length, browser: bridge.browserStatus() });
           if(path == '/chat/completions' && req.method == 'POST') return handle(req);
           if(path == '/check' && req.method == 'POST') {

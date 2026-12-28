@@ -8,6 +8,7 @@
     qjsm chat-bridge.js [options] eval "expr"      raw Runtime.evaluate
     qjsm chat-bridge.js list                       list page tabs
     qjsm chat-bridge.js chats [forget [site]]      list (or drop the records of) the bridge's chats
+    qjsm chat-bridge.js tabs                       which tab has which session's chat
     qjsm chat-bridge.js check [site...]            selector self-test of the running bridge
 
 | option | default | meaning |

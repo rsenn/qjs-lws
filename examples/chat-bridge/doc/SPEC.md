@@ -7,6 +7,7 @@
 | method, path | behaviour |
 |---|---|
 | `GET /v1/models` | one entry per active site, `owned_by: "chat-bridge"`, in the shape of a freellmapi entry: `name`, `context_window` and `context_length` (only where the window is known), `execution_status` (`ready`, `exhausted` on cooldown, `needsKey` when the billing guard or a login blocks it), `supported_parameters`, `capabilities` (`tools`, `vision`, `reasoning`, `stream`), plus `available`, `billing`, `max_prompt_chars` and, while unavailable, `unavailable` (kind) and `resets_at` |
+| `GET /v1/tabs` | the tracked tabs: target, site, session, chat url, owning bridge (`alive`) |
 | `GET /v1/usage` | the month's ledger as a freellmapi gateway shapes it (`object: "usage"`, `requests`, `tokens` estimated, `byPlatform` per site, `resetsAt`), plus `source: "chat-bridge"` |
 | `GET /v1/providers` | health per site: `status` (`healthy`, `rate_limited`, `logged_out`, `billing_guard`), `keys: 1`, `resume_at`, `requests_remaining_pct` (once a budget is learned), `last_error`, `tabs`, `median_ms`, `success_rate`; `counts` per status |
 | `GET /v1/quota-forecast` | a pool per site whose budget was learned (limit, used, remaining, `reset_at`, `low_balance`) |

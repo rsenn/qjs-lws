@@ -1,5 +1,19 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* tabs.js, test-tabs.js: New. One record per browser tab (site,
+	session, chat address, owning process) and the choice of the tab a
+	session goes into.
+	* chat-bridge.js (sessionName, Bridge acquireSession, track,
+	completions, recordChat): a request with x-session-name and no
+	x-chat-bridge-chat keeps one chat and tab per session, also after an
+	abort or a restart. New `tabs` command and GET /v1/tabs. The streaming
+	error path no longer reads `sent` before its declaration.
+	* chat-name.js (titleFor): the title is the plain session name.
+	* test/bind.sh, test/probe.js, test-chat-name.js: expect that, and
+	check the session chats.
+	* doc/DESIGN.md, doc/HACKING.md, doc/SPEC.md, doc/USAGE.md, INDEX.md:
+	describe it.
+
 	* BUGS: abort-drops-tab-chat, stream-error-leaves-tab-busy, new.
 
 	* BUGS: second-message-never-typed, new.

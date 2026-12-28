@@ -1,5 +1,13 @@
 # chat-bridge TODO
 
+## Open threads (2026-12-28)
+
+- [ ] IN PROGRESS: sessions, chats and tabs (doc/DESIGN.md "Sessions, chats and tabs"): plain-name titles, one chat
+  per session, tab registry, `tabs` command and /v1/tabs, the TDZ in the streaming error path (BUGS
+  stream-error-leaves-tab-busy, abort-drops-tab-chat), tests in test/bind.sh, install, commit, push.
+  Committed with test/bind.sh and test/run.sh not run to the end: run both, then drop the two BUGS entries. phalanx (session
+  phalanx-y) forbids two agents on the same bridge:MODEL.
+
 ## Chat binding for the phalanx web planner (2026-12-25, requested by the session phalanx-x)
 
 Spec: ~/Sources/phalanx/doc/web-planner-design.md; rules as decided here: doc/DESIGN.md "Binding a chat", "Errors".

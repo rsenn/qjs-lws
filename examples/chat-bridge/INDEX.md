@@ -18,6 +18,7 @@ Task -> files:
 - add or repair a site: chat-bridge.js (`SITES`), doc/SPEC.md "Site table entry", doc/PROVIDERS.md, selftest.js
 - tool calls not recognised: tool-calls.js, test-tool-calls.js, doc/DEEPSEEK-TOOLCALL.md
 - wrong tab or replay: history.js, test-history.js
+- which tab holds which session's chat: tabs.js, test-tabs.js, doc/DESIGN.md "Sessions, chats and tabs"
 - rename, delete, pin chats: chats.js, chat-name.js, test/test-chats.js
 - watching a chat (conversations API): watch.js, test-watch.js, doc/PLANNER.md
 - attachments: attachments.js, test-attachments.js
@@ -35,6 +36,7 @@ browser.js 85 - start or reuse the own Chrome
 attachments.js 67 - file parts of OpenAI messages
 history.js 54 - does a tab already hold a request
 chat-name.js 25 - designator of a chat in the sidebar
+tabs.js 84 - which tab has which session\'s chat
 test/run.sh 82 - main test: bridge, fake site, headless Chrome
 test/probe.js 329 - the checks run.sh makes against the bridge
 test/bind.sh 550 - named chats, errors, conversations

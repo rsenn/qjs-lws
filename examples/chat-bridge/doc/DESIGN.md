@@ -136,9 +136,9 @@ A chat the bridge creates is renamed in the site's sidebar to a **designator** t
 the bridge and ollama-repl all point at the same chat without guessing from its first prompt (the sites title a chat
 after its first reply, so two chats look alike):
 
-- The title is `cb-<6 hex> <session name>`: the designator first (a narrow sidebar cuts the end), then the
-  `x-session-name` of the request, else its `x-session-id`, at most 24 characters. `cb-a3f9d2 qjs-lws`. The name is what
-  a person calls the session; `x-session-id` stays the key for routing and records, and need not be readable.
+- The title is the plain session name, at most 60 characters: the `x-session-name` of the request, else its
+  `x-session-id`. `qjs-lws`. A request with neither gets the designator `cb-<6 hex>`. The name is what a person calls
+  the session, and phalanx keeps it unique; `x-session-id` stays the key for routing.
 - A title the bridge made follows the session name: a chat named without one, or whose session was renamed, is renamed
   after its next reply. A title a client set (`/v1/conversations`) and the title of an adopted chat are left alone.
 - The rename runs once the first reply of a new chat is complete (the site titles the chat after that reply and would
@@ -153,9 +153,28 @@ after its first reply, so two chats look alike):
   `chat-bridge.js chats` prints id, title and url, and `GET /v1/chats` returns the records, so a client finds the chat
   of a session by its id or session without parsing a sidebar. Sites without a `rename` entry in their definition are
   only recorded. `--no-rename` turns the rename off.
-- After a restart of the bridge a recorded chat is continued only by naming it (see [Binding a chat](DESIGN.md#binding-a-chat-decided-2026-12-25));
-  without the header the next request starts a new chat, since the history is not kept. Chats of the other sites are
-  not renamed.
+- After a restart of the bridge the chat of a session is found by its name (next section). Any other recorded chat
+  is continued only by naming it (see [Binding a chat](DESIGN.md#binding-a-chat-decided-2026-12-25)), since the
+  history is not kept. Chats of the other sites are not renamed.
+
+### Sessions, chats and tabs (decided 2026-12-28)
+
+A request with `x-session-name` and no `x-chat-bridge-chat` belongs to a session. The name alone is the key, per site:
+it is the chat's title and id (no `cb-` prefix, no hash). This replaces the history match for such requests.
+
+- **One session, one chat.** The first request starts it, every later one goes into it, also after an abort, a failed
+  reply, a diverging history or a restart of the bridge. Only what follows the last assistant message is typed.
+  Before typing, the bridge waits for the site to stop generating; it does not compare the reply on the page. A chat
+  that no longer exists on the site is replaced by a new one. Why: the history match lost the chat on every abort.
+- **The tab of a session is tracked at all times.** Which tab (CDP target) has which chat open, for which session and
+  owned by which bridge process is written to `tabs/TARGET.json` beside `chats.json` (one file per tab, so bridges do
+  not overwrite each other) on every change: claim, navigation, chat address known, close.
+- **The browser is the truth.** Records of tabs that are gone are dropped, the address is read from the tab.
+- **Choosing a tab:** the session's recorded tab, else a tab already showing its chat, else a free one, else a new
+  one. A tab owned by another live bridge is never taken; the tab of a session is given to nobody else and does not
+  count against `--max`. A tab that was navigated elsewhere goes back to the session's chat.
+- `chat-bridge.js tabs` and `GET /v1/tabs` show the table.
+- A request without `x-session-name` is matched by its history as before: an abort there still starts a new chat.
 
 ### Binding a chat (decided 2026-12-25)
 
@@ -173,7 +192,8 @@ another site, are refused (400 `invalid_chat`).
 - the answer names the chat: headers `x-chat-bridge-chat-id` and `-url`; a streamed answer also carries
   `chat_bridge: { chat: { id, url }, warning }` in its last data chunk, since the address may not exist yet when the
   headers go out. A failed rename or record is a warning (`x-chat-bridge-warning`), not an error
-- `x-chat-bridge-chat-name` is the chat's designator (`cb-a3f9d2`), sent once the chat is recorded, bound or not
+- `x-chat-bridge-chat-name` is the chat's name (the session name, else the designator `cb-a3f9d2`), sent once the
+  chat is recorded, bound or not
 - saved per chat in `chats.json`: address, site model, and the last turn with the reply before and after it
   (plain text)
 - a prompt the site refused (`prompt_not_accepted`, `rate_limit_exceeded`, login) is reported with `prompt_sent:

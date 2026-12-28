@@ -211,7 +211,8 @@ it).
 | `chat-bridge.js` | the program: sites, CDP, `Chat`, `Stats`, `Bridge`, the completions handler, the CLI |
 | `tool-calls.js` | `extractCalls()`: tool calls out of reply text (JSON and Qwen XML) |
 | `history.js` | `line()` / `formatCall()` (a message as typed text), `heldPrefix()` (does a chat hold the start of a request) |
-| `chat-name.js` | designators `cb-xxxxxx`: `newId`, `titleFor`, `idIn`, `chatId` |
+| `chat-name.js` | chat names and designators `cb-xxxxxx`: `newId`, `titleFor`, `idIn`, `chatId` |
+| `tabs.js` | tab records (`tabs/TARGET.json`): `loadTabs`, `saveTab`, `dropTab`, `reconcile`, `sessionTab` |
 | `browser.js` | `ownBrowser()`: the bridge's browser, found by its profile's lock or started |
 | `watch.js` | the journal of a watched chat: turn ids, cursors, comparing the page with it |
 | `chats.js` | `Chats`: list, select, create, rename, delete the chats of a site in its sidebar |
@@ -680,8 +681,7 @@ findable, `recordChat()` runs after each reply: once the chat has its own URL
 (not the home page) it is appended to `chats.json` with a designator `cb-xxxxxx`
 (`newId()`, sent back as `x-chat-bridge-chat-name`), and, for sites with a `rename` entry (and unless `--no-rename`),
 renamed in the sidebar to `titleFor(id, label)` (label: `x-session-name`, else
-`x-session-id`; the designator first,
-because a narrow sidebar cuts the end of a title). A rename that did not stick
+`x-session-id`; the plain name, without the designator). The id of a session's record is the session name. A rename that did not stick
 is retried after later replies, three times at most.
 
 `chats.js` (`Chats`) is the module for working on those chats independently of
@@ -737,7 +737,7 @@ refused without `--allow-paid`), `auto: false` (never picked by `auto`),
 `x-chat-bridge-conversation` (sticky routing, designator title),
 `x-chat-bridge-timeout`, `x-chat-bridge-idle`, `x-chat-bridge-tool-format`,
 `x-chat-bridge-force`, `x-chat-bridge-chat` (`new`, id or URL),
-`x-chat-bridge-input-wait`, `x-session-name` (title of the chat).
+`x-chat-bridge-input-wait`, `x-session-name` (the session: its chat and title, DESIGN.md "Sessions, chats and tabs").
 
 **Response headers set**: `x-routed-via` (`site/model`), `x-request-id`,
 `x-response-ms`, `x-chat-bridge-context`, `x-fallback-attempts`,

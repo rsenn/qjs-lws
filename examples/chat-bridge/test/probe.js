@@ -195,7 +195,7 @@ await check('a new chat is renamed to a designator in the sidebar and recorded',
   const mine = chats.data.filter(c => c.site == 'fakename');
   expect(mine.length == 1, 'records: ' + JSON.stringify(chats.data));
   expect(mine[0].renamed === true, 'not renamed: ' + (mine[0].why ?? JSON.stringify(mine[0])));
-  expect(/^cb-[0-9a-f]{6} sess-1$/.test(mine[0].title), 'title ' + mine[0].title);
+  expect(mine[0].title == 'sess-1', 'title ' + mine[0].title);
 
   /* the next turn of the same conversation goes into the same chat: no new record, the title stays */
   const r2 = await call({ model: 'fakename', messages: [{ role: 'user', content: '[[pong]]' }, { role: 'assistant', content: 'pong' }, { role: 'user', content: '[[pong]]' }] }, hdr);
