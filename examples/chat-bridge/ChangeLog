@@ -1,5 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* doc/LOGGING.md: how to implement it, portable to node and bun.
+
 	* doc/LOGGING.md: New. Plan for basic logging in serve mode.
 
 	* tabs.js, test-tabs.js: New. One record per browser tab (site,
