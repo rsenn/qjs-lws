@@ -536,12 +536,13 @@ R=$(curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -d '{"model":"f
 check "a send the page could not do is a refusal, not a timeout" '.[0].error | .code == "prompt_not_accepted" and .prompt_sent == false and (.message | contains("Send failed"))'
 
 # a session (x-session-name, no chat named): one chat and one tracked tab, see doc/DESIGN.md
+# the fake sidebar does not scroll: with the chats of the checks above, a new entry's menu is off the page
+page "localStorage.removeItem('fakechats')" >/dev/null
 own() { ask "" false "$1" -H "x-session-name: planner"; }
 n_tabs() { curl -s "http://127.0.0.1:$CDP/json" | jq '[.[] | select(.type == "page")] | length'; }
 tab_of() { curl -s "http://127.0.0.1:$BRIDGE/v1/tabs" | jq -c '[.data[] | select(.session == "planner")]'; }
 own "[$u1]"
 PID1=$(header x-chat-bridge-chat-id)
-echo "DBG $(header x-chat-bridge-warning)"
 R="\"$(header x-chat-bridge-chat-name)\""; check "a session chat is named by the session" '.[0] == "planner"'
 R=$(title_of "$PID1" | jq -R .); check "and titled with the name alone" '.[0] == "planner"'
 CHATS=$(n_chats)

@@ -1,5 +1,9 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* test/bind.sh: clear the fake sidebar before the session checks, a long
+	one puts the rename menu off the page.
+	* BUGS: run-sh-repl-path-gone, new.
+
 	* chat-bridge.js (Chat.findChat, Bridge.takeIdle): New.
 	(Bridge.acquireSession, completions, Bridge.dispose, Bridge.closeTab):
 	a session without a record resumes the chat titled with its name from

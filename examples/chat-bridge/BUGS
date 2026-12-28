@@ -35,3 +35,7 @@
 - stream-error-leaves-tab-busy (chat-bridge.js:2523): in the streaming path the catch block reads sent before its own const sent = chat.sent, a ReferenceError, so release() never runs, the tab stays busy and the next request opens another one. the error was confirmed with the same scoping in a small qjsm script
 
     stream a request and let the site fail after the first reply text
+
+- run-sh-repl-path-gone (test/run.sh:67): the last check runs ollama-repl from a path that no longer exists (/home/roman/Sources/ollama-repl/repl.js), so run.sh ends with "the harness does not read the bridge" and rc 1.
+
+    bash test/run.sh
