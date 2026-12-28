@@ -25,3 +25,7 @@
 - libwebsockets-not-rebuilt-after-patch (cmake/BuildLibwebsockets.cmake:637): the library is an ExternalProject that ignores source changes, so a new patch is applied but not compiled in an existing build directory. the module then links the old library with the new headers: silently old behaviour, or an undefined symbol at load as seen with lws_http_get_raw_uri.
 
         // cmake --build build/x86_64-linux-gnu/libwebsockets rebuilds it by hand
+
+- building-doc-stale (doc/building.md:135): the doc names examples/ollama-repl, which moved to its own repository, and lists the options USE_CURL, BUILD_CURL and BUILD_MINIMAL_EXAMPLES, which CMakeLists.txt does not define.
+
+    not reproducible in js, documentation only
