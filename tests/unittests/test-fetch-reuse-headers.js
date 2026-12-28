@@ -1,6 +1,6 @@
 /**
  * Each fetch() on a reused connection has the headers of its own response,
- * over HTTP/2 and HTTP/1.1. See doc/js/fetch-connections.md.
+ * over HTTP/2 and HTTP/1.1, and goes out over the protocol asked for. See doc/js/fetch-connections.md.
  */
 import { exit, getenv, open } from 'std';
 import { mkdir, remove } from 'os';
@@ -57,6 +57,36 @@ async function check(name, port, extra) {
   ctx.destroy();
 }
 
+/* h2: false after h2 requests, also from a lane that served another origin in between */
+async function checkProtocol(port) {
+  const seen = [];
+  const ctx = createContext({
+    port,
+    vhostName: 'localhost',
+    tls: { cert, key },
+    options: LWS_SERVER_OPTION_DO_SSL_GLOBAL_INIT,
+    mounts: [{ mountpoint: '/', origin: dir, def: 'a.txt', originProtocol: LWSMPRO_FILE }],
+    protocols: [
+      {
+        name: 'http',
+        onFilterHttpConnection(wsi) {
+          seen.push(wsi.h2 ? 'h2' : 'http/1.1');
+        },
+      },
+    ],
+  });
+
+  for(const [host, extra] of [['127.0.0.1'], ['localhost'], ['127.0.0.1', { h2: false }], ['127.0.0.1']]) {
+    const r = await fetch(`https://${host}:${port}/a.txt`, { sslConnection: allow, ...extra });
+
+    assertEquals('body of a.txt', await r.text(), `body from ${host}`);
+  }
+
+  assertEquals('h2 h2 http/1.1 h2', seen.join(' '), 'protocol of each request');
+  ctx.destroy();
+}
+
+await checkProtocol(30773);
 await check('h2', 30771, {});
 await check('http/1.1', 30772, { alpn: 'http/1.1' });
 

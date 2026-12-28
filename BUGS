@@ -43,10 +43,6 @@
 
         // fetch(url + '/x?' + 'q'.repeat(5000))
 
-- fetch-h2-false-reuses-h2 (lib/fetch.js:125): a fetch() with h2: false goes out over an h2 connection an earlier fetch() to the same origin left open, since lanes are picked by origin only. seen with wsi.h2 on a local server.
-
-        await fetch(url); await fetch(url, { h2: false }); // second request is h2
-
 - fetch-serve-h2-reuse-dropped (lib/serve.js, lib/fetch.js, cause not looked into): a second fetch() on an open h2 connection to a tls serve() ends in "dropped" and is retried on a new connection.
 
         const s = serve({ port: 0, tls: true, fetch: () => new Response('ok') }); // fetch s.url twice

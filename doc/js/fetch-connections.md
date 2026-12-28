@@ -28,8 +28,12 @@ request (a "lane"), chosen with `clientConnect({ vhost })`:
 
 - a lane carries one request at a time; a free lane last used for the same
   origin is preferred, a new one is made when none is free
+- a lane keeps the protocol of its first request (`h2`, `alpn`, `http1`) and
+  serves only requests of the same one: a free lane may still hold a
+  connection to any origin it served, and `h2: false` must not go out over an
+  h2 connection
 - there is no cap: a cap would make requests wait (T1), so the number of
-  connections is the peak number of concurrent requests (T3)
+  connections is the peak number of concurrent requests (T3), per protocol
 - HTTP/2 gets no special case: requests are not multiplexed, because streams
   sharing a connection end each other (`BUGS`, h2-client-streams-close-together)
 - abort and `body.cancel()` close the connection of their own request only

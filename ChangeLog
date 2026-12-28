@@ -1,5 +1,11 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/fetch.js (lease, newLane, fetchOnce): give each lane of the pool a
+	fixed protocol, so fetch() with h2: false does not go out over an h2
+	connection an earlier request left open.
+	tests/unittests/test-fetch-reuse-headers.js: check it.
+	doc/js/fetch-connections.md, BUGS: follow.
+
 	* lws-protocol.c (lwsjs_callback_protocol): read a client's response headers
 	anew at CLIENT_FILTER_PRE_ESTABLISH and ESTABLISHED_CLIENT_HTTP. A
 	stream queued on an open h2 connection reports the latter twice, first
