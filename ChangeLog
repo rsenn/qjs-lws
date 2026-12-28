@@ -1,5 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CMakeLists.txt (install_example chat-bridge): install instance.js.
+
 	* CMakeLists.txt: install examples/chat-bridge/tabs.js.
 
 	* INDEX.md: New. Jump targets, task lines and all C sources.

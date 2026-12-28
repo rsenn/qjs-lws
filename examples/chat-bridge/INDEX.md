@@ -19,6 +19,7 @@ Task -> files:
 - tool calls not recognised: tool-calls.js, test-tool-calls.js, doc/DEEPSEEK-TOOLCALL.md
 - wrong tab or replay: history.js, test-history.js
 - which tab holds which session's chat: tabs.js, test-tabs.js, doc/DESIGN.md "Sessions, chats and tabs"
+- one running bridge, send/read/eval through it: instance.js, chat-bridge.js command(), test/instance.sh
 - rename, delete, pin chats: chats.js, chat-name.js, test/test-chats.js
 - watching a chat (conversations API): watch.js, test-watch.js, doc/PLANNER.md
 - attachments: attachments.js, test-attachments.js
@@ -40,6 +41,8 @@ history.js 54 - does a tab already hold a request
 chat-name.js 25 - designator of a chat in the sidebar
 tabs.js 84 - which tab has which session\'s chat
 restart.js 29 - restart in place on SIGUSR1
+instance.js 60 - the bridge that already runs: build time, port, requests
+test/instance.sh - second serve, older one restarted, commands through it
 test/run.sh 82 - main test: bridge, fake site, headless Chrome
 test/probe.js 329 - the checks run.sh makes against the bridge
 test/bind.sh 550 - named chats, errors, conversations

@@ -368,6 +368,25 @@ presses Enter. Still, three guards keep it that way.
   pricing, subscribe, upgrade, payment, purchase or plans path, the request
   fails with 402 `payment_page_reached` and the site cools down for 5 minutes.
 
+## One running bridge (decided 2026-12-28)
+
+`serve` asks its `--listen` port (not 0) for a running bridge before it starts: `GET /v1/version` answers
+`{ source, build, pid, browser }`. `build` is the newest modification time of the bridge's own `.js` files, read at
+start (an install sets it to the install time).
+
+- The running one is older: it is asked to restart in place (`POST /v1/restart`, as SIGUSR1) and the new command
+  exits 0. It keeps its PID, options and parent, and reads its own path again. Why: whoever started it keeps it.
+- Same or newer: the new command says so and exits 0.
+- A bridge without `/v1/version` is only reported (exit 1).
+
+`send`, `read` and `eval` go to a running bridge (`POST /v1/command`) instead of CDP, so one process drives the
+tabs. The port is `--listen`, else that of the last `serve` (`~/.cache/chat-bridge/serve.json`), else 8089. A
+`--port`, `--host` or `--profile` that is not the running bridge's browser keeps the command on CDP. `--idle` and
+`--timeout` are passed on.
+
+`/v1/restart` and `/v1/command` need the header `x-chat-bridge-cli` and refuse an `Origin`: `eval` runs script in
+logged-in sessions, and a web page must not reach it.
+
 ## Restart on SIGUSR1 (decided 2026-12-28)
 
 `serve` restarts itself on SIGUSR1, so that a newly installed version runs without the parent noticing: the process

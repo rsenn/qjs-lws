@@ -6,6 +6,17 @@
 	nothing the awk and seq of shish lack.
 	* BUGS: remove test-bind-shish-awk-fs, fixed in shish.
 
+	* instance.js: New.
+	* chat-bridge.js (main): serve finds a bridge already on its port through
+	GET /v1/version; an older one is told to restart, so that only one serves
+	and it runs the current code. send, read and eval go to a running bridge.
+	* chat-bridge.js (command): New. POST /v1/command and /v1/restart, which
+	refuse requests a web page could make.
+	* test/instance.sh: New.
+	* restart.js (restart): ignore SIGPROF across the exec, a profiling
+	libquickjs killed the restarted process.
+	* ../../CMakeLists.txt: install instance.js.
+
 	* chat-bridge.js (completions): x-chat-bridge-chat: new with
 	x-session-name starts the session over: the new chat is named after it
 	and is its chat from then on, so a client can decline resuming.

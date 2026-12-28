@@ -2,6 +2,9 @@
 
 ## Open threads (2026-12-28)
 
+- [x] one running bridge (doc/DESIGN.md "One running bridge"): test/instance.sh.
+- [x] chat=new starts a session over (requested by phalanx-y): d5d7609, live.
+
 - [ ] IN PROGRESS: restart on SIGUSR1 (doc/DESIGN.md "Restart on SIGUSR1"): restart.js, test-restart.js,
   test/bind.sh; then install. After it: the input_held failure of b5a21b2 in test/bind.sh, then split chat-bridge.js
   (errors.js, chat.js, stats.js, bridge.js, conversations.js, completions.js with move-function.js).
