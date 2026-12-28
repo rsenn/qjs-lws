@@ -105,6 +105,9 @@ function add(className, content) {
 /* ?names=1: a site that gives a chat its own address after the first prompt and lists it in a sidebar, where a
    person renames it: hover the entry, "...", Rename, type, Enter (what the bridge does to put its designator in) */
 const names = new URLSearchParams(location.search).get('names') || location.pathname.startsWith('/c/');
+/* served as 127.0.0.6: like qwen and deepseek, the sidebar and the menu come late, and Rename opens a dialog whose
+   textarea is not focused and is saved by "Confirm" alone, some time after the click */
+const dialog = location.hostname == '127.0.0.6';
 /* localStorage fakevirtual = 1: like deepseek, only four messages are on the page, those at the scroll position,
    each keyed by its place in the chat. fakevirtual = nokeys: the same without keys, like chatgpt */
 const virtual = !!localStorage.getItem('fakevirtual'),
@@ -158,6 +161,26 @@ if(localStorage.getItem('fakelogin')) {
 const store = () => JSON.parse(localStorage.getItem('fakechats') ?? '[]');
 const save = l => localStorage.setItem('fakechats', JSON.stringify(l));
 
+function askName(c) {
+  const dlg = document.createElement('div');
+  dlg.setAttribute('role', 'dialog');
+  dlg.className = 'rename-dialog';
+  dlg.innerHTML = '<button>×</button><textarea maxlength="100"></textarea><textarea aria-hidden="true" tabindex="-1"></textarea><button>Cancel</button><button class="ok">Confirm</button>';
+  const [close, field, , cancel, ok] = dlg.children;
+  field.value = c.title;
+  document.getElementById('side').appendChild(dlg);
+  close.focus();
+  close.onclick = cancel.onclick = () => dlg.remove();
+  dlg.onkeydown = k => k.key == 'Escape' && dlg.remove();
+  ok.onclick = () => {
+    dlg.remove();
+    setTimeout(() => {
+      save(store().map(x => (x.id == c.id ? { ...x, title: field.value } : x)));
+      sidebar();
+    }, 1500);
+  };
+}
+
 function sidebar(fresh) {
   if(!names) return;
   let side = document.getElementById('side');
@@ -183,7 +206,7 @@ function sidebar(fresh) {
     entry.textContent = c.title;
     side.appendChild(row);
     row.querySelector('.more').onclick = () => {
-      menu.hidden = false;
+      setTimeout(() => (menu.hidden = false), dialog ? 600 : 0);
       row.after(menu);
       const [ren, del, pin] = menu.querySelectorAll('[role=menuitem]');
       pin.textContent = c.pinned ? 'Unpin' : 'Pin';
@@ -193,6 +216,7 @@ function sidebar(fresh) {
       };
       ren.onclick = () => {
         menu.hidden = true;
+        if(dialog) return askName(c);
         const input = document.createElement('input');
         input.className = 'rename';
         input.value = entry.textContent;
@@ -222,7 +246,7 @@ function sidebar(fresh) {
     };
   }
 }
-if(names) sidebar(false);
+if(names) dialog ? setTimeout(() => sidebar(false), 1500) : sidebar(false);
 if(location.pathname.startsWith('/c/')) {
   if(!store().some(c => location.pathname == `/c/${c.id}`)) location.replace('/?names=1');
   else setTimeout(restore, +localStorage.getItem('fakelate') || 0);

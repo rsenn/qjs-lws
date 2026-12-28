@@ -67,7 +67,12 @@ import { getenv, exit, loadFile, open as fopen } from 'std';
    last one is read) */
 const SITES = {
   deepseek: { name: 'DeepSeek', rank: 1, rename: true, fileBlocks: true, chat: 'https://chat.deepseek.com/a/chat/s/{id}', host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', input: 'textarea', reply: '.ds-markdown', user: '.ds-message:not(:has(.ds-markdown))', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  qwen: { name: 'Qwen', rank: 2, rename: true, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  qwen: { name: 'Qwen', rank: 2, rename: {
+      entry: '.chat-item-drag-active',
+      more: 'button[aria-label="Chat Menu"]',
+      field: '.qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])',
+      confirm: '.qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black',
+    }, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   gemini: { name: 'Gemini', rank: 3, rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
   kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', input: 'div[contenteditable="true"], textarea', reply: '.markdown', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   mistral: { name: 'Mistral', rank: 5, chat: 'https://chat.mistral.ai/chat/{id}', host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
@@ -495,10 +500,24 @@ class Chat {
     const more = cfg.more ?? '';
     const read = () => this.cdp.eval(`(() => { const a = [...document.querySelectorAll(${JSON.stringify(entry)})].find(e => e.offsetParent); return a ? a.innerText : null; })()`).catch(() => null);
     const at = js => this.cdp.eval(js).catch(() => null);
+    /* closes a menu or dialog left open */
+    const escape = async () => {
+      for(const type of ['keyDown', 'keyUp']) await this.cdp.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }).catch(() => {});
+    };
+
+    /* the sidebar, the menu and the field may appear late: `n` tries, 200 ms apart */
+    const poll = async (js, n = 10) => {
+      let v = await at(js);
+      for(let i = 1; i < n && !v; i++) {
+        await sleep(200);
+        v = await at(js);
+      }
+      return v;
+    };
 
     try {
-      const rect = await at(`(() => { const a = [...document.querySelectorAll(${JSON.stringify(entry)})].find(e => e.offsetParent);
-        if(!a) return null; a.scrollIntoView({ block: 'nearest' }); const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const rect = await poll(`(() => { const a = [...document.querySelectorAll(${JSON.stringify(entry)})].find(e => e.offsetParent);
+        if(!a) return null; a.scrollIntoView({ block: 'nearest' }); const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`, 40);
       if(!rect) return { ok: false, why: 'the sidebar entry of the chat is not on the page (sidebar closed?)' };
       /* a designator alone does not say that the name after it is the new one */
       const named = text => (idIn(title) ? String(text ?? '').replace(/\s+/g, ' ').includes(title) : String(text ?? '').trim().split('\n')[0] === title);
@@ -518,31 +537,46 @@ class Chat {
       if(!btn) return { ok: false, why: 'no "..." button on the sidebar entry' };
 
       await this.click(btn.x, btn.y);
-      await sleep(400);
-      const mi = await at(`(() => { const re = new RegExp(${JSON.stringify(item)}, 'i');
+      await sleep(200);
+      const mi = await poll(`(() => { const re = new RegExp(${JSON.stringify(item)}, 'i');
         const c = [...document.querySelectorAll('[role=menuitem], [class*=menu-item], [class*=menuitem], li, div, span, button')].filter(e => e.offsetParent && re.test(e.innerText.trim()) && !e.querySelector('[role=menuitem]'));
         if(!c.length) return null; const r = c.map(e => e.getBoundingClientRect()).sort((x, y) => x.width * x.height - y.width * y.height)[0]; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       if(!mi) {
-        await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }).catch(() => {});
+        await escape();
         return { ok: false, why: 'the menu has no Rename item' };
       }
 
       await this.click(mi.x, mi.y);
-      let editing = false;
-      for(let i = 0; i < 10 && !editing; i++) {
-        await sleep(200);
-        /* the field the click opened: the focused one, else a visible text input */
-        editing = await at(`(() => { const ok = e => e && (e.tagName == 'INPUT' || e.tagName == 'TEXTAREA' || e.isContentEditable);
-          let e = document.activeElement; if(!ok(e)) e = [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), [contenteditable=true]')].find(x => x.offsetParent && x.id != 'prompt' && !x.matches(${JSON.stringify(this.site.input)}));
-          if(!ok(e)) return false; e.focus(); if(e.select) e.select(); else { const r = document.createRange(); r.selectNodeContents(e); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } return true; })()`);
+      await sleep(200);
+      /* the field the click opened: the site's own, else the focused one or a visible text input, never the composer */
+      const editing = await poll(`(() => { const own = ${JSON.stringify(cfg.field ?? '')}, composer = ${JSON.stringify(this.site.input)};
+        const ok = e => e && (e.tagName == 'INPUT' || e.tagName == 'TEXTAREA' || e.isContentEditable) && (own || e != document.querySelector(composer));
+        let e = own ? document.querySelector(own) : document.activeElement;
+        if(!own && !ok(e)) e = [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), [contenteditable=true]')].find(x => x.offsetParent && x.id != 'prompt' && !x.matches(composer) && ok(x));
+        if(!ok(e)) return false; e.focus(); if(e.select) e.select(); else { const r = document.createRange(); r.selectNodeContents(e); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } return true; })()`);
+      if(!editing) {
+        await escape();
+        return { ok: false, why: 'Rename opened no text field' };
       }
-      if(!editing) return { ok: false, why: 'Rename opened no text field' };
 
       await this.cdp.send('Input.insertText', { text: title });
       await sleep(150);
-      for(const type of ['keyDown', 'keyUp']) await this.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
-      await sleep(800);
-      return named(await read()) ? { ok: true } : { ok: false, why: `the sidebar shows "${String(await read()).slice(0, 40)}" after the rename` };
+      if(cfg.confirm) {
+        const ok = await at(`(() => { const e = document.querySelector(${JSON.stringify(cfg.confirm)}); if(!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+        if(!ok) {
+          await escape();
+          return { ok: false, why: 'the rename dialog has no confirm button' };
+        }
+        await this.click(ok.x, ok.y);
+      } else {
+        for(const type of ['keyDown', 'keyUp']) await this.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
+      }
+      for(let i = 0; i < 25; i++) {
+        await sleep(200);
+        if(named(await read())) return { ok: true };
+      }
+      await escape();
+      return { ok: false, why: `the sidebar shows "${String(await read()).slice(0, 40)}" after the rename` };
     } catch(e) {
       return { ok: false, why: e.message };
     }

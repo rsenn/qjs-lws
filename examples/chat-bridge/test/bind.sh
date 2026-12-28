@@ -19,7 +19,8 @@ URL="http://127.0.0.4:$SITE"
 cat > "$W/sites.json" <<JSON
 { "\$replace": true,
   "fakenouser": { "host": "127.0.0.5:$SITE", "home": "http://127.0.0.5:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "rename": true, "chat": "http://127.0.0.5:$SITE/c/{id}" },
-  "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": true, "chat": "$URL/c/{id}" } }
+  "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": true, "chat": "$URL/c/{id}" },
+  "fakedialog": { "host": "127.0.0.6:$SITE", "home": "http://127.0.0.6:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": { "field": ".rename-dialog textarea:not([aria-hidden=true])", "confirm": ".rename-dialog .ok" }, "chat": "http://127.0.0.6:$SITE/c/{id}" } }
 JSON
 export HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json"
 mkdir -p "$HOME"
@@ -193,6 +194,19 @@ ask "$SID" false "[$u1,$a1,$u2,$a2,{\"role\":\"user\",\"content\":\"three\"}]" -
 named "$SID" " sess-c" "a renamed session renames its chat"
 ask "$TID" false "[$uw,$CALL,$RESULT,$a5,{\"role\":\"user\",\"content\":\"after forgetting\"},{\"role\":\"assistant\",\"content\":\"echo: after forgetting\"},{\"role\":\"user\",\"content\":\"more\"}]" -H "x-session-name: sess-d"
 R=$(title_of "$TID" | jq -R .); check "an adopted chat ignores the session name" ". == [$TITLE]"
+
+# a site with a rename dialog and a late sidebar, like qwen
+R=$(curl -s -m 60 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-session-name: dlg" -d "{\"model\":\"fakedialog\",\"messages\":[$u1]}")
+H=$(tr -d '\r' <"$W/h")
+DID=$(header x-chat-bridge-chat-name)
+dialog_page() { qjsm "$HERE/../chat-bridge.js" --attach --port "$CDP" --site fakedialog eval "$1"; }
+dialog_title() { dialog_page "JSON.parse(localStorage.getItem('fakechats'))[0].title + (document.querySelector('.rename-dialog') ? ' [dialog open]' : '')"; }
+R=$(printf '%s' "$(header x-chat-bridge-warning)" | jq -R .); check "rename dialog: no warning" '. == [] or .[0] == ""'
+R=$(dialog_title); check "rename dialog: confirmed and closed" ".[0] == \"$DID dlg\""
+DCONV=$(chats "?model=fakedialog" | jq -r '.data[0].conversation')
+dialog_page "location.href = '/?names=1'" >/dev/null
+api "/$DCONV" -d '{"metadata":{"title":"retitled by hand"}}' >/dev/null
+R=$(dialog_title); check "rename dialog: retitled after a page load" '.[0] == "retitled by hand"'
 
 # a refused prompt is typed again when the same turn is asked again
 ask new false '[{"role":"user","content":"start"}]'

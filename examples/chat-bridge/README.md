@@ -224,9 +224,12 @@ after its first reply, so two chats look alike):
   after its next reply. A title a client set (`/v1/conversations`) and the title of an adopted chat are left alone.
 - The rename runs once the first reply of a new chat is complete (the site titles the chat after that reply and would
   overwrite an earlier rename). It drives the page like a person: hover the sidebar entry of the chat (the link whose
-  `href` holds the chat id of the URL), click its "..." button, click the menu item Rename (`Edit chat name` on Kimi),
-  type the title into the field, Enter, then read the sidebar entry back. A rename that does not stick is tried again
-  after the next reply, three times at most; it never fails the request.
+  `href` holds the chat id of the URL, or the site's `rename.entry`), click its "..." button, click the menu item
+  Rename (`Edit chat name` on Kimi), type the title into the field, Enter (or click `rename.confirm`), then read the
+  sidebar entry back. Sidebar, menu, field and new title are waited for, since sites show them late. The composer is
+  never typed into, and a menu or dialog is closed when a step fails. Qwen's entries have no address, so the open
+  chat's entry is the highlighted one, and its field is a `textarea` in a dialog saved by "Confirm". A rename that
+  does not stick is tried again after the next reply, three times at most; it never fails the request.
 - Every chat is recorded in `~/.cache/chat-bridge/chats.json` as `{ site, url, created, id, session, title, renamed }`;
   `chat-bridge.js chats` prints id, title and url, and `GET /v1/chats` returns the records, so a client finds the chat
   of a session by its id or session without parsing a sidebar. Sites without a `rename` entry in their definition are
@@ -307,11 +310,11 @@ journal is in `~/.cache/chat-bridge/watch/`, plain text. Tried against the fake 
 
 | site | bind, continue, `chat_ahead` | user turns | rename | pin |
 |---|---|---|---|---|
-| deepseek | tested | tested | tested | menu item seen, not run |
+| deepseek | tested | tested | tested (2026-12-28) | menu item seen, not run |
 | gemini | tested | tested | tested | menu item seen, not run |
 | chatgpt | tested | tested | no menu button found | no |
 | mistral | tested | tested | no menu button found | no |
-| qwen | tested | none | fails: its entries have no address | not tested |
+| qwen | tested | none | tested (2026-12-28) | not tested |
 | kimi | tested | tested | worked once, failed once (no text field) | not tested |
 | deepai | tested | tested | no | no |
 | duck | not tested | none | not tested | not tested |

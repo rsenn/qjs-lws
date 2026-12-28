@@ -42,8 +42,8 @@
 
       examples/chat-bridge/test/run.sh
 
-- rename-fails-on-live-sites (chat-bridge.js:482): new chats keep the site's own title: qwen with the sidebar
-  entry of the chat is not on the page, deepseek at times with the menu has no rename item. seen in chats.json
-  on 2026-12-27 and 28, cause not looked into; for qwen see TODO, Chats.rename().
+- chats-module-qwen-entries (chats.js:28): the qwen sidebar entries are no longer links, so ENTRIES.qwen
+  matches nothing: list, select, rename, pin and delete find no chat there, and a chat that is not at its
+  address cannot be searched in the sidebar. seen on the live site on 2026-12-28.
 
-      any new chat on qwen; the why field of chat-bridge.js chats records
+      POST /v1/conversations/{id} with metadata pinned on a qwen chat
