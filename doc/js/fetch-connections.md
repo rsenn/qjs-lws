@@ -35,7 +35,8 @@ request (a "lane"), chosen with `clientConnect({ vhost })`:
 - there is no cap: a cap would make requests wait (T1), so the number of
   connections is the peak number of concurrent requests (T3), per protocol
 - HTTP/2 gets no special case: `fetch()` does not multiplex requests onto one
-  connection (`httpClient()` with `LCCSCF_PIPELINE` can)
+  connection. `httpClient()` with `LCCSCF_PIPELINE` can, requests started at
+  the same time only share it if `alpn` offers `http/1.1` besides `h2`
 - abort and `body.cancel()` close the connection of their own request only
 
 ## The process ends by itself
