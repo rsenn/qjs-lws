@@ -39,3 +39,7 @@
 - run-sh-repl-path-gone (test/run.sh:67): the last check runs ollama-repl from a path that no longer exists (/home/roman/Sources/ollama-repl/repl.js), so run.sh ends with "the harness does not read the bridge" and rc 1.
 
     bash test/run.sh
+
+- test-wait-port-awk-socket (test/bind.sh:52): wait_port falls back to awk socket() and connect(), which gawk does not have (fatal: function socket not defined), so the tests only work where nc is installed. the same code is in browser.sh, chats-run.sh, cli.sh and run.sh.
+
+    awk 'BEGIN { socket(2, 1, 6) }'

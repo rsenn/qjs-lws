@@ -1,5 +1,7 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS: note the awk port check of the test scripts.
+
 	* chat-bridge.js (main, chatTarget, Bridge.target): send, read and eval
 	need --id NAME or --url URL, instead of typing into the first open tab
 	of a site. The chat is opened if no tab shows it.
