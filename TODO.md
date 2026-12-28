@@ -8,7 +8,7 @@
 
 - [x] 2026-12-27: the remaining BUGS entries which need no libwebsockets change are fixed.
 - [ ] BUGS entries left: a libwebsockets change (certificate alt names, %2F in paths, PROPFIND 501, offered
-  websocket subprotocol: ask before touching the submodule), h2 (paused reader, client streams closing
+  websocket subprotocol: ask before touching the submodule), h2 (client streams closing
   together: not looked into), flaky tests and test-fetch-idle-gap-hang (not reproducible),
   serve() answering 414 to a long url.
 - [ ] fix the bug hunt findings of 2026-12-27 (BUGS; the redirect entries are done, hanging requests next). Not probed in depth: WebSocket over TLS and h2, UDP, backpressure under load, the CLI of serve.js.

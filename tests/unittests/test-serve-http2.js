@@ -186,6 +186,26 @@ await tests({
     await reused.stop(true);
   },
 
+  async 'a client that pauses a large response gets all of it'() {
+    if(!node) return console.log('skipped: no node');
+
+    const big = new Uint8Array(8 << 20);
+    const large = serve({ ...options, fetch: () => new Response(big) });
+    const script = `
+      const c = require('http2').connect('https://127.0.0.1:${large.port}', { rejectUnauthorized: false });
+      const done = text => { process.stdout.write(text); process.exit(0); };
+      const r = c.request({ ':path': '/' });
+      let n = 0;
+      r.on('response', () => { r.pause(); setTimeout(() => r.resume(), 500); });
+      r.on('data', d => (n += d.length));
+      r.on('end', () => done(String(n)));
+      r.on('error', e => done(e.message));
+      setTimeout(() => done('timeout after ' + n), 8000);`;
+
+    eq(await run(`node -e "${script}"`), String(big.length));
+    await large.stop(true);
+  },
+
   async 'fetch() with http1: false takes HTTP/2 or nothing'() {
     const init = { http1: false, method: 'POST', body: 'abc', tls: { rejectUnauthorized: false } };
     const res = await fetch(`https://127.0.0.1:${h2only.port}/`, init);

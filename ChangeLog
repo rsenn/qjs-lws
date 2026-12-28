@@ -1,5 +1,13 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lws-socket.c (socket_tx_allowance): New. (socket_flush,
+	lwsjs_socket_write): write no more of an h2 body than the peer's window
+	allows, a client that paused a large response reset the stream with
+	FLOW_CONTROL_ERROR. Without credit the writable callback is left to
+	the WINDOW_UPDATE.
+	tests/unittests/test-serve-http2.js: check it.
+	BUGS: serve-h2-paused-reader-reset removed.
+
 	* lib/fetch.js (contextOptions): wait 15 minutes instead of 15 s for
 	a response, a model may take that long to start one. A caller aborts
 	to give up sooner. The limit also covers the TLS handshake and a gap

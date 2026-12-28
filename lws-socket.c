@@ -277,6 +277,15 @@ socket_lws_write(LWSSocket* s, uint8_t* buf, size_t len, enum lws_write_protocol
   return n;
 }
 
+/* how much of an HTTP body an h2 or h3 stream may take now: the peer resets a
+   stream sent more than its window, and lws_write() does not check */
+static size_t
+socket_tx_allowance(LWSSocket* s) {
+  int n = s->wsi->mux_substream ? (int)lws_get_peer_write_allowance(s->wsi) : -1;
+
+  return n < 0 ? SIZE_MAX : (size_t)n;
+}
+
 /* after a handler returned: ends an h2 response that respond() left open and
    the handler neither wrote a body for nor asked to write one */
 void
@@ -307,6 +316,7 @@ socket_h2_end_headers(LWSSocket* s) {
 int
 socket_flush(LWSSocket* s) {
   int n_written = 0;
+  BOOL no_credit = FALSE;
 
   if(!s || !s->wsi)
     return 0;
@@ -328,8 +338,16 @@ socket_flush(LWSSocket* s) {
        HTTP body write (LWS_WRITE_HTTP/LWS_WRITE_HTTP_FINAL) can be. */
     BOOL is_ws_message = wc->proto != LWS_WRITE_HTTP && wc->proto != LWS_WRITE_HTTP_FINAL;
 
-    if(!is_ws_message && remaining > HTTP_WRITE_CHUNK_MAX) {
-      remaining = HTTP_WRITE_CHUNK_MAX;
+    size_t allowance = is_ws_message ? SIZE_MAX : socket_tx_allowance(s);
+    size_t max = allowance < HTTP_WRITE_CHUNK_MAX ? allowance : HTTP_WRITE_CHUNK_MAX;
+
+    if(remaining && !max) {
+      no_credit = TRUE;
+      break;
+    }
+
+    if(!is_ws_message && remaining > max) {
+      remaining = max;
 
       /* This call won't reach the end of the chunk, so it isn't the FINAL
          write yet even if the chunk as a whole is - only the call that
@@ -407,7 +425,9 @@ socket_flush(LWSSocket* s) {
       break;
   }
 
-  if(!list_empty(&s->write_queue))
+  /* without credit the peer's WINDOW_UPDATE asks for the writable callback,
+     asking here would call it over and over */
+  if(!list_empty(&s->write_queue) && !no_credit)
     lws_callback_on_writable(s->wsi);
 
   return n_written;
@@ -1014,7 +1034,7 @@ lwsjs_socket_write(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst
      split - see is_ws_message's use further down): unlike write_chunk_new()
      this uses a stack buffer, so an unbounded single WS write here would
      risk a stack overflow instead of just a large heap allocation. */
-  if(s->dispatching && is_writeable_reason(s->dispatch_reason) && list_empty(&s->write_queue) && len <= HTTP_WRITE_CHUNK_MAX) {
+  if(s->dispatching && is_writeable_reason(s->dispatch_reason) && list_empty(&s->write_queue) && len <= HTTP_WRITE_CHUNK_MAX && (is_ws_message || len <= socket_tx_allowance(s))) {
     uint8_t stackbuf[LWS_PRE + len];
 
     if(len)

@@ -2,10 +2,6 @@
 
         generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] }); // no 127.0.0.1 in it
 
-- serve-h2-paused-reader-reset (libwebsockets/lib/sansio/h2/http2.c:653, cause not looked into): a node http2 client that pauses an 8 MiB response gets the stream reset with FLOW_CONTROL_ERROR, curl reads the same response. not looked into again on 2026-12-27.
-
-        client.request({ ':path': '/big' }).on('response', function () { this.pause(); });
-
 - h2-client-streams-close-together (lib/lws/protocols.js:631, cause not looked into): httpClient requests with LCCSCF_PIPELINE that join one h2 connection while it is being made end each other, when the first response is complete the others fail with closed or dropped. curl -Z gets all three from the same serve(), so it is the client. fetch() no longer shares a connection. not looked into again on 2026-12-27.
 
         await Promise.all(['/slow', '/a', '/b'].map(p => request(url + p))); // one vhost, serve() with tls
