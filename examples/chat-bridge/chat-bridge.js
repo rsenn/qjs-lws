@@ -5,7 +5,7 @@
  *
  * Usage: qjsm chat-bridge.js [options] serve            OpenAI-style server
  *        qjsm chat-bridge.js CHAT send "prompt"         type, submit, print
- *        qjsm chat-bridge.js CHAT read                  print latest reply
+ *        qjsm chat-bridge.js CHAT read [N|A-B]          print latest reply, the last N or a range
  *        qjsm chat-bridge.js CHAT eval "expr"           raw Runtime.evaluate
  *        CHAT is --id NAME or --url URL
  *        qjsm chat-bridge.js list                       list page tabs
@@ -1627,7 +1627,15 @@ class Bridge {
       /* the chat holding the history, else an idle one that already has the model, else any idle one; a tab holding
          a named chat only when no other can be had */
       const plain = free.filter(c => !c.boundUrl);
-      let chat = url ? (free.find(c => c.boundUrl && chatKey(name, c.boundUrl) == chatKey(name, url)) ?? plain[0]) : (plain.find(c => c.continues(messages, model)) ?? plain.find(c => c.model === model) ?? plain[0]);
+      let chat = url ? free.find(c => c.boundUrl && chatKey(name, c.boundUrl) == chatKey(name, url)) : (plain.find(c => c.continues(messages, model)) ?? plain.find(c => c.model === model) ?? plain[0]);
+      if(!chat && url) {
+        /* a tab already on the chat, before any other: it never gets a second one. The own tab first: only it holds a
+           prompt the site refused */
+        const showing = new Set((await this.tabs()).filter(p => chatId(p.url) && chatId(p.url) == chatId(url)).map(p => p.id));
+        chat = plain.find(c => !c.busy && showing.has(c.targetId));
+        if(!chat && (chat = await this.takeShowing(name, url))) pool.push(chat);
+        chat ??= plain.find(c => !c.busy);
+      }
       if(!chat && pool.filter(c => !c.session).length + (this.opening.get(name) ?? 0) < this.o.max) {
         this.opening.set(name, (this.opening.get(name) ?? 0) + 1);
         try {
@@ -1638,7 +1646,7 @@ class Bridge {
         pool.push(chat);
         await this.track(chat, name);
       }
-      chat ??= free[0];
+      chat ??= free.find(c => !c.busy); /* one may have been taken during an await */
       if(chat) {
         chat.busy = true;
         /* the tab of the asked chat is taken as it is, sending there says input_busy */
@@ -1651,6 +1659,28 @@ class Bridge {
       if(drafts.size && pool.every(c => drafts.has(c))) throw inputBusy();
       await new Promise(r => this.waiters.push(r));
     }
+  }
+
+  /* an open tab showing the chat at `url` that is not in the pool: one a command or an earlier bridge left there. None
+     of another live bridge or of a session. null if there is none */
+  async takeShowing(name, url) {
+    const want = chatId(url);
+    if(!want) return null;
+    const pages = await this.tabs();
+    const records = new Map(reconcile(TABS_DIR, this.browserKey(), pages).map(r => [r.target, r]));
+    const held = new Set([...this.pool.values()].flat().map(c => c.targetId));
+    const tab = pages.find(p => {
+      const r = records.get(p.id);
+      return (this.siteOf(p) ?? [])[0] == name && chatId(p.url) == want && !held.has(p.id) && !this.#taken.has(p.id) && !r?.session && (!r || r.pid == ownPid() || !alive(r.pid));
+    });
+    if(!tab) return null;
+    this.#taken.add(tab.id); /* before the next await: two requests must not get the same one */
+    const chat = await this.attach(tab, ACTIVE[name]);
+    chat.targetId = tab.id;
+    chat.foreign = true; /* never closed: the bridge cannot tell whose it is */
+    chat.boundUrl = tab.url;
+    log('tab', 'taken', { site: name, target: tab.id });
+    return chat;
   }
 
   /* close the tabs this bridge opened */
@@ -2403,12 +2433,15 @@ function completions(bridge) {
     let ref = null; /* { id, url } of the chat, for error.chat and the headers */
     let designator = null; /* cb-xxxxxx of the recorded chat */
     const release = () => {
-      if(chat) {
-        const held = chat;
-        bridge.track(held, name).finally(() => bridge.release(held));
-      }
-      unlock?.();
+      const held = chat,
+        done = unlock;
       chat = unlock = null;
+      if(!held) return void done?.();
+      /* unlocked only when the tab is free, else the next request of this chat opens a second one */
+      bridge
+        .track(held, name)
+        .finally(() => bridge.release(held))
+        .finally(() => done?.());
     };
     /* the response of a failure that happened before any reply text */
     const failed = (e, headers = {}) => {
@@ -2877,6 +2910,7 @@ Options:
                     open blank tab is navigated instead, because some browsers open a new window
                     for a created target
   --no-rename        serve: don't rename the tabs after the first reply
+  -j, --ndjson       read: one {"role":...,"content":...} object per line
   --verbose          send/read/eval: say on stderr whether a running bridge or CDP is used.
                     Log bodies uncut; serve without --log then logs to stderr instead of its
                     default file: doc/LOGGING.md
@@ -2889,7 +2923,7 @@ Environment:
 `;
 
 function parseArgs(argv) {
-  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, id: null, url: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, clock: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, rest: [], given: new Set() };
+  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, id: null, url: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, ndjson: false, clock: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, rest: [], given: new Set() };
   const num = new Set(['port', 'listen', 'max', 'idle', 'timeout', 'maxReplay']);
   for(let i = 0; i < argv.length; i++) {
     if(argv[i] == '--help' || argv[i] == '-h') {
@@ -2910,6 +2944,10 @@ function parseArgs(argv) {
     }
     if(argv[i] == '--no-rename') {
       o.noRename = true;
+      continue;
+    }
+    if(argv[i] == '--ndjson' || argv[i] == '-j') {
+      o.ndjson = true;
       continue;
     }
     if(argv[i] == '--verbose') {
@@ -3120,12 +3158,15 @@ async function main() {
     return console.log(JSON.stringify(answer, null, 2));
   }
   if(cmd == 'send' && !arg) throw new Error('send needs a prompt');
-  const request = { cmd, arg, id: o.id, url: o.url, site: o.site, ...(o.given.has('idle') ? { idle: o.idle } : {}), ...(o.given.has('timeout') ? { timeout: o.timeout } : {}) };
+  if(cmd == 'read' && o.rest.length > 2) throw new Error(`read takes one argument, N or A-B, not ${o.rest.slice(1).join(' ')}`);
+  const request = { cmd, arg, id: o.id, url: o.url, site: o.site, ...(o.ndjson ? { ndjson: true } : {}), ...(o.given.has('idle') ? { idle: o.idle } : {}), ...(o.given.has('timeout') ? { timeout: o.timeout } : {}) };
   const server = await running(port);
   /* --verbose: which way the command goes */
   const tell = text => o.verbose && (err.puts(`chat-bridge: ${text}\n`), err.flush());
-  if(!server || server.old || !sameBrowser(o, server)) {
-    const why = !server ? `no bridge serves port ${port}` : server.old ? `the bridge on port ${port} is too old to take commands` : `the bridge on port ${port} drives another browser`;
+  /* an older bridge would drop the N of read and print one message */
+  const stale = cmd == 'read' && (arg !== undefined || o.ndjson) && server?.build < BUILD;
+  if(!server || server.old || stale || !sameBrowser(o, server)) {
+    const why = !server ? `no bridge serves port ${port}` : server.old ? `the bridge on port ${port} is too old to take commands` : stale ? `the bridge on port ${port} is too old for this read (chat-bridge restart)` : `the bridge on port ${port} drives another browser`;
     tell(`${why}, using CDP (${o.attach ? `${o.host}:${o.port}` : `own browser, profile ${o.profile}`})`);
     return console.log(await command(bridge, request));
   }
@@ -3138,9 +3179,30 @@ async function main() {
   console.log(answer.text);
 }
 
+/* what `read` is given, "N" (the last N messages) or "A-B", both counted back from the newest one, which is 1: the
+   [skip, depth] of the messages from the newest, the single "1" being [0, 1] */
+function readRange(arg) {
+  const m = /^([1-9]\d*)(?:-([1-9]\d*))?$/.exec(arg);
+  if(!m) throw new Error(`read takes N or A-B, counted back from the newest message (1), not ${arg}`);
+  const a = +m[1],
+    b = m[2] ? +m[2] : 1;
+  return [Math.min(a, b) - 1, Math.max(a, b)];
+}
+
+/* the messages of the chat from `depth` back up to the newest `skip`, prompts and replies, oldest first */
+async function messages(chat, [skip, depth]) {
+  const shown = await settledTurns(chat, t => t.length > 0);
+  const turns = await olderTurns(chat, shown, list => list.length >= depth);
+
+  return turns
+    .slice(Math.max(0, turns.length - depth), Math.max(0, turns.length - skip))
+    .map(t => ({ role: t.role, content: ownText(t.role, t.content) }));
+}
+
 /* send, read or eval on the chat named by --id or --url: the text to print */
-async function command(bridge, { cmd, arg, id, url, site, idle, timeout }) {
+async function command(bridge, { cmd, arg, id, url, site, idle, timeout, ndjson }) {
   if(!['send', 'read', 'eval'].includes(cmd)) throw new Error(`unknown command ${cmd}`);
+  const range = cmd == 'read' && arg !== undefined ? readRange(arg) : null;
   const t = chatTarget({ id, url, site });
   /* not while a request of the server types into the same chat */
   const unlock = await bridge.lock(chatKey(t.name, t.url ?? t.ref));
@@ -3149,7 +3211,12 @@ async function command(bridge, { cmd, arg, id, url, site, idle, timeout }) {
     chat = await bridge.target({ id, url, site });
     chat.opts = { ...chat.opts, ...(idle ? { idle } : {}), ...(timeout ? { timeout } : {}) };
     if(cmd == 'eval') return JSON.stringify(await chat.cdp.eval(arg), null, 2);
-    if(cmd == 'read') return (await chat.readReply()).text;
+    if(cmd == 'read') {
+      /* plain read is the latest reply, as the page has it now */
+      const list = range && range.join() != '0,1' ? await messages(chat, range) : null;
+      if(ndjson) return (list ?? [{ role: 'assistant', content: (await chat.readReply()).text }]).map(m => JSON.stringify(m)).join('\n');
+      return list ? list.map(m => `${m.role}: ${m.content}`).join('\n\n') : (await chat.readReply()).text;
+    }
     let text = '';
     for await (const x of chat.ask(arg)) text = x;
     return text;

@@ -1,5 +1,19 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (takeShowing): New.
+	* chat-bridge.js (acquire, completions): a chat named by URL gets no
+	second tab: the one showing it is taken, and the chat stays locked until
+	its tab is free.
+	* test/instance.sh: follow.
+
+	* chat-bridge.js (main, command): -j, --ndjson prints what read gives as
+	one JSON object per line.
+	* chat-bridge.js (readRange, messages): New.
+	* chat-bridge.js (command, main): read N prints the last N messages,
+	read A-B a range counted back from the newest; an older running bridge is
+	passed over for them.
+	* test/cli.sh, doc/DESIGN.md, doc/USAGE.md: follow.
+
 	* chat-bridge.js (main): status and restart tell a bridge running older
 	code from no bridge at all.
 	* test/instance.sh: follow.

@@ -451,4 +451,16 @@ whatever chat happened to be first.
 - `--id NAME`: a recorded chat by its `cb-xxxxxx`, `conv_` id, chat id, title, label or session, exact match,
   narrowed by `--site`. Several matches are an error that lists their URLs. A name with no record needs `--site`:
   it is opened at its chat address if it is an id, else picked from the sidebar by its title.
+- `read N` (user, 2026-12-28) prints the last N messages of the chat, prompts and replies, oldest first, each
+  starting with `user:` or `assistant:`, scrolling back for those the page does not show. `read` and `read 1` print
+  the latest reply alone, without a label. A site without a `user` selector has replies only.
+- `read A-B` (user, 2026-12-28) prints the messages from A to B, counted back from the newest, which is 1: `3-4`
+  is the prompt and reply before the latest pair, the same as `4-3`; `2-2` is the second newest alone. Counted from
+  the end because a page shows the newest first, counting from the start would scroll the whole chat. A range is
+  one argument, a second one is an error: `3 4` could mean two things.
+- `-j`, `--ndjson` (user, 2026-12-28): `read` prints one `{"role", "content"}` object per line, the plain `read`
+  too (role `assistant`). Messages hold line breaks, so scripts cannot split the plain output.
+- A bridge older than the command does not take `read` with an argument or `-j`: the command reads by CDP itself.
+- A chat has one tab (user, 2026-12-28). A request naming a chat by URL takes the tab already showing it, also one
+  a command or an earlier bridge left, and never closes it; its chat stays locked until that tab is free.
 - An open tab already showing the chat is used as it is. Otherwise a tab is opened for it and left open.

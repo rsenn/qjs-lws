@@ -80,6 +80,22 @@ is "another browser port stays on CDP" "send typed" "$(qjsm "$HERE/../chat-bridg
 is "a request without the header" "403" "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/v1/command" -d '{"cmd":"eval"}')"
 is "a request of a web page" "403" "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-chat-bridge-cli: 1' -H 'Origin: http://example.invalid' "http://127.0.0.1:$PORT/v1/restart" -d '{}')"
 
+# a request naming a chat takes the tab already on it, two at once too
+tabs_of() { urls | grep -cxF "$ONE"; }
+# the request holds the whole conversation, as a client sends it
+said() { printf '{"role":"%s","content":"%s"}' "$1" "$2"; }
+HIST="$(said user first),$(said assistant 'echo: first'),$(said user second),$(said assistant 'echo: second')"
+ask() { curl -s -m 60 "http://127.0.0.1:$PORT/v1/chat/completions" -H 'content-type: application/json' -H "x-chat-bridge-chat: $ONE" -d "{\"model\":\"fake\",\"messages\":[$HIST,$(said user "$1")]}"; }
+BEFORE=$(tabs_of)
+is "a request naming a chat" "echo: third" "$(ask third)"
+HIST="$HIST,$(said user third),$(said assistant 'echo: third')"
+# one of the two comes after the other has grown the chat and may be refused; neither may open a tab
+ask fourth >"$W/a" & A=$!
+ask fifth >"$W/b" & B=$!
+wait "$A" "$B"
+is "one of two at once is answered" "echo: f" "$(cat "$W/a" "$W/b")"
+is "no further tab is opened" "$BEFORE tabs" "$(tabs_of) tabs"
+
 mkdir -p "$W/t/examples/old"
 ln -s "$HERE/../../../lib" "$W/t/lib"
 cp "$HERE"/../*.js "$W/t/examples/old/"

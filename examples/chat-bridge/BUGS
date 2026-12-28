@@ -47,3 +47,15 @@
 - gemini-first-rename-no-item (chat-bridge.js:600): the first rename of a new gemini chat failed with "the menu has no Rename item" and worked after the next reply (bridge.log 2026-12-28 22:39), so a chat with one turn keeps gemini's own title and is not found by name.
 
     one request with a new x-session-name on gemini
+
+- named-chat-without-history-scrolls-whole-chat (chat-bridge.js:1240): a request that names a chat but holds no assistant reply (a new planner on an old chat) makes verifyChat scroll back through the whole chat, up to 240s, looking for a reply it does not have, before it answers chat_ahead; nothing is typed meanwhile (gemini, bridge.log 2026-12-29 00:12:22).
+
+    POST /v1/chat/completions with x-chat-bridge-chat of a long chat and one user message
+
+- disconnect-does-not-stop-scroll-back (chat-bridge.js:1189): when the client closes the request, olderTurns goes on scrolling the tab, as interrupt() is only looked at while a reply is read.
+
+    close the request while the chat is being scrolled back
+
+- keyless-chat-turns-stacked-on-scroll-back (chat-bridge.js, joinOlder): on a site without message keys (gemini) a turn whose page text changes while scrolling (long turns with code blocks) leaves no overlap, so joinOlder puts the whole window in front of the list again; a chat of 32 turns came back as 160, and each added copy counts as progress, so the scrolling goes on (2026-12-29, 37s for that request).
+
+    a request naming such a chat with no assistant reply, count error.turns
