@@ -1,5 +1,11 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (SITES, class Chat newChat, pickUi): pick.default, a
+	site's model for the plain site name, Qwen3.8-Max on qwen. pickUi
+	clicks the menu button again while no entry shows, it can come late.
+
+	* test/probe.js, test/run.sh, README.md, doc/PROVIDERS.md: the same.
+
 	* chat-bridge.js (SITES, class Chat attach): check the upload on gemini,
 	kimi, chatgpt, duck and deepai too, and set the files again while no
 	card at all shows, gemini drops them while the page loads.

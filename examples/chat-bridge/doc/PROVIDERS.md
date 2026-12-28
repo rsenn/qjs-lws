@@ -60,7 +60,8 @@ preamble says.
 
 ### qwen (`chat.qwen.ai`)
 - Reply selector `.qwen-markdown`; the account shows plan **Free** and an
-  "Upgrade" button; the model picker offers Qwen3.7-Plus.
+  "Upgrade" button; the page starts with Qwen3.7-Plus, the bridge picks
+  Qwen3.8-Max (2026-12-28).
 - Slowest of the good ones: 13 to 17 s for a one-word answer.
 - Chat titles are generated from the first prompt, so the sidebar fills with
   test prompts.

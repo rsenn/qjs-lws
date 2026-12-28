@@ -204,6 +204,12 @@ await check('a new chat is renamed to a designator in the sidebar and recorded',
   expect(after.length == 1 && after[0].url == mine[0].url && after[0].title == mine[0].title, 'the chat was not continued: ' + JSON.stringify(after));
 });
 
+await check('the plain site name picks the default model of the site, again after another one', async () => {
+  const said = async model => (await (await ask(model, '[[pong]]')).json()).choices?.[0]?.message?.content;
+  const got = [await said('fakerot'), await said('fakerot/gpt-a'), await said('fakerot')];
+  expect(got.join() == '(gpt-b) pong,(gpt-a) pong,(gpt-b) pong', got.join());
+});
+
 await check('site/model picks the model in the menu of the page', async () => {
   const a = await (await ask('fakerot/gpt-b', '[[pong]]')).json();
   expect(a.choices[0].message.content == '(gpt-b) pong', a.choices[0].message.content);

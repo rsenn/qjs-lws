@@ -99,6 +99,12 @@ The **model name selects the site**: a site name (`deepseek`, `qwen`, ...),
 `site/model`, or `auto` (see [Routing](#routing-auto-and-autoaxis)). Any other
 name is a 404 `model_not_found`.
 
+A site can name a default model (`pick.default`, decided 2026-12-28): the plain
+site name then picks it in the page for every new chat, and the request fails if
+the menu does not list it, so that a weaker model never answers unnoticed. Qwen
+uses `Qwen3.8-Max` (the page itself starts with Qwen3.7-Plus); another one is
+`qwen/NAME`.
+
 ## Design
 
 ### Principles
@@ -676,6 +682,7 @@ dashboard, `/route`, `/proxy` or sticky sessions.
       models, // optional: model names listed in /v1/models as site/model
       pick,   // optional: how site/model selects a model: { url: 'https://host/chat?model={model}' }
               // or { open: selector of the model menu button, option: selector of its entries } (clicked by text)
+              // and default: the model picked for the plain site name
       ready,  // optional: part of a request's address, waited for before typing
       reset,  // optional: a script run in a fresh chat for a known start state
       sendFailed, // optional: text the page shows when it could not send the prompt

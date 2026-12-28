@@ -73,7 +73,7 @@ const SITES = {
       more: 'button[aria-label="Chat Menu"]',
       field: '.qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])',
       confirm: '.qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black',
-    }, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', ready: '/api/v2/chats/?page=', attachOpen: ['.mode-select-open', '[role=menuitem].mode-select-common-item'], attached: { card: '.file-card-list > *', busy: '[class*=uploading], [class*=loading-icon]', remove: '.close-button' }, reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+    }, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea', ready: '/api/v2/chats/?page=', pick: { open: '.header-left .ant-dropdown-trigger', option: '.wms-list__item', default: 'Qwen3.8-Max' }, attachOpen: ['.mode-select-open', '[role=menuitem].mode-select-common-item'], attached: { card: '.file-card-list > *', busy: '[class*=uploading], [class*=loading-icon]', remove: '.close-button' }, reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   gemini: { name: 'Gemini', rank: 3, rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', attached: { card: 'uploader-file-preview', busy: '.loading, mat-spinner', remove: 'button[aria-label="Remove attachment"]' }, input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
   kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', attached: { card: '[data-testid="input-attachment-list"] :is(.image-thumbnail, .file-card-container)', busy: '.uploading, .error', remove: '.image-delete-icon, .file-card-delete' }, input: 'div[contenteditable="true"], textarea', reply: '.segment-assistant', drop: '.process-flow__header, .process-flow__entry:not(.is-body-text)', busy: '.send-button-container.stop', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   mistral: { name: 'Mistral', rank: 5, chat: 'https://chat.mistral.ai/chat/{id}', host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
@@ -279,6 +279,7 @@ class Chat {
   history = []; /* messages known to be in the open chat */
   dirty = false; /* anything typed since the page was loaded */
   model = null; /* the model picked on the site (site/model), null = the site's default */
+  picked = null; /* the model picked in the page that was loaded last */
   stopped = false; /* set by interrupt(): the running ask() returns at its next poll */
   busy = false;
   sent = false; /* the current prompt reached the page */
@@ -391,13 +392,16 @@ class Chat {
      right model is kept as it is. The page is navigated, then `pick` (URL template, or `open` + `option` selectors
      clicked in the page) and `reset` (a script for a known start state: leave an image mode, say) run */
   async newChat(model = null) {
-    if(this.dirty || this.model !== model) {
+    /* a site with a default model: a tab that never picked it is not clean */
+    const want = model ?? this.site.pick?.default;
+    if(this.dirty || this.model !== model || (want && this.picked !== want)) {
       await this.keepDraft();
       this.dirty = true; /* until the start state is reached: a failed pick leaves the tab to be navigated again */
       await this.cdp.send('Page.navigate', { url: this.startUrl(model) });
       await sleep(500);
       await this.waitInput();
-      if(model && this.site.pick?.open) await this.pickUi(model);
+      if(want && this.site.pick?.open) await this.pickUi(want);
+      this.picked = want;
       if(this.site.reset) await this.cdp.eval(this.site.reset).catch(() => {});
       this.dirty = false;
     }
@@ -444,8 +448,9 @@ class Chat {
   /* open the site's model menu and click the entry whose text contains the model (case-insensitive) */
   async pickUi(model) {
     const { open, option } = this.site.pick;
-    await this.cdp.eval(`document.querySelector(${JSON.stringify(open)})?.click()`);
-    for(let i = 0; i < 20; i++) {
+    for(let i = 0; i < 40; i++) {
+      /* (again) while no entry shows: the button can come late, and a second click would close the menu */
+      await this.cdp.eval(`[...document.querySelectorAll(${JSON.stringify(option)})].some(e => e.offsetParent) || document.querySelector(${JSON.stringify(open)})?.click()`).catch(() => {});
       await sleep(250);
       const hit = await this.cdp.eval(`(() => { const want = ${JSON.stringify(model.toLowerCase())};
         const e = [...document.querySelectorAll(${JSON.stringify(option)})].find(e => e.offsetParent && e.innerText.toLowerCase().includes(want));
