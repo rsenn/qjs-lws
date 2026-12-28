@@ -1,7 +1,3 @@
-- self-signed-cert-alt-names-ignored (lws-tls.c:215): generateSelfSignedCert() writes one name into the certificate, the common name or else the first of altNames, the rest is dropped without an error, so verification against another name fails. lws_x509_create_cert() takes one name, so this needs a change in libwebsockets or our own certificate code.
-
-        generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] }); // no 127.0.0.1 in it
-
 - serve-other-methods-501 (lib/serve.js:1052): lws answers 501 to methods it does not know, such as PROPFIND, the handler never sees them. the parser of lws knows a fixed list of methods, so this needs a change there.
 
         // curl -X PROPFIND
@@ -22,10 +18,10 @@
 
         // the request above with a pause of 1 s
 
-- test-serve-http2-h1-refusal-timing (tests/unittests/test-serve-http2.js:298): the node server of the http1: false case exits 3 s after it listens, under load fetch() connects later than that and gets ECONNREFUSED. failed in 9 to 20 percent of runs at a load of 20 or more, none of 80 with 10 s.
-
-        // 8 runs of the test in parallel on a loaded machine
-
 - test-serve-http2-upload-closed (tests/unittests/test-serve-http2.js:259, cause unknown): the large upload to a pausing server failed twice in 60 parallel runs with the error closed. its node server exits after 8 s, not checked whether that is the reason.
 
         // 8 runs of the test in parallel on a loaded machine
+
+- libwebsockets-not-rebuilt-after-patch (cmake/BuildLibwebsockets.cmake:637): the library is an ExternalProject that ignores source changes, so a new patch is applied but not compiled in an existing build directory. the module then links the old library with the new headers: silently old behaviour, or an undefined symbol at load as seen with lws_http_get_raw_uri.
+
+        // cmake --build build/x86_64-linux-gnu/libwebsockets rebuilds it by hand

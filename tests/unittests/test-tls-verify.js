@@ -73,6 +73,14 @@ await tests({
     eq(await get(https, { tls: { ca: cert } }), '200 hello');
   },
 
+  async 'generateSelfSignedCert() writes every name of altNames'() {
+    const both = generateSelfSignedCert({ commonName: 'localhost', altNames: ['localhost', '127.0.0.1'] });
+    const named = serve({ ...options, tls: both });
+
+    for(const host of ['localhost', '127.0.0.1']) eq(await get(`https://${host}:${named.port}/`, { tls: { ca: both.cert } }), '200 hello', host);
+    await named.stop(true);
+  },
+
   async 'a redirect keeps the tls options of the request'() {
     const url = `http://127.0.0.1:${plain.port}/`;
 

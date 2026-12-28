@@ -191,11 +191,45 @@ lwsjs_generate_self_signed_cert(JSContext* ctx, JSValueConst this_val, int argc,
 
 #else /* HAVE_LWS_X509_CREATE_CERT */
 
+/* free a list of alt_names_fromobj(), NULL is fine */
+static void
+alt_names_free(JSContext* ctx, char** names) {
+  for(size_t i = 0; names && names[i]; i++)
+    js_free(ctx, names[i]);
+
+  js_free(ctx, names);
+}
+
+/* the strings of an array as a NULL terminated list, leaving out `skip`.
+   NULL with an exception pending on error */
+static char**
+alt_names_fromobj(JSContext* ctx, JSValueConst array, const char* skip) {
+  int32_t length = to_int32free(ctx, JS_GetPropertyStr(ctx, array, "length"));
+  char** names = js_mallocz(ctx, (length + 1) * sizeof(char*));
+  size_t n = 0;
+
+  for(int32_t i = 0; names && i < length; i++) {
+    char* name = to_stringfree(ctx, JS_GetPropertyUint32(ctx, array, i));
+
+    if(!name) {
+      alt_names_free(ctx, names);
+      return 0;
+    }
+
+    if(strcmp(name, skip))
+      names[n++] = name;
+    else
+      js_free(ctx, name);
+  }
+
+  return names;
+}
+
 JSValue
 lwsjs_generate_self_signed_cert(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
   JSValueConst opts = argc > 0 ? argv[0] : JS_UNDEFINED;
   struct lws_x509_cert_gen_info info;
-  char* cn = 0;
+  char *cn = 0, **alt_names = 0;
   uint8_t* cert_der = 0;
   uint8_t* key_der = 0;
   size_t cert_len = 0, key_len = 0;
@@ -235,7 +269,25 @@ lwsjs_generate_self_signed_cert(JSContext* ctx, JSValueConst this_val, int argc,
 
   info.san = cn;
 
+#ifdef LWS_X509_CERT_GEN_ALT_NAMES
+  /* clients verify against the alternative names only */
+  if(JS_IsObject(opts)) {
+    JSValue array = js_get_property(ctx, opts, "alt_names");
+    BOOL failed = JS_IsArray(ctx, array) && !(alt_names = alt_names_fromobj(ctx, array, cn));
+
+    JS_FreeValue(ctx, array);
+
+    if(failed) {
+      js_free(ctx, cn);
+      return JS_EXCEPTION;
+    }
+
+    info.alt_names = (const char* const*)alt_names;
+  }
+#endif
+
   if(lws_x509_create_cert(NULL, &cert_der, &cert_len, &key_der, &key_len, &info)) {
+    alt_names_free(ctx, alt_names);
     js_free(ctx, cn);
     return JS_ThrowInternalError(ctx, "generateSelfSignedCert: certificate generation failed");
   }
@@ -253,6 +305,7 @@ lwsjs_generate_self_signed_cert(JSContext* ctx, JSValueConst this_val, int argc,
      note on lws_malloc()), so it's not usable from here anyway. */
   free(cert_der);
   free(key_der);
+  alt_names_free(ctx, alt_names);
   js_free(ctx, cn);
 
   return ret;

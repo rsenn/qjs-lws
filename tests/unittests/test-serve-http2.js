@@ -294,8 +294,8 @@ await tests({
     const port = 18000 + (server.port % 2000);
     const script = `
       const fs = require('fs');
-      const s = require('tls').createServer({ cert: process.env.CERT, key: process.env.KEY }, c => c.on('data', () => { process.stdout.write('request'); process.exit(0); }));
-      s.listen(${port}, () => setTimeout(() => process.exit(0), 3000));`;
+      const s = require('tls').createServer({ cert: process.env.CERT, key: process.env.KEY }, c => c.on('data', () => { process.stdout.write('request'); process.exit(0); }).on('close', () => process.exit(0)));
+      s.listen(${port}, () => setTimeout(() => process.exit(0), 10000));`;
     const { cert, key } = generateSelfSignedCert({ commonName: 'localhost' });
     const got = run(`CERT="${toString(cert)}" KEY="${toString(key)}" node -e "${script}"`);
 

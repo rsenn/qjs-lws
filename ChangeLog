@@ -1,5 +1,20 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* patches/0012-x509-cert-alt-names.patch: New. lws_x509_cert_gen_info
+	takes further Subject Alt Names in alt_names, a list apart from san,
+	so that a comma in a name cannot add one.
+	* lws-tls.c (alt_names_free, alt_names_fromobj): New.
+	(lwsjs_generate_self_signed_cert): write the common name and every
+	entry of altNames into the certificate.
+	* lib/lws/tls.js, doc/native/tls.md: say so.
+	* tests/unittests/test-tls-verify.js: verify such a certificate by
+	name and by address.
+	* tests/unittests/test-serve-http2.js: the HTTP/1.1 only server waits
+	10 s, it was gone before fetch() connected on a loaded machine, and
+	ends when its connection closes.
+	* BUGS: drop the two fixed entries, add
+	libwebsockets-not-rebuilt-after-patch.
+
 	* BUGS: add test-serve-http2-h1-refusal-timing and
 	test-serve-http2-upload-closed, note that the empty HTTP/2 answer did
 	not show up again.

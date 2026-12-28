@@ -113,12 +113,18 @@ import { generateSelfSignedCert } from 'lws';
 
 const { cert, key } = generateSelfSignedCert({
   commonName: 'localhost',        // default: 'localhost'
-  altNames: ['localhost', '127.0.0.1'], // optional; falls back to commonName
+  altNames: ['localhost', '127.0.0.1'], // optional; more names and IP addresses
   days: 825,                      // default: 825
   keyBits: 2048,                  // default: 2048
 });
 // cert, key: PEM-encoded ArrayBuffer, pass straight to serverSslCert / serverSslPrivateKey
 ```
+
+The common name is `commonName`, else `altNames[0]`, else `'localhost'`. The
+certificate's alternative names are the common name and every entry of
+`altNames`, since clients verify against those only. More than one name needs
+the OpenSSL backend and `patches/0012`, otherwise only the common name is
+written.
 
 Plain OpenSSL API use (RSA + SHA-256), not an lws facility. Only
 built against the OpenSSL TLS backend; on other backends it throws
