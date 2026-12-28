@@ -42,3 +42,7 @@
 - serve-long-url-414 (lib/serve.js:676): a request line of 5000 characters is answered 414, the header buffer keeps the lws default of 4096, the maxHttpHeaderData option raises it. node and bun take 16 KiB.
 
         // fetch(url + '/x?' + 'q'.repeat(5000))
+
+- fetch-reused-connection-no-headers (lib/fetch.js, lib/lws/protocols.js, cause not looked into): the second and later fetch() of a host on a reused connection answers with empty response.headers, so a gzip body is not decompressed (content-encoding is lost) and json() throws "unexpected token: ''". keepAlive: false avoids it. Found with qjs-ort's ort-shell against huggingface.co.
+
+        for(let i = 0; i < 2; i++) console.log([...(await fetch('https://huggingface.co/api/models?limit=3')).headers].length); // 22, 0
