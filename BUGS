@@ -46,7 +46,3 @@
 - h2-server-onhttp-no-body (lws-socket.c:898, cause not looked into): over h2, wsi.respond() then wsi.wantWrite() in onHttp of a native protocol never calls onHttpWriteable, the client gets the headers and no body, and with the body as fourth argument of respond() curl ends in a stream error (exit 92). confirmed with curl; over http/1.1 the wantWrite() form works.
 
         onHttp(wsi) { wsi.respond(200, {}, 2); wsi.wantWrite(); }, onHttpWriteable(wsi) { wsi.write('ok', LWS_WRITE_HTTP_FINAL); }
-
-- serve-url-http-with-tls (lib/serve.js:498, cause not looked into): the url of a serve() started with tls: true begins with http://, a request to it is closed without a response.
-
-        serve({ port: 0, tls: true, fetch: () => new Response() }).url.href // http://

@@ -4,6 +4,8 @@
 import { tests, assert, assertEquals } from './tinytest.js';
 import { serve, Response } from '../../lib/serve.js';
 import { URL } from '../../lib/lws/url.js';
+import { fetch } from '../../lib/fetch.js';
+import { tlsConnectFlags } from '../../lib/lws/tls.js';
 
 await tests({
   async 'Server.stop() returns a Promise'() {
@@ -55,6 +57,17 @@ await tests({
     assert(server.url.hostname === 'localhost', 'url hostname should match');
     assert(server.url.port === String(server.port), 'url port should match server port');
     server.stop();
+  },
+
+  async 'Server.url of a tls server is https and answers'() {
+    const server = serve({ port: 0, hostname: '127.0.0.1', tls: true }, req => new Response('test'));
+
+    assertEquals('https:', server.url.protocol);
+
+    const response = await fetch(server.url.href, { sslConnection: tlsConnectFlags({ rejectUnauthorized: false }) });
+
+    assertEquals('test', await response.text());
+    await server.stop(true);
   },
 
   'Server.development exists and is a boolean'() {

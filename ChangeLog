@@ -1,5 +1,10 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/serve.js (Server, serve): the url of a tls server begins with
+	https://, the context it was read from has no tls property.
+	tests/unittests/test-server-lifecycle.js: check it.
+	BUGS: serve-url-http-with-tls removed.
+
 	* lws-socket.c (socket_lws_write): New. Send nothing on an h2 server
 	stream after its END_STREAM. (socket_flush, lwsjs_socket_write): use
 	it. (lwsjs_socket_respond): note a response ended by its headers.
