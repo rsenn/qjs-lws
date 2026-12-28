@@ -43,3 +43,7 @@
 - test-wait-port-awk-socket (test/bind.sh:52): wait_port falls back to awk socket() and connect(), which gawk does not have (fatal: function socket not defined), so the tests only work where nc is installed. the same code is in browser.sh, chats-run.sh, cli.sh and run.sh.
 
     awk 'BEGIN { socket(2, 1, 6) }'
+
+- test-bind-shish-awk-fs (test/bind.sh:69): under shish, awk is a shell builtin that takes -F'\t' as the two characters backslash t instead of a tab (~/Sources/shish/src/builtin/extra/builtin_awk.c:164), so tab_url returns nothing, page() runs with an empty --url and shish test/bind.sh fails 30 checks.
+
+    shish -c 'printf "a\tb\n" | awk -F"\t" "{print NF}"'    (prints 1, gawk prints 2)

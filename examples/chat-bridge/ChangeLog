@@ -1,5 +1,8 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS: note that the awk builtin of shish does not unescape -F, which
+	fails test/bind.sh.
+
 	* BUGS: note the awk port check of the test scripts.
 
 	* chat-bridge.js (main, chatTarget, Bridge.target): send, read and eval
