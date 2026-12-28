@@ -18,8 +18,16 @@ answer back out of the DOM.
 - [Limits](#limits)
 - [Backlog](#backlog)
 
-Files: `chat-bridge.js` (the program), `README.md` (this document),
-`doc/HACKING.md` (a primer for working on the code by hand), `PROVIDERS.md` (what each site can do, quirks, billing), `TODO.md` (open work).
+Documents next to this one:
+
+| file | holds |
+|---|---|
+| [doc/HACKING.md](doc/HACKING.md) | a primer for working on the code by hand, with a map of the source |
+| [doc/PROVIDERS.md](doc/PROVIDERS.md) | what each site can do, quirks, billing |
+| [doc/HARNESS.md](doc/HARNESS.md) | how ollama-repl reads the bridge like a gateway |
+| [doc/PLANNER.md](doc/PLANNER.md) | the contract of the phalanx web planner |
+| [doc/DEEPSEEK-TOOLCALL.md](doc/DEEPSEEK-TOOLCALL.md) | DeepSeek's tool-call markup |
+| [TODO.md](TODO.md), [BUGS](BUGS), [ChangeLog](ChangeLog) | open work, known bugs, history |
 
 ## Usage
 
@@ -28,6 +36,8 @@ Files: `chat-bridge.js` (the program), `README.md` (this document),
     qjsm chat-bridge.js [options] read             print latest reply
     qjsm chat-bridge.js [options] eval "expr"      raw Runtime.evaluate
     qjsm chat-bridge.js list                       list page tabs
+    qjsm chat-bridge.js chats [forget [site]]      list (or drop the records of) the bridge's chats
+    qjsm chat-bridge.js check [site...]            selector self-test of the running bridge
 
 | option | default | meaning |
 |---|---|---|
@@ -40,8 +50,11 @@ Files: `chat-bridge.js` (the program), `README.md` (this document),
 | `--max N` | 3 | `serve`: chat tabs per site |
 | `--allow-paid` | off | `serve`: also use pay-as-you-go sites (`billing: 'metered'`, now openrouter); also `CHAT_BRIDGE_ALLOW_PAID=1` |
 | `--new-tabs` | off | always create tabs with `Target.createTarget`; by default blank tabs that are already open are navigated first (see below) |
+| `--no-rename` | off | do not rename the chats the bridge creates, see [Naming the chats](#naming-the-chats-decided-2026-12-05-built-for-deepseek-qwen-gemini-and-kimi) |
+| `--max-replay N` | 60000 | `serve`: longest transcript (characters) replayed on another site |
 | `--idle SEC` | 2.5 | reply unchanged this long = finished |
 | `--timeout SEC` | 180 | give up waiting for a reply |
+| `--clock FILE` | off | tests only: the time (unix seconds) for cooldowns and limits |
 
 Tabs: CDP cannot place a created tab in a given window, and some browsers
 open a new *window* for a `Target.createTarget`. So `serve` first navigates a
@@ -82,8 +95,9 @@ the bridge yourself:
     OPENAI_API_URL=http://127.0.0.1:8089/v1 OPENAI_API_KEY=x \
       qjsm ../ollama-repl/repl.js --provider openai --model deepseek
 
-The **model name selects the site** (`deepseek`, `qwen`, ...): the first
-site whose name the model string contains.
+The **model name selects the site**: a site name (`deepseek`, `qwen`, ...),
+`site/model`, or `auto` (see [Routing](#routing-auto-and-autoaxis)). Any other
+name is a 404 `model_not_found`.
 
 ## Design
 
@@ -113,6 +127,7 @@ site whose name the model string contains.
 | `SITES` / `ACTIVE` | per-site table (host, home URL, input selector, reply selector); `ACTIVE` is `SITES` without entries that carry a `skip` reason |
 | `Chat` | one browser tab: its CDP session, the `history` it is known to hold, `busy` flag, a promise chain that serializes asks |
 | `Bridge` | the tab pool per site, tab discovery over `/json`, `acquire()`/`release()` |
+| modules | `tool-calls.js`, `history.js`, `chat-name.js`, `chats.js`, `browser.js`, `watch.js`, `attachments.js`; see [doc/HACKING.md](doc/HACKING.md) section 4 |
 | `planPrompt()` | decides between "send only the new turn" and "replay the transcript" |
 | `toolPreamble()` / `extractCalls()` | tool calling emulation |
 | `completions()` | the `/v1/chat/completions` handler |
@@ -162,7 +177,8 @@ for **append-only** growth. A rewrite of earlier text (some sites re-render
 markdown) waits until the text is append-only again.
 
 With tools, text streams until what could be the start of a tool call (a
-`{`, a fence, a `tool_call` label); the calls follow as `tool_calls` deltas
+`{`, a fence, a `tool_call` label or tag, `<function`, DeepSeek's `<｜`,
+`WRITE_FILE:`, `PATCH_FILE:`); the calls follow as `tool_calls` deltas
 once the reply is whole. Such a reply cannot move to another site any more.
 When the client goes away (or `max_tokens` / `stop` ended a stream) the tab
 is navigated home, which stops the site's generation, and the request is not
@@ -183,10 +199,11 @@ Web chats have no tool API. For a request with `tools`:
    `{"name":…, "arguments":…}` objects whose name is a declared tool, however
    the page decorated them. Matches become `tool_calls` and
    `finish_reason: "tool_calls"`.
-4. Calls can only be told apart once the reply is complete, so a request
-   **with tools is answered whole even when streaming was asked**.
+4. Calls can only be told apart once the reply is complete, so a streamed
+   request with tools gets the text before a possible call at once and the
+   calls at the end (see [Streaming](#streaming)).
 
-Measured per site (PROVIDERS.md): deepseek, qwen, gemini, kimi and mistral
+Measured per site (doc/PROVIDERS.md): deepseek, qwen, gemini, kimi and mistral
 follow the protocol and passed a coding task; chatgpt (logged out), duck and
 deepai still ignore it, even with the worked example (duck sometimes obeys
 with the end-of-prompt reminder).
@@ -211,7 +228,7 @@ before sending and answered as `context_length_exceeded` (also listed as
 site (`chats forget [site]` drops the records). The bridge does not delete
 chats on the sites yet.
 
-### Naming the chats (decided 2026-12-05, built for deepseek, qwen and kimi)
+### Naming the chats (decided 2026-12-05, built for deepseek, qwen, gemini and kimi)
 
 A chat the bridge creates is renamed in the site's sidebar to a **designator** the bridge can find again, so a person,
 the bridge and ollama-repl all point at the same chat without guessing from its first prompt (the sites title a chat
@@ -234,8 +251,9 @@ after its first reply, so two chats look alike):
   `chat-bridge.js chats` prints id, title and url, and `GET /v1/chats` returns the records, so a client finds the chat
   of a session by its id or session without parsing a sidebar. Sites without a `rename` entry in their definition are
   only recorded. `--no-rename` turns the rename off.
-- Not done: opening a recorded chat again after a restart of the bridge (its history is not kept, so the next request
-  would not continue it), and renaming chats of the other sites.
+- After a restart of the bridge a recorded chat is continued only by naming it (see [Binding a chat](#binding-a-chat-decided-2026-12-25));
+  without the header the next request starts a new chat, since the history is not kept. Chats of the other sites are
+  not renamed.
 
 ### Binding a chat (decided 2026-12-25)
 
@@ -434,7 +452,8 @@ presses Enter. Still, three guards keep it that way.
 | `GET /v1/usage` | the month's ledger as a freellmapi gateway shapes it (`object: "usage"`, `requests`, `tokens` estimated, `byPlatform` per site, `resetsAt`), plus `source: "chat-bridge"` |
 | `GET /v1/providers` | health per site: `status` (`healthy`, `rate_limited`, `logged_out`, `billing_guard`), `keys: 1`, `resume_at`, `requests_remaining_pct` (once a budget is learned), `last_error`, `tabs`, `median_ms`, `success_rate`; `counts` per status |
 | `GET /v1/quota-forecast` | a pool per site whose budget was learned (limit, used, remaining, `reset_at`, `low_balance`) |
-| `GET /v1/health` | `{ status: "ok", ready: N }` |
+| `GET /v1/health` | `{ status: "ok", source: "chat-bridge", ready: N, browser }`, see [The browser](#the-browser) |
+| `GET /v1/chats`, `/v1/conversations...` | the recorded chats, see [Cached chats and conversations](#cached-chats-and-conversations-decided-2026-12-25) |
 | `POST /v1/chat/completions` | OpenAI chat completion; `messages`, `model`, `stream`, `tools`, `max_tokens` (four characters a token, `finish_reason: length`) and `stop` (up to the first match) are honoured. `model` is `auto[:axis]`, a site name or `site/model` (split at the first `/`; sites with a `pick` entry only; no substring guessing: an unknown name is a 404 `model_not_found`). Headers `x-chat-bridge-timeout` / `x-chat-bridge-idle` (seconds) override the site's and the bridge's |
 | `POST /v1/check` | selector self-test: body `{ "site": "name" or ["a","b"] }`, default every site; one real prompt each (a message of the quota), result `{ site, ok, stage: input\|send\|reply\|done, ms, error }`, kept as `check` in `/v1/providers`. A failed check makes the site `invalid` for an hour (left out of auto routing) until a request works again. CLI: `chat-bridge.js check [site...]` calls the running bridge |
 
@@ -452,7 +471,7 @@ the reply text. Two formats, decided 2026-12-10:
   tool's schema type (number, boolean, object and array as JSON).
 
 DeepSeek's own markup (`<｜DSML｜invoke name="..">`, see
-`doc/DEEPSEEK-TOOLCALL.md`) is read too, as some replies carry it instead of
+[doc/DEEPSEEK-TOOLCALL.md](doc/DEEPSEEK-TOOLCALL.md)) is read too, as some replies carry it instead of
 what was asked for. It is never asked for, and a bare `<invoke>` without the
 `DSML` mark is not a call.
 
@@ -549,7 +568,7 @@ Decision (recorded before the code, see attachments.js):
 - The input is the site's `attach` selector (default `input[type=file]`);
   `attachOpen` (optional) is clicked first for sites that create the input
   only after the attach button was pressed.
-- Only sites with `capabilities.vision: true` take attachments. A request
+- Only sites with `capabilities.vision: true` (today `gemini`) take attachments. A request
   with attachments for another site is a 400 `invalid_request_error` (code
   `attachments_not_supported`), never silently dropped. With `model: auto`
   such a request is only routed to a site with `vision`.
@@ -582,7 +601,7 @@ bridge pick the site, like a freellmapi gateway. It takes the ready sites
 when the request has `tools`; never one with `"auto": false`) and orders them
 by a score of what it measured (reliability: the share of good answers, with a
 prior; speed: the median latency) and the static `rank` of the site (the
-verdicts of doc/PROVIDERS.md, 1 best). The axis sets the weights; `cheap`
+verdicts of [doc/PROVIDERS.md](doc/PROVIDERS.md), 1 best). The axis sets the weights; `cheap`
 prefers the site used least this month, so the free quotas wear evenly.
 
 When the chosen site refuses before any reply text (a limit, a login, a prompt
@@ -664,7 +683,7 @@ Status as of 2026-11. "verified" = a prompt/reply round trip through `serve`.
 | qwen | verified | plain, streaming, tool calls |
 | gemini | verified | plain, streaming, tool calls (a replayed transcript is read as instructions) |
 | kimi | verified | plain, streaming, tool calls; EU users: `www.kimi.ai/chat` (not `kimi.com`) |
-| chatgpt | verified, logged out layout | logged-in layout not tested; input `#prompt-textarea, #mobile-composer-prompt, div.ProseMirror`; chat only, ignores tools |
+| chatgpt | verified | logged in (free plan) since 2026-11-05; input `#prompt-textarea, #mobile-composer-prompt, div.ProseMirror`; chat only, ignores tools |
 | duck | verified (chat only) | needs the terms dialog accepted once by the user; ignores tools |
 | deepai | verified (chat only) | ignores tools; can sit in an image-edit mode |
 | openrouter | verified, **metered** | pay-as-you-go: refused unless `--allow-paid`; very slow stream |
@@ -684,7 +703,8 @@ Prefer stable attributes (`data-*`, utility classes) over hashed class names.
 ## Install
 
 `cmake --install` puts the entry script in `bin/` as `chat-bridge` and its own
-files (`tool-calls.js`, `history.js`, `chat-name.js`, `attachments.js`) in
+files (`tool-calls.js`, `history.js`, `chat-name.js`, `attachments.js`,
+`chats.js`, `browser.js`, `watch.js`, `selftest.js`) in
 `<prefix>/lib/qjs-lws/chat-bridge/`. At install time (so `--prefix` and
 `DESTDIR` are honoured, `cmake/install-example.cmake`) the imports are
 rewritten: `../../lib/X` becomes the bare module name `X` from the QuickJS
@@ -702,16 +722,18 @@ module dir, `./file.js` of the entry script becomes the absolute path in
   costs the site's context and quota.
 - Context matching is exact; a client that rewrites old messages
   (compaction, edited system prompt) triggers a replay every time.
-- No token accounting, no sampling parameters.
+- Token counts are only estimates (characters / 4); no sampling parameters.
 - Use only with accounts and services whose terms allow automated use.
 
 ## Backlog
 
-Open work is tracked in [TODO.md](TODO.md); bugs in `BUGS` at the repo root.
+Open work is tracked in [TODO.md](TODO.md), bugs in [BUGS](BUGS).
 
 ## Testing
 
-`test/browser.sh` checks the own-browser rule and `test/bind.sh` chat binding, both headless against the fake site.
+`test/browser.sh` checks the own-browser rule and `test/bind.sh` chat binding, both headless against the fake site;
+`test/chats-run.sh` checks `chats.js`. The unit tests are `qjsm test-X.js` (tool calls, history, chat names,
+attachments, watch).
 `bind.sh` also scripts that site (replies, limits, captcha, a person's turn, a fake clock read with `--clock FILE`),
 see [doc/PLANNER.md](doc/PLANNER.md) section 6.
 
@@ -724,5 +746,5 @@ changed. The site is added with `CHAT_BRIDGE_SITES=file.json`, a JSON object
 `{ name: { host, home, input, reply } }` merged over the built-in sites.
 Needs google-chrome (or `$CHROME`), qjsm, and `QUICKJS_MODULE_PATH` pointing at
 a `lws.so` build. `test/probe.js` is the part that talks to the bridge.
-Unit tests of the tool call parser: `qjsm test-tool-calls.js`. `run.sh` also runs `selftest.js` against a page that behaves like a model (`fakename`). On the live sites, run it by hand against a bridge you started: `qjsm selftest.js [site...]` (see "Selftest"; `toolFormat` is set per site in the `CHAT_BRIDGE_SITES` file).
+`run.sh` also runs `selftest.js` against a page that behaves like a model (`fakename`). On the live sites, run it by hand against a bridge you started: `qjsm selftest.js [site...]` (see "Selftest"; `toolFormat` is set per site in the `CHAT_BRIDGE_SITES` file).
 

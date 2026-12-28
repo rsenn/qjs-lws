@@ -1,5 +1,9 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* README.md: bring up to date with the code: model lookup, commands and
+	options, streaming with tools, naming and reopening chats, endpoints,
+	installed files, links.
+
 	* doc/HACKING.md, doc/PROVIDERS.md, doc/HARNESS.md, BUGS, TODO.md:
 	bring up to date with the code, drop finished and stale entries.
 	ChangeLog: New, the earlier entries are written from the git
