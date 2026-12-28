@@ -918,6 +918,13 @@ lwsjs_callback_protocol(struct lws* wsi, enum lws_callback_reasons reason, void*
     if(s)
       s->type = SOCKET_WS;
 
+  /* a client stream queued on an open h2 connection reports ESTABLISHED twice,
+     first without a response: read the headers anew, not those of that call */
+  if(s && (reason == LWS_CALLBACK_CLIENT_FILTER_PRE_ESTABLISH || reason == LWS_CALLBACK_ESTABLISHED_CLIENT_HTTP) && !is_nullish(s->headers)) {
+    JS_FreeValue(ctx, s->headers);
+    s->headers = JS_UNDEFINED;
+  }
+
   if(is_headers_reason(reason) || reason == LWS_CALLBACK_HTTP) {
     if(s && is_nullish(s->headers))
       s->headers = lwsjs_socket_headers(ctx, s->wsi, &s->proto);

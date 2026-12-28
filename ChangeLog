@@ -1,3 +1,13 @@
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lws-protocol.c (protocol callback): read a client's response headers
+	anew at CLIENT_FILTER_PRE_ESTABLISH and ESTABLISHED_CLIENT_HTTP. A
+	stream queued on an open h2 connection reports the latter twice, first
+	without a response, and fetch() kept the empty headers of that call, so
+	a compressed body of a reused connection was not decompressed.
+	tests/unittests/test-fetch-reuse-headers.js: New.
+	BUGS: fetch-reused-connection-no-headers removed, three h2 ones added.
+
 2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
 
 	* BUGS, TODO.md: why the remaining entries are open.
