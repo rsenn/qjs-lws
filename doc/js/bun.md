@@ -481,6 +481,10 @@ How long a handler may take (decided 2026-12-25):
   It counts while the response has not started, again from the end of a
   request body; a response being streamed is not cut
 - `0` means no limit, in all three
+- there is also no limit on a pause within a response, neither a handler that
+  streams and goes quiet nor a client that stops reading (decided 2026-12-28,
+  lws gives up after 30 s by default). Such a client holds its unsent data until
+  it resumes or disconnects
 
 Over HTTP/1.x a request's limit is on its connection, over HTTP/2 only on its
 stream, where Bun takes the whole connection: our timer is a deadline, on the

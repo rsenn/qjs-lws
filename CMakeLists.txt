@@ -875,6 +875,15 @@ if(HAVE_LWS_GET_TXN_QUEUE_LEADER AND HAVE_LWS_WSI_IS_TXN_QUEUE_LEADER AND HAVE_L
   add_definitions(-DHAVE_LWS_TXN_QUEUE_INTROSPECTION)
 endif()
 
+# a struct member, not a function or constant
+if(BUILD_LIBWEBSOCKETS)
+  check_lws_symbol(http_response_stall_secs HAVE_LWS_HTTP_RESPONSE_STALL_SECS)
+else()
+  check_lws_constant(
+    "sizeof(((struct lws_context_creation_info*)0)->http_response_stall_secs)"
+    HAVE_LWS_HTTP_RESPONSE_STALL_SECS)
+endif()
+
 check_lws_constant(LWS_WRITE_QUIC_DATAGRAM HAVE_LWS_WRITE_QUIC_DATAGRAM)
 check_lws_constant(LWS_ADNS_RECORD_SOA HAVE_LWS_ADNS_RECORD_SOA)
 check_lws_constant(LWS_ADNS_RECORD_TXT HAVE_LWS_ADNS_RECORD_TXT)
@@ -889,6 +898,7 @@ foreach(
   HAVE_LWS_X509_CREATE_CERT
   HAVE_LWS_X509_CERT_FINGERPRINT
   HAVE_LWS_TXN_QUEUE_INTROSPECTION
+  HAVE_LWS_HTTP_RESPONSE_STALL_SECS
   HAVE_LWS_WRITE_QUIC_DATAGRAM
   HAVE_LWS_ADNS_RECORD_SOA
   HAVE_LWS_ADNS_RECORD_TXT

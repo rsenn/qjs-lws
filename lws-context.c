@@ -585,6 +585,13 @@ lwsjs_context_creation_info_fromobj(JSContext* ctx, JSValueConst obj, struct lws
   ci->keepalive_timeout = to_uint32free(ctx, value);
 #endif
 
+#ifdef HAVE_LWS_HTTP_RESPONSE_STALL_SECS
+  /* seconds a server's response may go without any of it being sent before lws
+     drops it, 0 for the default: timeout_secs, but at least 30 */
+  value = js_get_property(ctx, obj, "http_response_stall_secs");
+  ci->http_response_stall_secs = to_uint32free(ctx, value);
+#endif
+
   /* size (bytes, lws caps it at 32768) of the buffer one HTTP header block
      has to fit in; lws's default of 4096 is too small for e.g. github.com's
      response headers ("Ran out of header data space") */

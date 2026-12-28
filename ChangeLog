@@ -1,5 +1,14 @@
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/serve.js (serve): no response stall limit. lws dropped a response
+	after 30 s without sending any of it, a streaming handler that went
+	quiet (HTTP/1.1 and h2) as well as a client that stopped reading.
+	lws-context.c (lwsjs_context_creation_info_fromobj): read
+	http_response_stall_secs. CMakeLists.txt: probe for it.
+	tests/unittests/test-serve-stall.js: New.
+	doc/js/bun.md, doc/native/LWSContext.md: say so.
+	BUGS: serve-h2-long-pause-cancelled removed.
+
 	* lws-socket.c (socket_tx_allowance): New. (socket_flush,
 	lwsjs_socket_write): write no more of an h2 body than the peer's window
 	allows, a client that paused a large response reset the stream with

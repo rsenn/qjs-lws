@@ -33,10 +33,6 @@
 
         // fetch(url + '/x?' + 'q'.repeat(5000))
 
-- serve-h2-long-pause-cancelled (lws-socket.c:308, cause not looked into): a node http2 client that pauses an 8 MiB response for 30 s ends with the stream cancelled (rst code 8), pauses of up to 25 s get all of it.
-
-        client.request({ ':path': '/big' }).on('response', function () { this.pause(); setTimeout(() => this.resume(), 30000); });
-
 - h2-skint-logged-as-error (libwebsockets/lib/sansio/h2/ops-h2.c:1062): a client that pauses a large response makes the server log ERR skint, although running out of window is normal. a change there needs a patch of libwebsockets.
 
         // the request above with a pause of 1 s

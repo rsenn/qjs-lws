@@ -42,6 +42,7 @@ context is created with `port = CONTEXT_PORT_NO_LISTEN` (no listener
 | `httpProxyAddress`   | `http_proxy_address` | HTTP proxy host |
 | `httpProxyPort`      | `http_proxy_port`    | HTTP proxy port |
 | `keepaliveTimeout`   | `keepalive_timeout`  | TCP keepalive seconds |
+| `httpResponseStallSecs` | `http_response_stall_secs` | Server, per vhost: seconds a response may go without any of it being sent before it is dropped. 0 (default) is `timeoutSecs`, but at least 30 |
 | `logFilepath`        | `log_filepath`       | Server log file |
 | `serverString`       | `server_string`      | `Server:` header |
 | `errorDocument404`   | `error_document_404` | URL for 404 errors |
