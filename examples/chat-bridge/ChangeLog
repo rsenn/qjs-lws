@@ -1,5 +1,15 @@
 2026-12-29  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat.js (ownTurn): New.
+	* chat.js (#reply): a reply to a message a person typed, the bridge's
+	being lost, fails with prompt_not_accepted instead of being returned.  An
+	empty reply counts as none, so a notice is still looked for.
+	* chat.js (LIMIT_RE, refusal): "too many people" is a rate limit of 60 s.
+	* chat.js (readTurns), chat-bridge.js (olderTurns, SITES gemini): keeps:
+	turns are followed by element, as gemini empties those off screen and
+	joining them by text repeated the chat.
+	* test/bind.sh, test/fake-site.html: check the above.
+
 	* chat-bridge.js (SITES qwen): the input selector no longer matches the
 	visible textarea of a code block's editor. A selector list picks the
 	first match in page order, so in a chat with code blocks the prompt was

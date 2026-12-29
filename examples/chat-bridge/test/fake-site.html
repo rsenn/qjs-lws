@@ -34,6 +34,8 @@
      [[parts]]  a thought, a sentence, 3 s of silence, a second sentence (like kimi)
      [[kimithink]], [[qwenthink]]  a sentence, 3 s of silence while the page shows the site still thinks, a second one
      [[lost]]   empties the box and shows nothing, the first time
+     [[taken]]  the same, then answers a message a person types
+     [[crowded]] no answer, kimi's "Too many people" notice
      [[title]]  answers, and a sidebar chat title about a limit appears
      [[once]]   with [[limit]]: only the first time (localStorage keeps count)
                 (localStorage fakeignore = 1 takes no prompt at all)
@@ -144,7 +146,8 @@ const names = new URLSearchParams(location.search).get('names') || location.path
 const dialog = location.hostname == '127.0.0.6';
 /* localStorage fakevirtual = 1: like deepseek, only four messages are on the page, those at the scroll position,
    each keyed by its place in the chat. fakevirtual = nokeys: the same without keys, like chatgpt */
-const virtual = !!localStorage.getItem('fakevirtual'),
+const keeps = location.hostname == '127.0.0.10', /* like gemini: all turns stay, the off-screen ones empty */
+  virtual = keeps || !!localStorage.getItem('fakevirtual'),
   ROW = 40,
   items = [];
 if(virtual) log.style = `height:${4 * ROW}px;overflow:auto`;
@@ -152,6 +155,15 @@ if(virtual) log.style = `height:${4 * ROW}px;overflow:auto`;
 function render() {
   const first = Math.max(0, Math.min(Math.floor(log.scrollTop / ROW), items.length - 4));
   const space = n => Object.assign(document.createElement('div'), { style: `height:${n * ROW}px` });
+  if(keeps) {
+    items.forEach((e, i) => {
+      if(i >= first && i < first + 4) return (e.textContent ||= e.dataset.text ?? '');
+      if(e.textContent) e.dataset.text = e.textContent;
+      e.textContent = '';
+    });
+    if(log.children.length != items.length) log.replaceChildren(...items);
+    return;
+  }
   log.replaceChildren(space(first), ...items.slice(first, first + 4), space(Math.max(0, items.length - first - 4)));
 }
 if(virtual) log.onscroll = render;
@@ -161,7 +173,7 @@ function append(e, fresh = true) {
   e.style = `height:${ROW}px;overflow:hidden;margin:0`;
   const at = items.push(e);
   /* as deepseek does, a prompt just sent has a key of -2 until the chat is loaded again */
-  if(localStorage.getItem('fakevirtual') == 'nokeys') delete e.dataset.virtualListItemKey;
+  if(keeps || localStorage.getItem('fakevirtual') == 'nokeys') delete e.dataset.virtualListItemKey;
   else e.dataset.virtualListItemKey = fresh && e.className == 'user' ? -2 : at;
   render();
   log.scrollTop = log.scrollHeight;
@@ -305,6 +317,11 @@ async function take(t, typed) {
   /* refuse(marker): true unless the marker is absent or was meant for the first time only */
   const refuse = m => t.includes(m) && !(t.includes('[[once]]') && localStorage.getItem('once:' + t));
   if(t.includes('[[ignore]]') || localStorage.getItem('fakeignore')) return;
+  /* the message is lost and a person types their own meanwhile */
+  if(t.includes('[[taken]]')) {
+    if(typed) box.value = '';
+    return setTimeout(() => take('typed by a person'), 1000);
+  }
   /* like qwen at times: the box empties and the message is gone, the first time only */
   if(t.includes('[[lost]]') && !localStorage.getItem('lost:' + t)) {
     localStorage.setItem('lost:' + t, 1);
@@ -320,6 +337,7 @@ async function take(t, typed) {
   if(names && !location.pathname.startsWith('/c/')) sidebar(true);
   keep();
   if(s.refuse) return add('notice', s.refuse);
+  if(t.includes('[[crowded]]')) return add('notice', 'Too many people are chatting with Kimi');
   if(t.includes('[[sendfail]]')) return add('notice', 'Send failed. Try again later.');
   if(t.includes('[[mute]]')) return;
   if(t.includes('[[title]]')) document.body.insertAdjacentHTML('beforeend', '<nav><a>Daily limit reached last resort</a></nav>');

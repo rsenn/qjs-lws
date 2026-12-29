@@ -14,7 +14,7 @@ import { setTimeout } from 'os';
 const PAY_RE = /\/(checkout|billing|pricing|subscribe|subscription|upgrade|payment|purchase|plans?)(\/|$|\?)/i;
 
 /* new page text that says the quota is used up (de/en) */
-const LIMIT_RE = /(message|nachrichten|usage|request|anfrage|daily|tages|free)[\s-]*(limit|quota|kontingent)|limit[\s\w]{0,20}(reached|erreicht|exceeded|überschritten)|(reached|erreicht|exceeded)[\s\w]{0,30}limit|too many (requests|messages)|zu viele (anfragen|nachrichten)|rate[\s-]?limit|quota (exceeded|exhausted)|out of (free )?(messages|credits)/i;
+const LIMIT_RE = /(message|nachrichten|usage|request|anfrage|daily|tages|free)[\s-]*(limit|quota|kontingent)|limit[\s\w]{0,20}(reached|erreicht|exceeded|überschritten)|(reached|erreicht|exceeded)[\s\w]{0,30}limit|too many (requests|messages|people)|zu viele (anfragen|nachrichten)|rate[\s-]?limit|quota (exceeded|exhausted)|out of (free )?(messages|credits)/i;
 export const LOGIN_RE = /\/(log[-_]?in|sign[-_]?in|sign[-_]?up|auth|authenticate|authorize)\b/i;
 
 /* "in 3 Stunden", "in 45 minutes", "after 2 days" -> seconds, else undefined */
@@ -43,6 +43,15 @@ export const OUTERMOST = `sel => { const n = [...document.querySelectorAll(sel)]
    null where all of it is there */
 export const KEY = `e => { const k = e.closest('[data-virtual-list-item-key]')?.getAttribute('data-virtual-list-item-key'); return k == null || +k < 0 ? null : +k; }`;
 
+/* false if the user message `shown` cannot be `prompt`. Starts are compared, letters and digits only, as a site
+   renders markdown away and folds long messages */
+function ownTurn(shown, prompt) {
+  const bare = t => t.replace(/[^\p{L}\p{N}]+/gu, ''),
+    a = bare(shown),
+    b = bare(prompt);
+  return a.includes(b.slice(0, 40)) || (a.length >= 20 && b.includes(a.slice(0, 40)));
+}
+
 /* one Chat per browser tab: owns the CDP session and serializes asks */
 export class Chat {
   history = []; /* messages known to be in the open chat */
@@ -63,16 +72,24 @@ export class Chat {
     this.opts = opts;
   }
 
-  /* every turn on the page, oldest first: [{ role, content }]. User turns only where the site names them (`user`) */
+  /* every turn on the page, oldest first: [{ role, content }]. User turns only where the site names them (`user`).
+     On a `keeps` site each also has el, a hidden number that stays with its element */
   async readTurns() {
     const { reply, user, drop } = this.site;
     const turns = await this.cdp.eval(`(() => { const text = ${PAGE_TEXT}; const user = ${JSON.stringify(user ?? null)}, drop = ${JSON.stringify(drop ?? null)};
-      return (${OUTERMOST})(${JSON.stringify(user ? `${reply}, ${user}` : reply)}).map(e => ({ role: user && e.matches(user) ? 'user' : 'assistant', content: text(e, drop), key: (${KEY})(e) })); })()`);
+      return (${OUTERMOST})(${JSON.stringify(user ? `${reply}, ${user}` : reply)}).map(e => ({ role: user && e.matches(user) ? 'user' : 'assistant', content: text(e, drop), key: (${KEY})(e), el: ${!!this.site.keeps} ? (e.__cbTurn ??= window.__cbTurns = (window.__cbTurns ?? 0) + 1) : undefined })); })()`);
     /* a message just sent has no key yet: its neighbours' places give its own */
     let prev = null;
     for(const t of turns) prev = t.key ??= prev == null ? null : prev + 1;
     let next = null;
     for(let i = turns.length; i-- > 0; ) next = turns[i].key ??= next == null ? null : next - 1;
+    /* not enumerable, so it stays out of what clients get */
+    if(this.site.keeps)
+      for(const t of turns) {
+        const { el } = t;
+        delete t.el;
+        Object.defineProperty(t, 'el', { value: el });
+      }
     return turns;
   }
 
@@ -587,7 +604,7 @@ export class Chat {
       const cur = await this.readReply();
       if(this.cdp.closed) throw unreachable('the connection dropped');
       /* a reopened page may still be loading its older replies */
-      if((o.resume && cur.count < before.count) || (cur.count <= before.count && cur.text == before.text)) {
+      if(!cur.text || (o.resume && cur.count < before.count) || (cur.count <= before.count && cur.text == before.text)) {
         const why = this.refusal(await this.pageState(), seen, prompt, startPath);
         if(why) {
           if(why.kind == 'not_accepted') this.sent = false;
@@ -603,6 +620,16 @@ export class Chat {
           echo = null;
         }
         continue;
+      }
+      /* the reply to a message a person typed, ours being lost, is not ours */
+      if(echo) {
+        const now = await this.lastUser();
+        if(now.text && now.text != asked.text && !ownTurn(now.text, prompt)) {
+          this.sent = false;
+          log('send', 'not_shown', { target: this.targetId });
+          throw new SiteRefusal('not_accepted', `${this.site.host} shows another message instead of the one typed`);
+        }
+        echo = null;
       }
       if(cur.text != last) {
         last = cur.text;
@@ -632,7 +659,7 @@ export class Chat {
     const m = LIMIT_RE.exec(fresh);
     if(!m) return undefined;
     const line = fresh.split('\n').find(l => LIMIT_RE.test(l)) ?? m[0];
-    return new SiteRefusal('rate_limit', `${this.site.host}: ${line}`, parseReset(fresh.slice(fresh.indexOf(line))) ?? 900);
+    return new SiteRefusal('rate_limit', `${this.site.host}: ${line}`, parseReset(fresh.slice(fresh.indexOf(line))) ?? (/too many people/i.test(line) ? 60 : 900));
   }
 
   /* serialized: one prompt at a time per tab */

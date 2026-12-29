@@ -490,3 +490,13 @@ whatever chat happened to be first.
 - A chat has one tab (user, 2026-12-28). A request naming a chat by URL takes the tab already showing it, also one
   a command or an earlier bridge left, and never closes it; its chat stays locked until that tab is free.
 - An open tab already showing the chat is used as it is. Otherwise a tab is opened for it and left open.
+
+### Lost, foreign and off-screen turns (2026-12-29)
+
+- A reply counts only if the newest user message is the prompt, or still the one from before the send. Another
+  text there is a person's message: the request fails with `prompt_not_accepted` and never gets their reply. Only
+  the start of the texts is compared, as a site renders markdown away.
+- A site that keeps every turn element and only empties the off-screen ones (`keeps`, gemini) is read by element:
+  the text once seen stays with its element. A turn never seen with text is left out and the history is marked
+  incomplete. Joining windows by their text duplicated the chat there.
+- "Too many people" (kimi) is a `rate_limit` of 60 s, not 900: the site is crowded, the account is not used up.

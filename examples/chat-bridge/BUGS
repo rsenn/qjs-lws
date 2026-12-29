@@ -24,17 +24,9 @@
 
     chat-bridge --site mistral chats list
 
-- second-message-never-typed (chat-bridge.js:698): a chat.qwen.ai request stayed open for minutes with nothing typed into the chat; the first reply of the same chat had arrived, the next user message (a long one, planner task results) never showed up. seen once on 2026-12-28, cause unknown, not reproduced
-
-    send a second long message to a qwen chat through the bridge and watch the tab
-
 - abort-drops-tab-chat (chat-bridge.js:472): when a client without x-chat-bridge-chat aborts a pending request, abandon() empties the tab history and goes to a new chat, so the next request (same conversation, new last message) starts another chat; if it arrives while the tab is still busy it opens a new tab. found by reading the code on 2026-12-28 (phalanx /say on a waiting planner), not reproduced
 
     abort a second turn of a conversation, then send the same history with another last user message
-
-- stream-error-leaves-tab-busy (chat-bridge.js:2523): in the streaming path the catch block reads sent before its own const sent = chat.sent, a ReferenceError, so release() never runs, the tab stays busy and the next request opens another one. the error was confirmed with the same scoping in a small qjsm script
-
-    stream a request and let the site fail after the first reply text
 
 - run-sh-repl-path-gone (test/run.sh:67): the last check runs ollama-repl from a path that no longer exists (/home/roman/Sources/ollama-repl/repl.js), so run.sh ends with "the harness does not read the bridge" and rc 1.
 
@@ -51,10 +43,6 @@
 - disconnect-does-not-stop-scroll-back (chat-bridge.js:1189): when the client closes the request, olderTurns goes on scrolling the tab, as interrupt() is only looked at while a reply is read.
 
     close the request while the chat is being scrolled back
-
-- keyless-chat-turns-stacked-on-scroll-back (chat-bridge.js, joinOlder): on a site without message keys (gemini) a turn whose page text changes while scrolling (long turns with code blocks) leaves no overlap, so joinOlder puts the whole window in front of the list again; a chat of 32 turns came back as 160, and each added copy counts as progress, so the scrolling goes on (2026-12-29, 37s for that request).
-
-    a request naming such a chat with no assistant reply, count error.turns
 
 - qjsm-silent-throw-before-await (test-log.js:1): in a module with a top level await, a throw before the first await
   ends qjsm with status 0 and no message, so a failed test looks passed; confirmed with a three line module.
@@ -76,30 +64,12 @@
 
     sh test/browser.sh
 
-- history-scroll-gemini-empty-turns (chat-bridge.js olderTurns, joinOlder): gemini reads off-screen turns as
-  empty text, so two windows do not overlap, the list grows at every step and watch or the history endpoint
-  scroll until the 240 s limit; seen on a live chat.
-
-    not reproduced with the fake site
 - test-run-harness-path (test/run.sh:105): the default harness is
   ~/Sources/ollama-repl/repl.js, which moved to ~/Sources/phalanx, so the last
   stages fail unless OLLAMA_REPL is set.
 
     sh test/run.sh
-- kimi-busy-notice-unrecognised (chat.js:17): kimi answers a prompt with "Too many people are chatting with
-  Kimi" and goes back to its start page, LIMIT_RE does not match it, so the request waits for --timeout. seen
-  twice on 2026-12-29.
-
-    send a prompt to kimi while it is crowded
-
 - bind-test-refused-prompt-flaky (test/bind.sh, group watch): "a refused prompt is the bridge's" fails at times
   with an empty list, also on the code before 2026-12-29's send fixes.
 
     bash test/bind.sh watch
-
-- typed-message-reply-returned (chat.js:580): when the bridge's message is
-  lost and a person types into the same chat before echoWait runs out, their
-  reply is returned as the answer to the request, because the echo check only
-  runs while there is no new reply. seen on qwen, 2026-12-29.
-
-    a person types in the chat while a lost send is still waiting

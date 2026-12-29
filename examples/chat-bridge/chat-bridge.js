@@ -81,7 +81,7 @@ const SITES = {
       field: '.qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])',
       confirm: '.qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black',
     }, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea:not(.ime-text-area)', ready: '/api/v2/chats/?page=', pick: { open: '.header-left .ant-dropdown-trigger', option: '.wms-list__item', default: 'Qwen3.8-Max' }, attachOpen: ['.mode-select-open', '[role=menuitem].mode-select-common-item'], attached: { card: '.file-card-list > *', busy: '[class*=uploading], [class*=loading-icon]', remove: '.close-button' }, reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', busy: 'button.stop-button', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  gemini: { name: 'Gemini', rank: 3, accounts: true, limitBox: '[class*=ai-credits-input-plate-indicator-title], [class*=ai-credits-input-plate-indicator-subtitle]', rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', attached: { card: 'uploader-file-preview', busy: '.loading, mat-spinner', remove: 'button[aria-label="Remove attachment"]' }, input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
+  gemini: { name: 'Gemini', rank: 3, keeps: true, accounts: true, limitBox: '[class*=ai-credits-input-plate-indicator-title], [class*=ai-credits-input-plate-indicator-subtitle]', rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', attached: { card: 'uploader-file-preview', busy: '.loading, mat-spinner', remove: 'button[aria-label="Remove attachment"]' }, input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
   kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', attached: { card: '[data-testid="input-attachment-list"] :is(.image-thumbnail, .file-card-container)', busy: '.uploading, .error', remove: '.image-delete-icon, .file-card-delete' }, input: 'div[contenteditable="true"], textarea', reply: '.segment-assistant', drop: '.process-flow__header, .process-flow__entry:not(.is-body-text)', busy: '.send-button-container.stop, .process-flow[data-process-phase=thinking]', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   mistral: { name: 'Mistral', rank: 5, chat: 'https://chat.mistral.ai/chat/{id}', host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   chatgpt: { name: 'ChatGPT', rank: 6, chat: 'https://chatgpt.com/c/{id}', host: 'chatgpt.com', home: 'https://chatgpt.com/', attached: { card: 'figure[data-composer-image-attachment]', busy: '[data-composer-image-upload-status]', remove: '[data-composer-remove-image]' }, input: '#prompt-textarea, #mobile-composer-prompt, div.ProseMirror[contenteditable="true"]', reply: '[data-message-author-role="assistant"], li[data-message-role="assistant"], [data-markdown-text-style="assistant-message"]', user: '[data-user-message-bubble="true"]', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
@@ -516,11 +516,20 @@ async function olderTurns(chat, turns, found) {
     if(keyed) {
       for(const t of now) all.set(t.key, t);
       list = [...all.values()].sort((a, b) => a.key - b.key);
+    } else if(chat.site.keeps) {
+      /* every element is still there, those off screen emptied */
+      const had = new Map(list.map(t => [t.el, t.content]));
+      for(const t of now) t.content ||= had.get(t.el) ?? '';
+      if(now.length) list = now;
     } else list = joinOlder(now, list);
     const grew = list.length > size;
     idle = moved || grew ? 0 : idle + 1;
   }
   await chat.scroll();
+  if(chat.site.keeps && list.some(t => !t.content)) {
+    list = list.filter(t => t.content);
+    list.incomplete = true;
+  }
   if(keyed && list.some((t, i) => i && t.key - list[i - 1].key > 1)) list.incomplete = true;
   return list;
 }

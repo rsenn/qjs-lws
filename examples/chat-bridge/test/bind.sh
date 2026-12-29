@@ -64,6 +64,7 @@ cat > "$W/sites.json" <<JSON
   "fakenouser": { "host": "127.0.0.5:$SITE", "home": "http://127.0.0.5:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "rename": true, "chat": "http://127.0.0.5:$SITE/c/{id}" },
   "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "echoWait": 3, "rename": true, "chat": "$URL/c/{id}" },
   "fakeupload": { "host": "127.0.0.7:$SITE", "home": "http://127.0.0.7:$SITE/?gate=1&boot=1&drop=1", "sendFailed": "Send failed. Try again later", "ready": "?started=1", "input": "textarea", "reply": ".reply, .answer", "attach": "#up", "attachOpen": ["#menu", "#pick"], "attached": { "card": "#cards > *", "busy": ".uploading", "remove": "button", "seconds": 12 }, "capabilities": { "vision": true } },
+  "fakekeeps": { "host": "127.0.0.10:$SITE", "home": "http://127.0.0.10:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "keeps": true, "chat": "http://127.0.0.10:$SITE/c/{id}" },
   "fakedialog": { "host": "127.0.0.6:$SITE", "home": "http://127.0.0.6:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": { "entry": ".chat-item-drag-active", "more": "button[aria-label=\\"Chat Menu\\"]", "field": ".qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])", "confirm": ".qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black" }, "chat": "http://127.0.0.6:$SITE/c/{id}" } }
 JSON
 export HOME="$W/home" CHAT_BRIDGE_STATE="$W/state.json" CHAT_BRIDGE_SITES="$W/sites.json"
@@ -352,6 +353,15 @@ sleep 3
 R=$(typed); check "left while queued: not typed" ". == [$N + 1]"
 R=$(jq -Rn '[inputs | select(test("cannot read property|is not defined"))] | length' "$W/bridge.log"); check "left while queued: no error in the bridge" '. == [0]'
 
+# a person's message answered while ours is lost, and a crowded site
+ask "" false '[{"role":"user","content":"[[taken]] mine"}]'
+check "their reply is not ours" '.[0].error.code == "prompt_not_accepted"'
+ask "" false '[{"role":"user","content":"[[crowded]] mine"}]'
+check "too many people: rate_limit" '.[0].error | .code == "rate_limit_exceeded" or (.message | test("Too many people"))'
+stop_bridge
+rm -f "$CHAT_BRIDGE_STATE" # the cooldown
+start_bridge
+
 }
 
 group_page() {
@@ -377,6 +387,18 @@ ask "$VID" false "[$h,{\"role\":\"user\",\"content\":\"v6\"}]"
 ask "$VID" false "[$h,{\"role\":\"user\",\"content\":\"other\"}]"
 check "virtual list: the turn just sent is in its place" '.[0].error | .turns[-2:] == [{"role":"user","content":"v6"},{"role":"assistant","content":"echo: v6"}]'
 page "localStorage.removeItem('fakevirtual')" >/dev/null
+
+# a list that keeps every turn and empties the off-screen ones: scrolled back, each comes once
+keeps() { R=$(curl -s -m 90 -D "$W/h" "http://127.0.0.1:$BRIDGE/v1/chat/completions" "$@"); H=$(tr -d '\r' <"$W/h"); }
+keeps -H 'x-chat-bridge-chat: new' -d '{"model":"fakekeeps","messages":[{"role":"user","content":"k1"}]}'
+KID=$(header x-chat-bridge-chat-id)
+h=$(turn k1)
+for n in 2 3 4 5 6; do
+  keeps -H "x-chat-bridge-chat: $KID" -d "{\"model\":\"fakekeeps\",\"messages\":[$h,{\"role\":\"user\",\"content\":\"k$n\"}]}"
+  h="$h,$(turn k$n)"
+done
+keeps -H "x-chat-bridge-chat: $KID" -d "{\"model\":\"fakekeeps\",\"messages\":[$(turn k1),{\"role\":\"user\",\"content\":\"k9\"}]}"
+check "emptied turns: each once" '.[0].error | .code == "chat_ahead" and [.turns[].content] == [range(2;7) as $n | "k\($n)", "echo: k\($n)"]'
 
 # a chat made by hand: typed into the page, unknown to the bridge
 hand() { page "(() => { const b = document.getElementById('prompt'); b.value = '$1'; b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true })); })()" >/dev/null; sleep 1.5; }
