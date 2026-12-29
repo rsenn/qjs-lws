@@ -1,3 +1,9 @@
+2026-12-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	* CMakeLists.txt (install_example chat-bridge): take the files from
+	examples/chat-bridge/*.js without the test-*.js ones, so that a new file
+	of the example is installed without being listed.
+
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
 	* CMakeLists.txt (install_example chat-bridge): install instance.js.
