@@ -236,6 +236,12 @@ await check('a reply in several parts is read whole, without the thought', async
   expect(j.choices[0].message.content == 'first part\nsecond part', JSON.stringify(j.choices[0]));
 });
 
+for(const site of ['kimi', 'qwen'])
+  await check(`${site}: a reply is not done while the page shows the model thinks`, async () => {
+    const j = await (await ask('fake' + site, `[[${site}think]]`)).json();
+    expect(j.choices?.[0].message.content == 'first part\nsecond part', JSON.stringify(j));
+  });
+
 await check('stop ends the answer before the stop string', async () => {
   const j = await (await ask('fake', '[[medium]]', { stop: ['w05'] })).json();
   expect(j.choices[0].finish_reason == 'stop' && j.choices[0].message.content == 'w01 w02 w03 w04 ', JSON.stringify(j.choices[0]));

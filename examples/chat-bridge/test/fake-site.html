@@ -32,6 +32,7 @@
      [[mute]]   takes the prompt and never answers
      [[sendfail]] takes the prompt, then says it could not send it (like deepseek)
      [[parts]]  a thought, a sentence, 3 s of silence, a second sentence (like kimi)
+     [[kimithink]], [[qwenthink]]  a sentence, 3 s of silence while the page shows the site still thinks, a second one
      [[title]]  answers, and a sidebar chat title about a limit appears
      [[once]]   with [[limit]]: only the first time (localStorage keeps count)
                 (localStorage fakeignore = 1 takes no prompt at all)
@@ -324,6 +325,23 @@ async function take(t, typed) {
     return setTimeout(() => {
       part('', 'second part');
       document.getElementById('generating').remove();
+      keep();
+    }, 3000);
+  }
+
+  /* the markup chat.kimi.ai and chat.qwen.ai show while the model thinks */
+  const thinking = t.match(/\[\[(kimi|qwen)think\]\]/)?.[1];
+  if(thinking) {
+    const d = add(cls, ''),
+      part = content => d.appendChild(Object.assign(document.createElement('div'), { textContent: content }));
+    part('first part');
+    document.body.insertAdjacentHTML('beforeend', thinking == 'kimi' ? '<div id="thinks" class="process-flow" data-process-phase="thinking"></div>' : '<button id="thinks" class="stop-button">Stop</button>');
+    return setTimeout(() => {
+      part('second part');
+      const e = document.getElementById('thinks');
+      if(thinking == 'kimi') e.dataset.processPhase = 'completed';
+      else e.remove();
+      e.removeAttribute('id');
       keep();
     }, 3000);
   }

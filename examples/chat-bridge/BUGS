@@ -79,3 +79,9 @@
   none before it is needed; fails the same way on a21db77.
 
     sh test/browser.sh
+
+- kimi-busy-notice-unrecognised (chat.js:17): kimi answers a prompt with "Too many people are chatting with
+  Kimi" and goes back to its start page, LIMIT_RE does not match it, so the request waits for --timeout. seen
+  twice on 2026-12-29.
+
+    send a prompt to kimi while it is crowded

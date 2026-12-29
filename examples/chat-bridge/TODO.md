@@ -81,7 +81,7 @@ items into the Done section. "Idea N" is a number in [doc/PROVIDERS.md](doc/PROV
 - Refusal detection still misses (idea 10): consent/terms dialogs that do not stop the input from emptying,
   captchas, and sites whose limit notice is not text matching `LIMIT_RE` (add per-site patterns when one turns up).
 - Use the site's "stop generating" button/state as the finished signal where one exists (`busy`, set for kimi
-  only), also in `check`.
+  and qwen only), also in `check`.
 - Replay framing (idea 6): gemini read a replayed transcript (with tool results) as instructions; wrap the
   flattened transcript in a clear "continue, answer the last message only" frame.
 - A mid-stream failure cannot move to another site; the ranks of `auto` are static (no live score).

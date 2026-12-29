@@ -46,12 +46,16 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 143' TERM INT
 
+# the selectors the shipped entry waits on while its model thinks
+busy_of() { sed -n "/^  $1: /,/capabilities: /s/.* busy: '\([^']*\)'.*/\1/p" "$HERE/../chat-bridge.js"; }
 cat > "$W/sites.json" <<JSON
 {
   "\$replace": true,
   "fake":    { "host": "localhost:$SITE", "home": "http://localhost:$SITE/", "input": "textarea", "reply": ".reply", "drop": ".think", "busy": "#generating", "name": "Fake", "context": 8000, "auto": false, "capabilities": { "vision": true }, "pick": { "url": "http://localhost:$SITE/?model={model}" } },
   "fakerot": { "host": "127.0.0.2:$SITE", "home": "http://127.0.0.2:$SITE/", "input": "textarea", "reply": ".reply", "auto": false, "timeout": 2, "models": ["gpt-a", "gpt-b"], "pick": { "open": "#model-open", "option": ".model-opt", "default": "gpt-b" } },
   "fakename": { "host": "127.0.0.4:$SITE", "home": "http://127.0.0.4:$SITE/?names=1", "input": "textarea", "reply": ".reply", "name": "Fakename", "auto": false, "rename": true },
+  "fakekimi": { "host": "127.0.0.8:$SITE", "home": "http://127.0.0.8:$SITE/", "input": "textarea", "reply": ".reply", "busy": "$(busy_of kimi)", "auto": false },
+  "fakeqwen": { "host": "127.0.0.9:$SITE", "home": "http://127.0.0.9:$SITE/", "input": "textarea", "reply": ".reply", "busy": "$(busy_of qwen)", "auto": false },
   "rotted": { "host": "127.0.0.1:$SITE", "home": "http://127.0.0.1:$SITE/", "input": "textarea", "reply": ".reply", "auto": false },
   "alpha":  { "host": "localhost:$SITEA", "home": "http://localhost:$SITEA/", "input": "textarea", "reply": ".reply", "rank": 1 },
   "omega":  { "host": "localhost:$SITEB", "home": "http://localhost:$SITEB/", "input": "textarea", "reply": ".reply", "rank": 2 }
