@@ -1,5 +1,11 @@
 2026-12-29  Roman Senn  <roman.l.senn@gmail.com>
 
+	* test/run.sh: the default harness is ~/Sources/phalanx/repl.js, where
+	it moved to, so the test passes without OLLAMA_REPL.
+	* doc/HACKING.md: the same.
+	* BUGS (run-sh-harness-path, run-sh-repl-path-gone)
+	(test-run-harness-path, run-sh-loads-moved-repl): Fixed, removed.
+
 	* chat-bridge.js (SITES freellm): New site, the local FreeLLMAPI
 	playground.
 	* doc/PROVIDERS.md: describe it.

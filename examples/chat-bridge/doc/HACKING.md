@@ -917,9 +917,8 @@ can never reach a real provider, starts the bridge on 18089 and runs
 that behaves like a model. Ports are overridable (`CDP_PORT`, `SITE_PORT`,
 `BRIDGE_PORT`). Its last step reads the bridge through the ollama-repl
 harness and reports a failure ("the harness does not read the bridge") when
-there is none at `$OLLAMA_REPL` (default `~/Sources/ollama-repl/repl.js`, the
-harness now lives in `~/Sources/phalanx`): that failure is the environment, not
-the bridge.
+there is none at `$OLLAMA_REPL` (default `~/Sources/phalanx/repl.js`): that
+failure is the environment, not the bridge.
 
 **The fake site** is a single HTML file. The prompt text carries markers that
 pick the behaviour: `[[pong]]`, `[[stream]]`, `[[tool]]` / `[[flat]]` /

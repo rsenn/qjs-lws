@@ -14,12 +14,6 @@
 
       bash test/bind.sh
 
-- run-sh-harness-path (test/run.sh:67): the check that the harness reads the bridge loads
-  ~/Sources/ollama-repl/repl.js, but the harness moved to ~/Sources/phalanx, so run.sh exits 1 with everything
-  else passing unless OLLAMA_REPL is set.
-
-      bash test/run.sh
-
 - mistral-chat-address (chat-bridge.js:79): the site opens a chat at /work/ID and asks a login there, while the mistral entry still has /chat/{id} as its chat address; seen in the bridge browser's tabs on 2026-12-28, reopening by id not tried
 
     chat-bridge --site mistral chats list
@@ -27,10 +21,6 @@
 - abort-drops-tab-chat (chat-bridge.js:472): when a client without x-chat-bridge-chat aborts a pending request, abandon() empties the tab history and goes to a new chat, so the next request (same conversation, new last message) starts another chat; if it arrives while the tab is still busy it opens a new tab. found by reading the code on 2026-12-28 (phalanx /say on a waiting planner), not reproduced
 
     abort a second turn of a conversation, then send the same history with another last user message
-
-- run-sh-repl-path-gone (test/run.sh:67): the last check runs ollama-repl from a path that no longer exists (/home/roman/Sources/ollama-repl/repl.js), so run.sh ends with "the harness does not read the bridge" and rc 1.
-
-    bash test/run.sh
 
 - test-wait-port-awk-socket (test/bind.sh:52): wait_port falls back to awk socket() and connect(), which gawk does not have (fatal: function socket not defined), so the tests only work where nc is installed. the same code is in browser.sh, chats-run.sh, cli.sh and run.sh.
 
@@ -64,16 +54,7 @@
 
     sh test/browser.sh
 
-- test-run-harness-path (test/run.sh:105): the default harness is
-  ~/Sources/ollama-repl/repl.js, which moved to ~/Sources/phalanx, so the last
-  stages fail unless OLLAMA_REPL is set.
-
-    sh test/run.sh
 - bind-test-refused-prompt-flaky (test/bind.sh, group watch): "a refused prompt is the bridge's" fails at times
   with an empty list, also on the code before 2026-12-29's send fixes.
 
     bash test/bind.sh watch
-
-- run-sh-loads-moved-repl (test/run.sh:110): the test loads the harness from the former ollama-repl directory, which has moved to the phalanx repository, so it fails before testing anything.
-
-    sh test/run.sh
