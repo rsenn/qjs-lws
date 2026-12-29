@@ -73,3 +73,7 @@
   with an empty list, also on the code before 2026-12-29's send fixes.
 
     bash test/bind.sh watch
+
+- run-sh-loads-moved-repl (test/run.sh:110): the test loads the harness from the former ollama-repl directory, which has moved to the phalanx repository, so it fails before testing anything.
+
+    sh test/run.sh

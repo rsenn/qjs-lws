@@ -134,6 +134,14 @@ preamble says.
   after about 15 test messages. The bridge now reports it as HTTP 429 with
   `Retry-After` and closes the tab.
 
+### freellm (`localhost:3001/playground`)
+
+The Playground of a FreeLLMAPI running on this machine; the dashboard login of the bridge's Chrome profile is used.
+
+- The model is the one picked in the Playground's settings (`site/model` does not pick one).
+- One URL for every chat: a fresh chat is made with the New chat button.
+- `auto` routing leaves it out (`auto: false`): it is a router over the same providers' quotas.
+
 ### Looked at, not adopted
 - **venice.ai**: no reply read in a test; anonymous use is gated.
 - **aistudio.google.com**: free Gemini API key exists; gemini already covered.

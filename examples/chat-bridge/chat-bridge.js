@@ -10,7 +10,7 @@
  *        CHAT is --id NAME or --url URL
  *        qjsm chat-bridge.js list                       list page tabs
  *
- * Options: --site NAME (deepseek|qwen|gemini|kimi|chatgpt|duck|deepai|openrouter|mistral, the site of --id)
+ * Options: --site NAME (deepseek|qwen|gemini|kimi|chatgpt|duck|deepai|openrouter|mistral|freellm, the site of --id)
  *   --profile DIR (the bridge's own browser, ~/.chat-bridge-profile, or
  *   CHAT_BRIDGE_PROFILE)  --port N (its CDP port if it has to be started, 9222,
  *   or the next free one)  --attach (use the browser on --host:--port as it
@@ -85,6 +85,17 @@ const SITES = {
   kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', attached: { card: '[data-testid="input-attachment-list"] :is(.image-thumbnail, .file-card-container)', busy: '.uploading, .error', remove: '.image-delete-icon, .file-card-delete' }, input: 'div[contenteditable="true"], textarea', reply: '.segment-assistant', drop: '.process-flow__header, .process-flow__entry:not(.is-body-text)', busy: '.send-button-container.stop, .process-flow[data-process-phase=thinking]', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   mistral: { name: 'Mistral', rank: 5, chat: 'https://chat.mistral.ai/chat/{id}', host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   chatgpt: { name: 'ChatGPT', rank: 6, chat: 'https://chatgpt.com/c/{id}', host: 'chatgpt.com', home: 'https://chatgpt.com/', attached: { card: 'figure[data-composer-image-attachment]', busy: '[data-composer-image-upload-status]', remove: '[data-composer-remove-image]' }, input: '#prompt-textarea, #mobile-composer-prompt, div.ProseMirror[contenteditable="true"]', reply: '[data-message-author-role="assistant"], li[data-message-role="assistant"], [data-markdown-text-style="assistant-message"]', user: '[data-user-message-bubble="true"]', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
+  /* the local FreeLLMAPI playground; the model is the one picked on the page. a reload restores the last chat,
+     so `reset` presses New chat; the + button is disabled while an answer loads */
+  freellm: { name: 'FreeLLM', auto: false, host: 'localhost:3001', home: 'http://localhost:3001/playground', input: '[data-testid="liquid-composer"] textarea', reply: '.justify-start .group > div.text-sm.leading-relaxed', user: '.justify-end .group .whitespace-pre-wrap', busy: '[data-testid="liquid-composer"] button[aria-haspopup][disabled]', reset: `(async () => {
+    const wait = () => new Promise(r => setTimeout(r, 200)), shown = () => document.querySelector('.justify-end .group, .justify-start .group');
+    for(let i = 0; i < 25 && localStorage.getItem('playground.conversationId') && !shown(); i++) await wait();
+    for(let i = 0; i < 25; i++) {
+      document.querySelector('button:has(> svg.lucide-square-pen)')?.click();
+      await wait();
+      if(!shown() && !localStorage.getItem('playground.conversationId')) break;
+    }
+  })()`, context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   venice: { host: 'venice.ai', home: 'https://venice.ai/chat', input: 'textarea', reply: '.prose', skip: 'no reply read in a test (anonymous use is rate-limited and gated), so not worth the fragility' },
   duck: { name: 'Duck', rank: 8, chat: 'https://duck.ai/chat?chatID={id}', host: 'duck.ai', home: 'https://duck.ai/chat', maxPrompt: 16000, attached: { card: 'li:has(button[aria-label^="Remove "])', busy: '[data-loading], [data-invalid]', remove: 'button[aria-label^="Remove "]' }, input: 'textarea', reply: 'div.space-y-4.whitespace-normal', context: Math.floor(16000/3.5), capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
   deepai: { name: 'DeepAI', rank: 9, chat: 'https://deepai.org/chat#{id}', host: 'deepai.org', home: 'https://deepai.org/chat', attached: { card: '.upload-preview-container', busy: '.uploading', remove: '.close-button' }, input: '#persistentChatbox', reply: '.markdownContainer', user: '.chatbox-wrapper textarea.chatbox', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },

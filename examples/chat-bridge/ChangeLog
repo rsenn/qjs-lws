@@ -1,5 +1,10 @@
 2026-12-29  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (SITES freellm): New site, the local FreeLLMAPI
+	playground.
+	* doc/PROVIDERS.md: describe it.
+	* BUGS (run-sh-loads-moved-repl): New.
+
 	* chat.js (ownTurn): New.
 	* chat.js (#reply): a reply to a message a person typed, the bridge's
 	being lost, fails with prompt_not_accepted instead of being returned.  An
