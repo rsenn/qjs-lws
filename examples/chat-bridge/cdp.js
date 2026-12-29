@@ -39,8 +39,11 @@ export class CDP {
       }
       buf = '';
       const p = this.#pending.get(msg.id);
-      if(!p) continue;
-      this.#log(`#${msg.id} < ${msg.error ? 'err' : 'ok'}`, { code: msg.error?.code });
+      if(!p) {
+        if(msg.id === undefined && msg.method && verbose()) this.#log(`event < ${msg.method}`, {}, block(JSON.stringify(msg.params ?? {}), '| '));
+        continue;
+      }
+      this.#log(`#${msg.id} < ${msg.error ? 'err' : 'ok'}`, { code: msg.error?.code }, verbose() ? block(JSON.stringify(msg.error ?? msg.result ?? {}), '| ') : []);
       this.#pending.delete(msg.id);
       if(msg.error) p.reject(new Error(`CDP ${msg.error.code}: ${msg.error.message}`));
       else p.resolve(msg.result);

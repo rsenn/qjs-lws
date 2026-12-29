@@ -2,7 +2,7 @@
 import fs from 'fs';
 import process from 'process';
 
-export const CATEGORIES = ['route', 'tab', 'chat', 'send', 'reply', 'error', 'http', 'cdp'];
+export const CATEGORIES = ['route', 'tab', 'chat', 'send', 'reply', 'error', 'http', 'cdp', 'state'];
 
 const MAX_LINES = 20,
   MAX_CHARS = 500;

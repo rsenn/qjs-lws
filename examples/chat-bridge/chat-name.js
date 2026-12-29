@@ -15,6 +15,12 @@ export function chatId(href) {
   }
 }
 
+/** which login of the site a page is on: the N of /u/N/, 0 without one */
+export const accountOf = href => +(/^https?:\/\/[^/]+\/u\/(\d+)(\/|$)/.exec(String(href ?? ''))?.[1] ?? 0);
+
+/** `home` as the login `account` sees it: inAccount('https://a.com/app', 1) is https://a.com/u/1/app */
+export const inAccount = (home, account) => (account ? home.replace(/^(https?:\/\/[^/]+)(\/u\/\d+(?=\/|$))?/, `$1/u/${account}`) : home);
+
 /** a new designator, `cb-` and six hex digits: cb-a3f9d2 */
 export const newId = (rand = Math.random) => `cb-${Array.from({ length: 6 }, () => Math.floor(rand() * 16).toString(16)).join('')}`;
 

@@ -52,7 +52,7 @@ import { URL } from '../../lib/lws/url.js';
 import { ownBrowser, profilePid } from './browser.js';
 import { extractCalls, fileTools } from './tool-calls.js';
 import { formatCall, line, strip } from './history.js';
-import { chatId, newId, titleFor } from './chat-name.js';
+import { accountOf, chatId, newId, titleFor } from './chat-name.js';
 import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from './tabs.js';
 import { attachmentParts, loadAttachments } from './attachments.js';
 import * as journal from './watch.js';
@@ -81,7 +81,7 @@ const SITES = {
       field: '.qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])',
       confirm: '.qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black',
     }, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea:not(.ime-text-area)', ready: '/api/v2/chats/?page=', pick: { open: '.header-left .ant-dropdown-trigger', option: '.wms-list__item', default: 'Qwen3.8-Max' }, attachOpen: ['.mode-select-open', '[role=menuitem].mode-select-common-item'], attached: { card: '.file-card-list > *', busy: '[class*=uploading], [class*=loading-icon]', remove: '.close-button' }, reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', busy: 'button.stop-button', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  gemini: { name: 'Gemini', rank: 3, rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', attached: { card: 'uploader-file-preview', busy: '.loading, mat-spinner', remove: 'button[aria-label="Remove attachment"]' }, input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
+  gemini: { name: 'Gemini', rank: 3, accounts: true, limitBox: '[class*=ai-credits-input-plate-indicator-title], [class*=ai-credits-input-plate-indicator-subtitle]', rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', attached: { card: 'uploader-file-preview', busy: '.loading, mat-spinner', remove: 'button[aria-label="Remove attachment"]' }, input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
   kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', attached: { card: '[data-testid="input-attachment-list"] :is(.image-thumbnail, .file-card-container)', busy: '.uploading, .error', remove: '.image-delete-icon, .file-card-delete' }, input: 'div[contenteditable="true"], textarea', reply: '.segment-assistant', drop: '.process-flow__header, .process-flow__entry:not(.is-body-text)', busy: '.send-button-container.stop, .process-flow[data-process-phase=thinking]', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   mistral: { name: 'Mistral', rank: 5, chat: 'https://chat.mistral.ai/chat/{id}', host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/chat', input: 'textarea, div[contenteditable="true"]', reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   chatgpt: { name: 'ChatGPT', rank: 6, chat: 'https://chatgpt.com/c/{id}', host: 'chatgpt.com', home: 'https://chatgpt.com/', attached: { card: 'figure[data-composer-image-attachment]', busy: '[data-composer-image-upload-status]', remove: '[data-composer-remove-image]' }, input: '#prompt-textarea, #mobile-composer-prompt, div.ProseMirror[contenteditable="true"]', reply: '[data-message-author-role="assistant"], li[data-message-role="assistant"], [data-markdown-text-style="assistant-message"]', user: '[data-user-message-bubble="true"]', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
@@ -653,6 +653,7 @@ class Bridge {
   holders = new Map(); /* lock key -> how many hold or wait for it */
   seen = new Map(); /* watched conv -> { sig, since }: its last turn and when it changed */
   cooldown = new Map(); /* site name -> { until (ms), err } for a refusing site */
+  limits = new Map(); /* 'site account' -> until (ms), a login at its message limit */
   sticky = new Map(); /* x-session-id -> the site that last answered it (auto routing keeps a conversation on one site) */
   #browser;
   #taken = new Set(); /* tabs taken over */
@@ -807,6 +808,8 @@ class Bridge {
           pool.push(chat);
         }
       }
+      chat.busy = true;
+      chat = await this.switchAccount(name, chat, session);
       chat.session = session;
       chat.busy = true;
       await this.track(chat, name);
@@ -821,7 +824,9 @@ class Bridge {
     /* the page believes it has focus, so no need to raise the window and
        steal the user's keyboard focus */
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-    return new Chat(site, cdp, this.o);
+    const chat = new Chat(site, cdp, this.o);
+    chat.account = accountOf(tab.url);
+    return chat;
   }
 
   /* a tab on the chat a CLI command names with --url or --id: one that shows it, else a new one */
@@ -1037,7 +1042,10 @@ class Bridge {
 
   release(chat) {
     chat.busy = false;
-    log('tab', 'released', { target: chat.targetId, session: chat.session });
+    /* the site of the tab is its pool's key, not the site this bridge happens to be on */
+    let site = null;
+    for(const [name, pool] of this.pool) if(pool.includes(chat)) { site = name; break; }
+    log('tab', 'released', { target: chat.targetId, session: chat.session, chatKey: chat.boundUrl ? chatKey(site ?? chat.site?.name ?? null, chat.boundUrl) : undefined });
     if(chat.retired) {
       for(const pool of this.pool.values()) {
         const i = pool.indexOf(chat);
@@ -1056,8 +1064,13 @@ class Bridge {
     this.cooldown.delete(name);
   }
 
-  refused(name, err) {
-    log('route', 'refused', { site: name, kind: err.kind, retry: err.retry });
+  /* true if only the login of `chat` is out: the next request takes the other one */
+  refused(name, err, chat = null) {
+    log('route', 'refused', { site: name, kind: err.kind, retry: err.retry, account: chat?.account });
+    if(err.kind == 'rate_limit' && chat?.spare) {
+      this.limit(name, chat.account, err.retry);
+      return true;
+    }
     if(err.retry) {
       const c = { until: now() + err.retry * 1000, err };
       this.cooldown.set(name, c);
@@ -1065,6 +1078,56 @@ class Bridge {
     }
     if(err.kind == 'rate_limit') this.stats.limited(name, err.retry);
     if(err.kind == 'rate_limit') this.retire(name);
+  }
+
+  limit(name, account, seconds) {
+    this.limits.set(`${name} ${account}`, now() + (seconds ?? 900) * 1000);
+  }
+
+  limitedAccount(name, account) {
+    return this.limits.get(`${name} ${account}`) > now();
+  }
+
+  /* an open tab of the site on another login that is not at its limit and that nobody else holds, the one titled
+     after the session first. undefined if there is none */
+  async otherAccountTab(name, account, session) {
+    const records = loadTabs(TABS_DIR).filter(r => r.browser == this.browserKey());
+    const free = (await this.tabs()).filter(t => {
+      const r = records.find(r => r.target == t.id);
+      const other = accountOf(t.url);
+      if((this.siteOf(t) ?? [])[0] != name || other == account || this.limitedAccount(name, other)) return false;
+      if([...this.pool.values()].flat().some(c => c.targetId == t.id && c.busy)) return false;
+      return !r || ((r.pid == ownPid() || !alive(r.pid)) && (!r.session || r.session == session));
+    });
+    return free.find(t => t.title?.startsWith(`${session} - `)) ?? free[0];
+  }
+
+  /* the tab of a session, moved to another login while its own is at the limit; sets chat.spare */
+  async switchAccount(name, chat, session) {
+    if(!ACTIVE[name].accounts) return chat;
+    const pool = this.pool.get(name);
+    const notice = this.limitedAccount(name, chat.account) ? null : await chat.limitNotice();
+    if(notice) this.limit(name, chat.account, notice.retry);
+    let tab = await this.otherAccountTab(name, chat.account, session);
+    if(tab && this.limitedAccount(name, chat.account)) {
+      const held = pool.find(c => c.targetId == tab.id);
+      const next = held ?? (await this.attach(tab, ACTIVE[name]));
+      if(!held) {
+        next.targetId = tab.id;
+        next.foreign = true;
+        next.dirty = true;
+        this.#taken.add(tab.id);
+        pool.push(next);
+      }
+      log('tab', 'account_switched', { site: name, session, from: chat.account, to: next.account, target: tab.id });
+      pool.splice(pool.indexOf(chat), 1);
+      dropTab(TABS_DIR, chat.targetId);
+      chat.cdp.close(); /* the tab stays open */
+      chat = next;
+      tab = await this.otherAccountTab(name, chat.account, session);
+    }
+    chat.spare = !!tab;
+    return chat;
   }
 
   /* close the tabs of a site that hit its message limit: they cannot
@@ -1698,13 +1761,14 @@ function completions(bridge) {
     let cancelled = false, current = null;
     const cancel = () => {
       cancelled = true;
+      log('route', 'client_disconnected', { site: current?.site.host, phase: current?.phase, target: current?.targetId });
       current?.interrupt();
     };
     req.signal?.addEventListener('abort', cancel);
 
     /* one attempt on one site: its Response. ctx.failed says why when the site gave no reply, so the router can try
        the next one (a refusal, a timeout, a prompt too long); ctx.attempts are the sites that failed before it */
-    const attempt = async (name, ctx = { attempts: [] }, pick = null) => {
+    const once = async (name, ctx = { attempts: [] }, pick = null) => {
     const via = `${name}/${pick ?? 'default'}`;
     /* the format asked for in the prompt: the request's header, else the site's, else json (doc/SPEC.md, "Tool call formats") */
     const asked = req.headers.get('x-chat-bridge-tool-format');
@@ -1746,7 +1810,7 @@ function completions(bridge) {
     const failed = (e, headers = {}) => {
       const f = failure(e, { chat, ref });
       log('error', f.body.error.code, { site: name, phase: f.body.error.phase, session, target: chat?.targetId, message: e.message });
-      if(e instanceof SiteRefusal) bridge.refused(name, e);
+      if(e instanceof SiteRefusal && bridge.refused(name, e, chat)) ctx.switch = true;
       fail(e instanceof SiteRefusal ? e.kind : f.body.error.code, e.message);
       return json(f.body, f.status, { ...(f.retry ? { 'retry-after': String(Math.ceil(f.retry)) } : {}), ...headers });
     };
@@ -1820,6 +1884,7 @@ function completions(bridge) {
       }
       /* the client left while the request waited: nothing is typed */
       if(cancelled) {
+        log('route', 'aborted', { site: name, session });
         release();
         return json({ error: { message: 'the client closed the request' } }, 499);
       }
@@ -1829,6 +1894,11 @@ function completions(bridge) {
       chat.sent = false;
       chat.phase = 'find';
       current = chat;
+      /* the recorded chat is another login's: this one has its own of the same name */
+      if(session && ACTIVE[name].accounts && bound?.url && accountOf(bound.url) != chat.account) {
+        bound = { fresh: true, url: null };
+        ref = null;
+      }
 
       let resume, expected, rec;
       let url = null;
@@ -1914,7 +1984,12 @@ function completions(bridge) {
         try {
           const { href } = await chat.pageState();
           const known = loadChats().find(sameChat(name, href));
-          if(known && withJournal(convId(known), j => ({ value: j.turns.length }))) await syncPage(chat, convId(known), ownTurns(await chat.readTurns()));
+          if(known && withJournal(convId(known), j => ({ value: j.turns.length }))) {
+            /* never scroll back before typing: a page that does not fit the journal is left to the next watch */
+            const shown = ownTurns(await chat.readTurns()).filter(t => t.text);
+            if(withJournal(convId(known), j => ({ value: journal.joins(j, shown, !!chat.site.user) }))) await syncPage(chat, convId(known), shown);
+            else log('chat', 'history_not_joined', { target: chat.targetId, turns: shown.length });
+          }
         } catch(e) {
           log('error', 'watch_journal_not_brought_up_to_date', { message: e.message });
           console.log(`chat-bridge: watch journal not brought up to date: ${e.message}`);
@@ -1988,6 +2063,7 @@ function completions(bridge) {
         return res;
       }
       if(cancelled) {
+        log('route', 'aborted', { site: name, phase: chat.phase, session, target: chat.targetId, bound });
         if(bound) await record(text, null);
         await abandon();
         release();
@@ -2029,6 +2105,7 @@ function completions(bridge) {
       return res;
     }
     if(cancelled) {
+      log('route', 'aborted', { site: name, phase: chat.phase, session, target: chat.targetId, bound });
       if(bound) await record('', null);
       await abandon();
       release();
@@ -2078,6 +2155,7 @@ function completions(bridge) {
               }
             }
             if(cancelled) {
+              log('route', 'aborted', { site: name, phase: chat.phase, session, target: chat.targetId, bound });
               if(bound) await record(text, null);
               await abandon();
               release();
@@ -2107,6 +2185,7 @@ function completions(bridge) {
               }
             } else {
               given = { role: 'assistant', content: sent };
+              log('route', 'reply_cut', { site: name, finish: cut, session, target: chat.targetId });
               await abandon();
             }
             const { warning, turns } = await record(text, given);
@@ -2115,7 +2194,7 @@ function completions(bridge) {
           } catch(e) {
             if(e.code != 'input_busy') chat.history = [];
             done(false, sent, e);
-            if(e instanceof SiteRefusal) bridge.refused(name, e);
+            if(e instanceof SiteRefusal) bridge.refused(name, e, chat);
             const typed = chat.sent;
             if(bound) refusedTurn(chat, e, ref?.url);
             if(chat.sent) await record(text, null);
@@ -2131,6 +2210,15 @@ function completions(bridge) {
       }),
       { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', ...hdr(), ...chatHeaders() } },
     );
+    };
+
+    /* a login at its limit with another one open: once more, on that one */
+    const attempt = async (name, ctx = { attempts: [] }, pick = null) => {
+      const res = await once(name, ctx, pick);
+      if(!ctx.switch) return res;
+      ctx.switch = false;
+      ctx.failed = null;
+      return once(name, ctx, pick);
     };
 
     const session = req.headers.get('x-session-id') ?? req.headers.get('x-chat-bridge-conversation');
@@ -2447,7 +2535,12 @@ async function main() {
     }
 
     for(const sig of [SIGINT, SIGTERM])
-      signal(sig, () => bridge.closeAll().finally(() => exit(0)));
+      signal(sig, async () => {
+        log('route', 'shutting_down', { signal: sig });
+        await bridge.closeAll();
+        log('route', 'shutdown_done', {});
+        exit(0);
+      });
     mkdir(`${getenv('HOME') ?? '.'}/.cache`, 0o755);
     mkdir(CHATS_DIR, 0o755);
     saveServe(SERVE_FILE, server.port, ownPid());

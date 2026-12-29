@@ -76,6 +76,16 @@
 
     sh test/browser.sh
 
+- history-scroll-gemini-empty-turns (chat-bridge.js olderTurns, joinOlder): gemini reads off-screen turns as
+  empty text, so two windows do not overlap, the list grows at every step and watch or the history endpoint
+  scroll until the 240 s limit; seen on a live chat.
+
+    not reproduced with the fake site
+- test-run-harness-path (test/run.sh:105): the default harness is
+  ~/Sources/ollama-repl/repl.js, which moved to ~/Sources/phalanx, so the last
+  stages fail unless OLLAMA_REPL is set.
+
+    sh test/run.sh
 - kimi-busy-notice-unrecognised (chat.js:17): kimi answers a prompt with "Too many people are chatting with
   Kimi" and goes back to its start page, LIMIT_RE does not match it, so the request waits for --timeout. seen
   twice on 2026-12-29.

@@ -354,6 +354,26 @@ once, without touching the browser. For `stream: true` the status is
 returned before any chunk, so a client sees a real HTTP error.
 ollama-repl uses this to fail over to another model.
 
+### Two logins of one site
+
+Gemini is often open twice, once per Google login (`/app/...` and `/u/1/app/...`), each tab titled after the session.
+A limit is one login's, not the site's:
+
+- the account of a tab is the `N` of `/u/N/`, 0 without one; home and sidebar addresses keep it.
+- the limit banner (`limitBox` in the site table) is read before typing: it was there before the send, so
+  `LIMIT_RE` on new text cannot see it.
+- a session whose tab is limited moves to an open tab of another account, the one titled after the session first.
+  That account's chat of the same title is continued (only the new messages are typed), else a new one is started.
+- the site goes on cooldown only when no other account is left. A request refused at the send is tried once more
+  on the other account.
+- tabs are never opened for another account: only the person's open ones are used.
+
+### No scroll-back before typing
+
+The journal of a chat is brought up to date before a send only when the turns on the page fit it. Scrolling back
+to find the fit can take minutes (Gemini reads off-screen turns as empty), and the person sees the chat jump
+around instead of the prompt being typed. `watch` and the history endpoint still scroll.
+
 ### Billing guard
 
 Nothing the bridge does can buy anything: it types into the prompt box and

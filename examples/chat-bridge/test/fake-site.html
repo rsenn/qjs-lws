@@ -181,6 +181,9 @@ function restore() {
   for(const e of [...box.children]) append(e, false);
 }
 
+/* localStorage fakefull = account numbers ("0", "01"): that login shows its limit banner, /u/N/... is account N */
+if((localStorage.getItem('fakefull') ?? '').includes(/^\/u\/(\d)\//.exec(location.pathname)?.[1] ?? '0'))
+  document.body.insertAdjacentHTML('afterbegin', '<div id="limit">Limit reached · Resets 3:27 AM</div>');
 if(localStorage.getItem('fakeboot')) {
   box.hidden = true;
   setTimeout(() => (box.hidden = false), +localStorage.getItem('fakeboot'));

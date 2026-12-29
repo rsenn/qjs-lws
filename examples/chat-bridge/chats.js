@@ -19,7 +19,7 @@ export const PATHS = {
   deepseek: '/a/chat/s/',
   qwen: '^/c/',
   kimi: '^/chat/',
-  gemini: '^/app/',
+  gemini: '^(/u/\\d+)?/app/',
   chatgpt: '^/c/',
   mistral: '^/(chat|work)/',
 };

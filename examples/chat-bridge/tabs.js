@@ -8,6 +8,7 @@
 import { mkdir, readdir, readlink, remove, rename, stat } from 'os';
 import { loadFile, open } from 'std';
 import { chatId } from './chat-name.js';
+import { log } from './log.js';
 
 /** the process id of this bridge */
 export const ownPid = () => +readlink('/proc/self')[0];
@@ -39,10 +40,14 @@ export function saveTab(dir, rec) {
   f.puts(JSON.stringify({ ...rec, at: new Date().toISOString() }));
   f.close();
   rename(tmp, path);
+  log('state', 'tab_saved', { target: rec.target, site: rec.site, session: rec.session });
 }
 
 /** forgets the tab `target` */
-export const dropTab = (dir, target) => remove(file(dir, target));
+export function dropTab(dir, target) {
+  log('state', 'tab_dropped', { target });
+  remove(file(dir, target));
+}
 
 /**
  * the records of `browser` set right against its pages: a tab that is gone is forgotten, its address is read from

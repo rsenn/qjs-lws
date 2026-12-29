@@ -224,6 +224,13 @@ R=$(api "" -d '{"metadata":{"model":"fakename"}}'); check "create" '.[0].id | st
 NEW=$(printf '%s' "$R" | jq -r .id)
 ask "$NEW" false "[$u1]"
 R=$(api "/$NEW"); check "a created conversation gets its chat" '.[0].metadata.url | test("/c/")'
+# a page that does not fit the journal: typed all the same, not scrolled back and rewritten first
+J="$HOME/.cache/chat-bridge/watch/$NEW.json"
+jq '.turns |= map(.text = "elsewhere " + .text)' "$J" >"$J.new" && mv "$J.new" "$J"
+a1=$(jq -c '{role:"assistant",content:(.turns[1].text | ltrimstr("elsewhere "))}' "$J")
+ask "$NEW" false "[$u1,$a1,{\"role\":\"user\",\"content\":\"hello again\"}]"
+check "a turn after it is answered" '.[0].choices[0].message.content == "echo: hello again"'
+R=$(cat "$J"); check "no turn was replaced before typing" '.[0].turns | length == 4 and all(.gone | not)'
 R=$(api "/$NEW" -X DELETE); check "delete" '.[0] == {"id":"'"$NEW"'","object":"conversation.deleted","deleted":true}'
 R=$(api "/$NEW"); check "gone" '.[0].error.code == "not_found"'
 

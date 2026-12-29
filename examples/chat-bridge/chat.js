@@ -5,7 +5,7 @@
 import { URL } from '../../lib/lws/url.js';
 import { PAGE_TEXT } from './tool-calls.js';
 import { heldPrefix } from './history.js';
-import { chatId, idIn } from './chat-name.js';
+import { chatId, idIn, inAccount } from './chat-name.js';
 import { log } from './log.js';
 import { BridgeError, SiteRefusal, inputBusy, unreachable } from './errors.js';
 import { setTimeout } from 'os';
@@ -19,6 +19,15 @@ export const LOGIN_RE = /\/(log[-_]?in|sign[-_]?in|sign[-_]?up|auth|authenticate
 
 /* "in 3 Stunden", "in 45 minutes", "after 2 days" -> seconds, else undefined */
 function parseReset(text) {
+  /* "Resets 3:27 AM": the next time the local clock shows it */
+  const at = /resets?\s*(?:at\s*)?(\d{1,2}):(\d{2})\s*([ap])?/i.exec(text);
+  if(at) {
+    const t = new Date(),
+      hour = at[3] ? (+at[1] % 12) + (at[3].toLowerCase() == 'p' ? 12 : 0) : +at[1];
+    t.setHours(hour, +at[2], 0, 0);
+    if(t.getTime() <= Date.now()) t.setDate(t.getDate() + 1);
+    return Math.ceil((t.getTime() - Date.now()) / 1000);
+  }
   const m = /(\d+)\s*(hours?|stunden?|std|h|minutes?|minuten?|min|days?|tage?n?)\b/i.exec(text);
   if(!m) return undefined;
   const unit = m[2].toLowerCase();
@@ -161,7 +170,21 @@ export class Chat {
 
   /* where a chat with this model starts: `pick.url` is a template with {model}, else the home page */
   startUrl(model) {
-    return model && this.site.pick?.url ? this.site.pick.url.replace('{model}', encodeURI(model)) : this.site.home;
+    return model && this.site.pick?.url ? this.site.pick.url.replace('{model}', encodeURI(model)) : this.home;
+  }
+
+  /* the site's home, as the login this tab is on sees it */
+  get home() {
+    return inAccount(this.site.home, this.account);
+  }
+
+  /* a SiteRefusal while the page shows its limit banner, else null */
+  async limitNotice() {
+    if(!this.site.limitBox) return null;
+    const text = await this.cdp
+      .eval(`[...document.querySelectorAll(${JSON.stringify(this.site.limitBox)})].filter(e => e.offsetParent).map(e => e.textContent.trim()).join(' ')`)
+      .catch(() => '');
+    return text && LIMIT_RE.test(text) ? new SiteRefusal('rate_limit', `${this.site.host}: ${text.replace(/\s+/g, ' ')}`, parseReset(text) ?? 900) : null;
   }
 
   /* a fresh chat on the site, with `model` picked (null = the site's default). A tab that is still clean and has the
@@ -200,7 +223,7 @@ export class Chat {
       await this.keepDraft();
       /* a change of the # part alone would leave the other chat showing */
       if(url?.includes('#')) await this.cdp.send('Page.navigate', { url: 'about:blank' });
-      await this.cdp.send('Page.navigate', { url: url ?? this.site.home });
+      await this.cdp.send('Page.navigate', { url: url ?? this.home });
       await sleep(800);
       await this.waitInput();
       ({ href } = await this.pageState());
@@ -231,7 +254,7 @@ export class Chat {
     const chats = new Chats(this.cdp, this.site);
     const { href } = await this.pageState();
     if(new URL(href).host != this.site.host) {
-      await this.cdp.send('Page.navigate', { url: this.site.home });
+      await this.cdp.send('Page.navigate', { url: this.home });
       await sleep(800);
     }
     await this.waitInput();
@@ -488,6 +511,8 @@ export class Chat {
       this.dirty = true;
       return yield* this.#reply(o.resume, await this.pageState(), prompt, o);
     }
+    const limited = await this.limitNotice();
+    if(limited) throw limited;
     /* never type into text a person left there; o.inputWait = seconds to wait for them */
     for(const end = Date.now() + (o.inputWait ?? 0) * 1000; await this.hasDraft(); await sleep(500)) if(Date.now() >= end) throw inputBusy();
     this.dirty = true;
@@ -598,7 +623,10 @@ export class Chat {
     const path = new URL(state.href).pathname;
     if(path != startPath && PAY_RE.test(path)) return new SiteRefusal('payment_page', `${this.site.host} sent the tab to a payment page (${path}); the bridge never buys anything, close it yourself`, 300);
     if(path != startPath && LOGIN_RE.test(path)) return new SiteRefusal('login', `${this.site.host} wants a login (${state.href})`, 30);
-    const fresh = state.lines.filter(l => !seen.has(l) && !prompt.includes(l)).join('\n');
+    /* without blanks: the page collapses those of an echoed line */
+    const squash = t => t.replace(/\s+/g, ''),
+      sent = squash(prompt);
+    const fresh = state.lines.filter(l => !seen.has(l) && !sent.includes(squash(l))).join('\n');
     const { sendFailed } = this.site;
     if(sendFailed && fresh.includes(sendFailed)) return new SiteRefusal('not_accepted', `${this.site.host}: ${fresh.split('\n').find(l => l.includes(sendFailed))}`, 60);
     const m = LIMIT_RE.exec(fresh);

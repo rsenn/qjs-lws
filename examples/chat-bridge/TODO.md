@@ -51,7 +51,6 @@ Queued 2026-12-27, in this order (the last three are user requests relayed by ph
 - [ ] housekeeping before a new tab: take over an open unused tab (empty new chat, nothing typed or sent), close
   the other unused ones, keep 1 per provider. Never take or close a tab another bridge process holds: several
   share the Chrome on 9223.
-- [ ] two Google logins for gemini (gemini.google.com/u/N/app): move to the other one on "Limit reached" (429).
 
 Selftest (`selftest.js`, doc/SPEC.md "Selftest"), open:
 

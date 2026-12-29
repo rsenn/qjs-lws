@@ -1,5 +1,5 @@
 /* test-chat-name.js: the designator helpers (qjsm test-chat-name.js) */
-import { chatId, idIn, newId, titleFor } from './chat-name.js';
+import { accountOf, chatId, idIn, inAccount, newId, titleFor } from './chat-name.js';
 
 let fail = 0;
 const t = (label, got, want) => {
@@ -28,6 +28,14 @@ t('blanks in a session are folded', titleFor('cb-a3f9d2', ' a\n  b '), 'a b');
 t('idIn finds the designator in a sidebar text', idIn('  cb-a3f9d2 qjs-lws  '), 'cb-a3f9d2');
 t('idIn: none', idIn('Compact Tool Call Display'), null);
 t('idIn: not inside a word', idIn('xcb-a3f9d2'), null);
+
+const app = 'https://gemini.google.com/app';
+t('account of the first login', accountOf(`${app}/b7dd1e3c745f3128`), 0);
+t('account of /u/1', accountOf('https://gemini.google.com/u/1/app/7e3f43ce73dd9cde?pageId=none'), 1);
+t('home of the first login', inAccount(app, 0), app);
+t('home of the second', inAccount(app, 1), 'https://gemini.google.com/u/1/app');
+t('a home already under /u/N is replaced', inAccount('https://gemini.google.com/u/2/app', 1), 'https://gemini.google.com/u/1/app');
+t('the chat id under /u/1', chatId('https://gemini.google.com/u/1/app/7e3f43ce73dd9cde?pageId=none'), '7e3f43ce73dd9cde');
 
 if(fail) throw new Error(`test-chat-name: ${fail} failed`);
 console.log('test-chat-name: ok');

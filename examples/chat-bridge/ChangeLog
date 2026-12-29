@@ -20,6 +20,23 @@
 	* test/fake-site.html, test/probe.js, test/run.sh: check it with the
 	shipped selectors.
 
+	* chat.js (Chat.refusal): an echoed prompt line with collapsed blanks
+	is no longer taken for the site's limit notice.
+	* test-refusal.js: New.
+
+	* chat-bridge.js (completions): no scroll-back before typing; a page
+	that does not fit the watch journal is left to the next watch.
+	* chat-bridge.js (switchAccount, otherAccountTab, limit, refused,
+	acquireSession, attempt): New or changed.  A session whose login is at
+	its message limit moves to an open tab of another login.
+	* chat.js (limitNotice, home, parseReset): read the limit banner before
+	typing and "Resets 3:27 AM".
+	* chat-name.js (accountOf, inAccount): New.
+	* chats.js (PATHS): gemini chats under /u/N too.
+	* test/accounts.sh: New.
+	* test/fake-site.html: a limit banner per account.
+	* test/bind.sh, test-chat-name.js: check the above.
+
 	* cdp.js, chat.js, errors.js: New.  The DevTools connection, the Chat
 	class and the failures, moved out of chat-bridge.js.
 	* chat-bridge.js: import them.
