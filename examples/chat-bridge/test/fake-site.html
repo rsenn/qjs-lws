@@ -47,6 +47,8 @@
    name, which stands in for a site that changed its layout. */
 const log = document.getElementById('log');
 const box = document.getElementById('prompt');
+/* ?editor: a visible textarea ahead of the prompt box, like qwen's code blocks */
+if(new URLSearchParams(location.search).has('editor')) log.before(Object.assign(document.createElement('textarea'), { className: 'ime-text-area' }));
 /* files put into #up (an attachment) are named in the next answer: "[files: a.png image/png 4]" */
 const up = document.getElementById('up');
 let attached = '';

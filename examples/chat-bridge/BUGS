@@ -86,3 +86,10 @@
   with an empty list, also on the code before 2026-12-29's send fixes.
 
     bash test/bind.sh watch
+
+- typed-message-reply-returned (chat.js:580): when the bridge's message is
+  lost and a person types into the same chat before echoWait runs out, their
+  reply is returned as the answer to the request, because the echo check only
+  runs while there is no new reply. seen on qwen, 2026-12-29.
+
+    a person types in the chat while a lost send is still waiting

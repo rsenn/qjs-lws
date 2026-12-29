@@ -1,5 +1,12 @@
 2026-12-29  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (SITES qwen): the input selector no longer matches the
+	visible textarea of a code block's editor. A selector list picks the
+	first match in page order, so in a chat with code blocks the prompt was
+	typed into one of them and never sent.
+	* test/run.sh, test/fake-site.html: fake Qwen uses the shipped input
+	selector on a page with such a textarea.
+
 	* chat-bridge.js (completions, verifyChat), chat.js (Chat.lastUser,
 	Chat.showsTurn): a turn the site never stored is typed again instead of
 	waited for, and one that never shows up is reported as not accepted. A
