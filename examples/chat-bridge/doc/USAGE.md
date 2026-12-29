@@ -29,7 +29,7 @@
 | `--new-tabs` | off | always create tabs with `Target.createTarget`; by default blank tabs that are already open are navigated first (see below) |
 | `--no-rename` | off | do not rename the chats the bridge creates, see [Naming the chats](DESIGN.md#naming-the-chats-decided-2026-12-05-built-for-deepseek-qwen-gemini-and-kimi) |
 | `-j`, `--ndjson` | off | `read`: one `{"role":…,"content":…}` object per line |
-| `--verbose` | off | log bodies uncut; `serve` without `--log` then logs to stderr instead of its default file, see [LOGGING.md](LOGGING.md) |
+| `--verbose` | off | log bodies uncut, and the DevTools traffic; `serve` without `--log` then logs to stderr instead of its default file, see [LOGGING.md](LOGGING.md) |
 | `--log FILE` | `serve`: `~/.cache/chat-bridge/bridge.log`, else stderr | append the log lines to FILE; a FILE that cannot be opened fails the start |
 | `--max-replay N` | 60000 | `serve`: longest transcript (characters) replayed on another site |
 | `--idle SEC` | 2.5 | reply unchanged this long = finished |

@@ -2,7 +2,7 @@
 import fs from 'fs';
 import process from 'process';
 
-export const CATEGORIES = ['route', 'tab', 'chat', 'send', 'reply', 'error', 'http'];
+export const CATEGORIES = ['route', 'tab', 'chat', 'send', 'reply', 'error', 'http', 'cdp'];
 
 const MAX_LINES = 20,
   MAX_CHARS = 500;
@@ -22,6 +22,7 @@ export function setLog({ verbose = false, file = null, stderr = false } = {}) {
 }
 
 export const logging = () => fd !== null;
+export const verbose = () => logging() && full;
 
 /* a value as one word: quoted when it holds a blank, a quote, = or is empty */
 const word = v => (/^[^\s"=]+$/.test(String(v)) ? String(v) : JSON.stringify(String(v)));

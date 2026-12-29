@@ -14,14 +14,17 @@ files, reply polling) comes later.
   `--log FILE`. Only `serve` writes `bridge.log` by itself (decided 2026-12-28).
 - Lines go to stderr or FILE: `10:15:02.123 tab claimed target=A1 site=qwen session=phalanx`: local time,
   category, event, `key=value` pairs. A `---- 2026-12-28 ----` line gives the date (at start and when it changes).
-  Categories: `route`, `tab`, `chat`, `send`, `reply`, `error`, `http`.
+  Categories: `route`, `tab`, `chat`, `send`, `reply`, `error`, `http`, `cdp`.
 - A payload goes below its event, indented by 4, with real newlines: nothing is escaped, and `grep -v '^ '` leaves
   the events. A block is cut after 20 lines and a line after 500 characters; `--verbose` keeps everything.
 - `http` events hold the client's HTTP traffic (`http-log.js`): `#N > METHOD path size` (request), `#N < status ms`
   (reply), `#N ~` (stream chunk). Chat messages and chunks are shown as `[role]` and `| text`, other JSON
   pretty-printed. Headers that say nothing (`host`, `connection`, `authorization`, ...) are left out, `cookie` and
   `x-api-key` are masked.
-- No other category holds the text of prompts or replies. Lengths are logged instead.
+- `cdp` events hold the DevTools traffic (`cdp.js`): `#N > method` with the params, `#N < ok|err|unsent`, `drop`,
+  `close`, each with `target=`. Only with `--verbose` (decided 2026-12-29): the params hold the prompt, and reply
+  polling would flood the log.
+- Without `--verbose`, no category but `http` holds the text of prompts or replies. Lengths are logged instead.
 - Logging never fails a request.
 
 Open: whether these defaults are right.

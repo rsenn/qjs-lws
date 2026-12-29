@@ -1,6 +1,9 @@
 /* test-log.js: the logger module, run: qjsm test-log.js */
 import assert from 'assert';
 import fs from 'fs';
+import process from 'process';
+import { CDP } from './cdp.js';
+import { serve } from '../../lib/serve.js';
 import { setLog, logging, formatLine, formatTime, block, log } from './log.js';
 
 const FILE = 'test-log-tmp.log';
@@ -10,6 +13,7 @@ const T = formatTime(time);
 assert(/^\d\d:15:02\.123$/.test(T));
 
 /* off: nothing is written, no file is made */
+fs.existsSync(FILE) && fs.unlinkSync(FILE);
 assert.equal(logging(), false);
 log('route', 'order', { sites: 'qwen' });
 assert.equal(fs.existsSync(FILE), false);
@@ -56,6 +60,31 @@ assert.equal(logging(), true);
 log('route', 'order'); /* goes to stderr, harmless */
 setLog();
 assert.equal(logging(), false);
+
+/* cdp events and their params only with --verbose. the server answers every request */
+const PORT = 29417;
+const server = serve({ port: PORT, hostname: '127.0.0.1', websocket: { message: (ws, m) => ws.send(JSON.stringify({ id: JSON.parse(m).id, result: {} })) }, fetch: (req, s) => void s.upgrade(req) });
+async function traffic(options) {
+  fs.existsSync(FILE) && fs.unlinkSync(FILE);
+  setLog({ ...options, file: FILE });
+  const cdp = new CDP();
+  await cdp.open(`ws://127.0.0.1:${PORT}/devtools/page/T1`);
+  await cdp.send('Input.insertText', { text: 'MARKER' });
+  cdp.close();
+  setLog();
+  return fs.readFileSync(FILE, 'utf-8');
+}
+/* an uncaught failure can leave the server running or end with status 0: exit 1 ourselves */
+try {
+  assert.equal(await traffic(), '');
+  const full = await traffic({ verbose: true });
+  assert.ok(full.includes(' cdp #1 > Input.insertText target=T1\n    | {"text":"MARKER"}\n'));
+  assert.ok(full.includes(' cdp #1 < ok target=T1\n'));
+  await server.stop(true);
+} catch(e) {
+  console.log(e.message, e.stack);
+  process.exit(1);
+}
 
 if(fs.existsSync(FILE)) fs.unlinkSync(FILE);
 console.log('ok');
