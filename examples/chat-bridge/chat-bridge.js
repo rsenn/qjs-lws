@@ -540,13 +540,14 @@ async function verifyChat(chat, expected, rec, tools) {
     const last = replies(turns).pop();
     return expected ? !!last && sameReply(last.content, expected, tools, rec) : !last;
   };
-  let turns = await settledTurns(chat, ends);
+  /* without a last reply to look for, any stable page will do */
+  let turns = await settledTurns(chat, expected ? ends : () => true);
 
   if(ends(turns)) return;
   if(!replies(turns).length) throw new BridgeError('page_changed', 'the chat shows no reply (not loaded, or the reply selector is outdated)');
 
   const known = t => !!expected && t.role == 'assistant' && sameReply(t.content, expected, tools, rec);
-  turns = await olderTurns(chat, turns, list => list.some(known));
+  if(expected) turns = await olderTurns(chat, turns, list => list.some(known));
   let i = turns.length;
   while(i-- > 0) if(known(turns[i])) break;
   if(expected && i < 0) throw new BridgeError('chat_mismatch', 'the chat does not contain the last reply of this conversation');
@@ -1859,13 +1860,18 @@ function completions(bridge) {
         if(!turn.sent.length) throw new BridgeError('invalid_chat', 'no message after the last assistant one', { phase: 'send' });
         /* the same turn again, its reply never reached the client: read it, do not type */
         const prev = expected ? line(expected) : '';
-        if(rec?.turn === turn.prompt && rec.prev === prev && !(rec.delivered && rec.given === prev)) {
+        let again = rec?.turn === turn.prompt && rec.prev === prev && !(rec.delivered && rec.given === prev);
+        if(again) {
           await settledTurns(chat, () => true, 5000);
+          /* a turn typed but never stored by the site has no reply to wait for */
+          again = await chat.showsTurn(turn.prompt);
+        }
+        if(again) {
           resume = { count: rec.count, text: rec.before };
         } else if(session) {
           /* an aborted turn may still be answered: type after the site has finished, whatever it shows */
           await settledTurns(chat, () => true);
-          for(const end = Date.now() + (over.timeout ?? ACTIVE[name].timeout ?? bridge.o.timeout) * 1000; Date.now() < end && (await chat.readReply()).busy; ) await sleep(400);
+          for(const end = Date.now() + (over.timeout ?? ACTIVE[name].timeout ?? bridge.o.timeout) * 1000; Date.now() < end && !cancelled && (await chat.readReply()).busy; ) await sleep(400);
         } else {
           chat.phase = 'verify';
           await verifyChat(chat, expected, rec, tools);
@@ -1913,6 +1919,12 @@ function completions(bridge) {
           log('error', 'watch_journal_not_brought_up_to_date', { message: e.message });
           console.log(`chat-bridge: watch journal not brought up to date: ${e.message}`);
         }
+      /* ask() forgets an interrupt() made before it */
+      if(cancelled) {
+        log('route', 'aborted', { site: name, session, target: chat.targetId });
+        release();
+        return json({ error: { message: 'the client closed the request' } }, 499);
+      }
       gen = chat.ask(full, { ...over, files: send, resume, onSend, strict: !!bound && !session });
     } catch(e) {
       /* typed text in the box is no failure of the site */

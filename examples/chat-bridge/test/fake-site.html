@@ -33,6 +33,7 @@
      [[sendfail]] takes the prompt, then says it could not send it (like deepseek)
      [[parts]]  a thought, a sentence, 3 s of silence, a second sentence (like kimi)
      [[kimithink]], [[qwenthink]]  a sentence, 3 s of silence while the page shows the site still thinks, a second one
+     [[lost]]   empties the box and shows nothing, the first time
      [[title]]  answers, and a sidebar chat title about a limit appears
      [[once]]   with [[limit]]: only the first time (localStorage keeps count)
                 (localStorage fakeignore = 1 takes no prompt at all)
@@ -299,6 +300,12 @@ async function take(t, typed) {
   /* refuse(marker): true unless the marker is absent or was meant for the first time only */
   const refuse = m => t.includes(m) && !(t.includes('[[once]]') && localStorage.getItem('once:' + t));
   if(t.includes('[[ignore]]') || localStorage.getItem('fakeignore')) return;
+  /* like qwen at times: the box empties and the message is gone, the first time only */
+  if(t.includes('[[lost]]') && !localStorage.getItem('lost:' + t)) {
+    localStorage.setItem('lost:' + t, 1);
+    if(typed) box.value = '';
+    return;
+  }
   busy = true;
   const s = window.controlled ? await (await fetch('/send', { method: 'POST', body: JSON.stringify({ text: t }) })).json() : { text: t };
   busy = false;

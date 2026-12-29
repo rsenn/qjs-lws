@@ -194,7 +194,9 @@ another site, are refused (400 `invalid_chat`).
   sidebar. A named chat is never replaced by a new one and the history is never typed again
 - the new turn is every message after the last assistant message of the request; only that is typed
 - before typing, the last reply on the page must be that assistant message. A reply found earlier on the page means
-  newer turns (`chat_ahead`, they are in `error.turns`, assistant turns only), else `chat_mismatch`
+  newer turns (`chat_ahead`, they are in `error.turns`, assistant turns only), else `chat_mismatch`. A request with no
+  assistant message gets `chat_ahead` at once, with the turns the page shows (no scrolling back). A turn the bridge
+  typed counts as sent only when the page shows it: else `prompt_not_accepted`, and the same turn is typed again
 - a turn that was sent but never delivered (timeout, client gone, bridge restarted) is read from the page when the
   same turn is asked again, not typed again. A client that closes a bound request does not stop the site
 - the answer names the chat: headers `x-chat-bridge-chat-id` and `-url`; a streamed answer also carries

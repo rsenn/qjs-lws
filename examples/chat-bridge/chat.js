@@ -139,6 +139,21 @@ export class Chat {
     if(href && LOGIN_RE.test(new URL(href).pathname)) throw new SiteRefusal('login', `${this.site.host} wants a login (${href})`, 30);
   }
 
+  /* the newest user message and how many there are, null where the site does not name them */
+  async lastUser() {
+    if(!this.site.user) return null;
+    const turns = (await this.readTurns()).filter(t => t.role == 'user');
+    return { count: turns.length, text: turns[turns.length - 1]?.content ?? '' };
+  }
+
+  /* false if the newest user message is not `prompt`: the site never stored it. Only its start is compared, and only
+     letters and digits, as a site renders markdown away and folds long messages */
+  async showsTurn(prompt) {
+    const last = await this.lastUser(),
+      bare = t => t.replace(/[^\p{L}\p{N}]+/gu, '');
+    return !last || bare(last.text).includes(bare(prompt).slice(0, 100));
+  }
+
   inputEmpty() {
     return this.cdp.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(this.site.input)})].find(e => e.offsetParent);
       return !e || !(e.value ?? e.innerText).trim(); })()`);
@@ -478,6 +493,7 @@ export class Chat {
     this.dirty = true;
     if(o.files?.length) await this.attach(o.files);
     const before = await this.readReply();
+    const asked = await this.lastUser();
     const start = await this.pageState();
     const seen = new Set(start.lines);
     const startPath = start.href ? new URL(start.href).pathname : '';
@@ -524,11 +540,11 @@ export class Chat {
       throw this.refusal(st, seen, prompt, startPath) ?? new SiteRefusal('not_accepted', 'the page did not take the prompt (a dialog in the way? try: eval)');
     }
 
-    yield* this.#reply(before, start, prompt, o);
+    yield* this.#reply(before, start, prompt, o, asked);
   }
 
   /* the reply that follows `before` = { count, text }, as it grows */
-  async *#reply(before, start, prompt, o) {
+  async *#reply(before, start, prompt, o, asked = null) {
     const seen = new Set(start.lines);
     const startPath = start.href ? new URL(start.href).pathname : '';
     this.phase = 'reply';
@@ -537,6 +553,8 @@ export class Chat {
     const timeout = o.timeout ?? this.site.timeout ?? this.opts.timeout;
     const idle = o.idle ?? this.site.idle ?? this.opts.idle;
     const deadline = Date.now() + timeout * 1000;
+    /* an emptied box is no proof of a send: the message must show up, or the reply begin */
+    let echo = asked && Date.now() + (this.site.echoWait ?? 30) * 1000;
     let last = null, changed = Date.now();
     while(Date.now() < deadline) {
       await sleep(400);
@@ -549,6 +567,15 @@ export class Chat {
         if(why) {
           if(why.kind == 'not_accepted') this.sent = false;
           throw why;
+        }
+        if(echo && !cur.busy && Date.now() >= echo) {
+          const now = await this.lastUser();
+          if(now.count <= asked.count && now.text == asked.text) {
+            this.sent = false;
+            log('send', 'not_shown', { target: this.targetId });
+            throw new SiteRefusal('not_accepted', `${this.site.host} emptied the prompt box but never showed the message`);
+          }
+          echo = null;
         }
         continue;
       }

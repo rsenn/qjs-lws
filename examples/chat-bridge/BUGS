@@ -48,10 +48,6 @@
 
     one request with a new x-session-name on gemini
 
-- named-chat-without-history-scrolls-whole-chat (chat-bridge.js:1240): a request that names a chat but holds no assistant reply (a new planner on an old chat) makes verifyChat scroll back through the whole chat, up to 240s, looking for a reply it does not have, before it answers chat_ahead; nothing is typed meanwhile (gemini, bridge.log 2026-12-29 00:12:22).
-
-    POST /v1/chat/completions with x-chat-bridge-chat of a long chat and one user message
-
 - disconnect-does-not-stop-scroll-back (chat-bridge.js:1189): when the client closes the request, olderTurns goes on scrolling the tab, as interrupt() is only looked at while a reply is read.
 
     close the request while the chat is being scrolled back
@@ -85,3 +81,8 @@
   twice on 2026-12-29.
 
     send a prompt to kimi while it is crowded
+
+- bind-test-refused-prompt-flaky (test/bind.sh, group watch): "a refused prompt is the bridge's" fails at times
+  with an empty list, also on the code before 2026-12-29's send fixes.
+
+    bash test/bind.sh watch

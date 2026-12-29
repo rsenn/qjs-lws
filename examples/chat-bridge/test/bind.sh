@@ -62,7 +62,7 @@ URL="http://127.0.0.4:$SITE"
 cat > "$W/sites.json" <<JSON
 { "\$replace": true,
   "fakenouser": { "host": "127.0.0.5:$SITE", "home": "http://127.0.0.5:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "rename": true, "chat": "http://127.0.0.5:$SITE/c/{id}" },
-  "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": true, "chat": "$URL/c/{id}" },
+  "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "echoWait": 3, "rename": true, "chat": "$URL/c/{id}" },
   "fakeupload": { "host": "127.0.0.7:$SITE", "home": "http://127.0.0.7:$SITE/?gate=1&boot=1&drop=1", "sendFailed": "Send failed. Try again later", "ready": "?started=1", "input": "textarea", "reply": ".reply, .answer", "attach": "#up", "attachOpen": ["#menu", "#pick"], "attached": { "card": "#cards > *", "busy": ".uploading", "remove": "button", "seconds": 12 }, "capabilities": { "vision": true } },
   "fakedialog": { "host": "127.0.0.6:$SITE", "home": "http://127.0.0.6:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": { "entry": ".chat-item-drag-active", "more": "button[aria-label=\\"Chat Menu\\"]", "field": ".qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])", "confirm": ".qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black" }, "chat": "http://127.0.0.6:$SITE/c/{id}" } }
 JSON
@@ -305,6 +305,45 @@ for m in deaf limit; do
   check "$m: the retry is typed and answered" '.[0].choices[0].message.content | startswith("echo:")'
   s1="$s1,{\"role\":\"user\",\"content\":\"[[$m]] [[once]] again\"},{\"role\":\"assistant\",\"content\":\"echo: [[$m]] [[once]] again\"}"
 done
+
+# a turn the site never stored is typed again, not waited for. Without a reply in time (lost one) and with the
+# bridge noticing it by itself (lost two)
+ask new false '[{"role":"user","content":"start"}]'
+LID=$(header x-chat-bridge-chat-id)
+l="$(printf '{"role":"user","content":"start"},{"role":"assistant","content":"echo: start"}')"
+for m in one two; do
+  t="[$l,{\"role\":\"user\",\"content\":\"[[lost]] $m\"}]"
+  if [ "$m" = one ]; then
+    ask "$LID" false "$t" -H "x-chat-bridge-timeout: 2"
+    check "lost $m: reply_timeout" '.[0].error.code == "reply_timeout"'
+  else
+    ask "$LID" false "$t"
+    check "lost $m: prompt_not_accepted" '.[0].error | .code == "prompt_not_accepted" and .prompt_sent == false'
+  fi
+  stop_bridge
+  rm -f "$CHAT_BRIDGE_STATE" # the cooldown
+  start_bridge
+  ask "$LID" false "$t"
+  check "lost $m: the retry is typed and answered" '.[0].choices[0].message.content | startswith("echo:")'
+  l="$l,{\"role\":\"user\",\"content\":\"[[lost]] $m\"},{\"role\":\"assistant\",\"content\":\"echo: [[lost]] $m\"}"
+done
+
+# a client without a reply of its own is told at once, the chat is not waited out nor scrolled back
+T0=$(now)
+ask "$LID" false '[{"role":"user","content":"a new planner"}]'
+check "no last reply: chat_ahead" '.[0].error | .code == "chat_ahead" and (.turns | length > 0)'
+R=$(($(now) - T0)); check "no last reply: at once" '.[0] < 8'
+
+# a client that leaves while its request waits for the chat: nothing typed, no error of the bridge's own
+N=$(typed)
+curl -s -m 4 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-chat-bridge-chat: $LID" -d "{\"model\":\"fakename\",\"messages\":[$l,{\"role\":\"user\",\"content\":\"[[slow]] busy\"}]}" >/dev/null &
+LEFT=$!
+sleep 2
+curl -s -m 1 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-chat-bridge-chat: $LID" -d "{\"model\":\"fakename\",\"messages\":[$l,{\"role\":\"user\",\"content\":\"queued\"}]}" >/dev/null
+wait "$LEFT"
+sleep 3
+R=$(typed); check "left while queued: not typed" ". == [$N + 1]"
+R=$(jq -Rn '[inputs | select(test("cannot read property|is not defined"))] | length' "$W/bridge.log"); check "left while queued: no error in the bridge" '. == [0]'
 
 }
 

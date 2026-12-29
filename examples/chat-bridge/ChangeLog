@@ -1,5 +1,13 @@
 2026-12-29  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (completions, verifyChat), chat.js (Chat.lastUser,
+	Chat.showsTurn): a turn the site never stored is typed again instead of
+	waited for, and one that never shows up is reported as not accepted. A
+	client that left is no error and nothing is typed for it. Without a
+	last reply chat_ahead comes at once.
+	* doc/DESIGN.md, test/bind.sh, test/fake-site.html: document and check
+	it.
+
 	* chat-bridge.js (SITES): kimi and qwen name what the page shows while
 	the model still works, so a reply that pauses is not taken as done.
 	* test/fake-site.html, test/probe.js, test/run.sh: check it with the
