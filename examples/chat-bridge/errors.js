@@ -1,3 +1,6 @@
+/**
+ * errors: the failures of the bridge and of a site, and their HTTP shape.
+ */
 
 
 /* a site that will not answer: kind is rate_limit, login or not_accepted.
@@ -46,6 +49,7 @@ export class BridgeError extends Error {
 }
 
 
+export const inputBusy = () => new BridgeError('input_busy', 'the input box holds text the bridge did not type, it is left as it is', { phase: 'send', retry: 5 });
 export const unreachable = what => new BridgeError('browser_unreachable', `nothing answers on the browser's debugging port (${what})`);
 
 /* any failure as { status, retry, body } of the OpenAI error shape. ctx = { chat (the tab), ref ({ id, url }) } */

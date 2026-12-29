@@ -59,3 +59,23 @@
 - keyless-chat-turns-stacked-on-scroll-back (chat-bridge.js, joinOlder): on a site without message keys (gemini) a turn whose page text changes while scrolling (long turns with code blocks) leaves no overlap, so joinOlder puts the whole window in front of the list again; a chat of 32 turns came back as 160, and each added copy counts as progress, so the scrolling goes on (2026-12-29, 37s for that request).
 
     a request naming such a chat with no assistant reply, count error.turns
+
+- qjsm-silent-throw-before-await (test-log.js:1): in a module with a top level await, a throw before the first await
+  ends qjsm with status 0 and no message, so a failed test looks passed; confirmed with a three line module.
+
+      import assert from 'assert'; assert.equal(1, 2); await Promise.resolve();
+
+- bridge-exits-silently-in-run (test/run.sh:1): once on 2026-12-29 the served bridge was gone after the pick-by-url
+  check, with nothing in its log, and every later probe got connection refused; two reruns passed.
+
+    sh test/run.sh (intermittent, not reproduced)
+
+- chats-run-qwen-select-flaky (test/test-chats.js:122): the qwen select by designator now and then says the tab shows
+  no chat after the select, and the delete that follows then fails.
+
+    sh test/chats-run.sh (failed twice in five runs on 2026-12-29)
+
+- browser-sh-no-browser-checks-fail (test/browser.sh:74): /health reports a launched browser where the checks expect
+  none before it is needed; fails the same way on a21db77.
+
+    sh test/browser.sh

@@ -7,16 +7,15 @@ import { PAGE_TEXT } from './tool-calls.js';
 import { heldPrefix } from './history.js';
 import { chatId, idIn } from './chat-name.js';
 import { log } from './log.js';
-import { BridgeError, SiteRefusal, unreachable } from './errors.js';
+import { BridgeError, SiteRefusal, inputBusy, unreachable } from './errors.js';
 import { setTimeout } from 'os';
-import { loadFile } from 'std';
 
 /* a path the site would only send a tab to for a purchase */
 const PAY_RE = /\/(checkout|billing|pricing|subscribe|subscription|upgrade|payment|purchase|plans?)(\/|$|\?)/i;
 
 /* new page text that says the quota is used up (de/en) */
 const LIMIT_RE = /(message|nachrichten|usage|request|anfrage|daily|tages|free)[\s-]*(limit|quota|kontingent)|limit[\s\w]{0,20}(reached|erreicht|exceeded|überschritten)|(reached|erreicht|exceeded)[\s\w]{0,30}limit|too many (requests|messages)|zu viele (anfragen|nachrichten)|rate[\s-]?limit|quota (exceeded|exhausted)|out of (free )?(messages|credits)/i;
-const LOGIN_RE = /\/(log[-_]?in|sign[-_]?in|sign[-_]?up|auth|authenticate|authorize)\b/i;
+export const LOGIN_RE = /\/(log[-_]?in|sign[-_]?in|sign[-_]?up|auth|authenticate|authorize)\b/i;
 
 /* "in 3 Stunden", "in 45 minutes", "after 2 days" -> seconds, else undefined */
 function parseReset(text) {
@@ -26,13 +25,7 @@ function parseReset(text) {
   return +m[1] * (/^(h|std|hour|stund)/.test(unit) ? 3600 : /^(d|tag)/.test(unit) ? 86400 : 60);
 }
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-let clockFile = null;
-export const setClockFile = file => {
-  clockFile = file;
-};
-const now = () => (clockFile && +loadFile(clockFile) * 1000) || Date.now();
+export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* page-side function: the matches of a selector that are not inside another match (one element per message) */
 export const OUTERMOST = `sel => { const n = [...document.querySelectorAll(sel)]; return n.filter(e => !n.some(o => o != e && o.contains(e))); }`;
@@ -40,8 +33,6 @@ export const OUTERMOST = `sel => { const n = [...document.querySelectorAll(sel)]
 /* page-side function: the position of a message in a list the site keeps only partly on the page (deepseek),
    null where all of it is there */
 export const KEY = `e => { const k = e.closest('[data-virtual-list-item-key]')?.getAttribute('data-virtual-list-item-key'); return k == null || +k < 0 ? null : +k; }`;
-
-export const inputBusy = () => new BridgeError('input_busy', 'the input box holds text the bridge did not type, it is left as it is', { phase: 'send', retry: 5 });
 
 /* one Chat per browser tab: owns the CDP session and serializes asks */
 export class Chat {

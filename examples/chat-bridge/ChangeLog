@@ -1,3 +1,18 @@
+2026-12-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	* cdp.js, chat.js, errors.js: New.  The DevTools connection, the Chat
+	class and the failures, moved out of chat-bridge.js.
+	* chat-bridge.js: import them.
+	* chat-bridge.js (acquire): the tab of the asked chat is bound to its URL,
+	so text typed into it does not send the request to another tab.
+	* test/bind.sh (input_held): the box control names the watched chat.
+	* cdp.js (CDP): log the DevTools traffic as cdp events, only with
+	--verbose: the params hold the prompt and reply polling would flood the
+	log.
+	* log.js (verbose): New.
+	* log.js (CATEGORIES): add cdp.
+	* test-log.js: check the cdp events over a local WebSocket server.
+
 2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
 
 	* chat-bridge.js (takeShowing): New.

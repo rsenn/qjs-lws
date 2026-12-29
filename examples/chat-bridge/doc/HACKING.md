@@ -228,16 +228,16 @@ dependency on the browser or on `lws.so`: they are plain functions on strings
 and arrays, which is why they have fast unit tests. Keep new logic there when
 it does not need a CDP session.
 
-Inside `chat-bridge.js`, in file order:
+Inside `chat-bridge.js`, `chat.js`, `cdp.js` and `errors.js`:
 
 | name | what |
 |---|---|
 | `SITES`, `ACTIVE` | the site table, and the same without entries that carry a `skip` reason |
 | `resolveModel()` | the request's `model` string to `{ site, pick }` |
-| `SiteRefusal`, `REFUSALS`, `LIMIT_RE`, `LOGIN_RE`, `PAY_RE`, `parseReset()` | how a page's refusal is recognized and mapped to an HTTP status |
-| `ERRORS`, `BridgeError`, `failure()` | the failures of the bridge itself and the one error shape |
-| `CDP` | one WebSocket to a tab or the browser |
-| `Chat` | one tab: read, type, wait, navigate, rename, attach, ask |
+| `SiteRefusal`, `REFUSALS` (errors.js), `LIMIT_RE`, `LOGIN_RE`, `PAY_RE`, `parseReset()` (chat.js) | how a page's refusal is recognized and mapped to an HTTP status |
+| `ERRORS`, `BridgeError`, `failure()` (errors.js) | the failures of the bridge itself and the one error shape |
+| `CDP` (cdp.js) | one WebSocket to a tab or the browser |
+| `Chat` (chat.js) | one tab: read, type, wait, navigate, rename, attach, ask |
 | `toolPreamble()`, `TOOL_REMINDER`, `planPrompt()`, `newTurn()` | what text is typed |
 | `recordChat()`, `loadItems()`, `resolveChat()`, `verifyChat()` | the chat records, a named chat and the check that it is the asked one |
 | `Stats` | the counters, learned budgets, cooldowns, kept in `state.json` |

@@ -1,11 +1,11 @@
 # chat-bridge index (read this first; paths relative to examples/chat-bridge/)
 
-Jump targets in chat-bridge.js (grep the name, do not read the whole file):
+Jump targets in chat-bridge.js, chat.js, cdp.js and errors.js (grep the name, do not read the whole file):
 - site table, selectors, default model: `const SITES`
 - model name to site: `resolveModel()`
-- error codes, refusals: `const ERRORS`, `class SiteRefusal`
-- DevTools connection: `class CDP`
-- one tab (new chat, model pick, upload, send, read reply): `class Chat`, `pickUi()`, `attach()`, `#ask()`, `#reply()`
+- error codes, refusals: errors.js `const ERRORS`, `class SiteRefusal`, `failure()`
+- DevTools connection: cdp.js `class CDP`
+- one tab, chat.js (new chat, model pick, upload, send, read reply): `class Chat`, `pickUi()`, `attach()`, `#ask()`, `#reply()`
 - tool preamble and prompt: `toolPreamble()`, `planPrompt()`
 - chat records, named chats: `recordChat()`, `resolveChat()`, `verifyChat()`
 - counters and cooldowns: `class Stats`
@@ -30,7 +30,10 @@ Task -> files:
 - known defects, open work: BUGS, TODO.md
 
 Files:
-chat-bridge.js 2722 - CLI, HTTP endpoint, site table, tabs
+chat-bridge.js 2533 - CLI, HTTP endpoint, site table, tabs
+chat.js 604 - one tab: what is typed, read and clicked in the page
+cdp.js 64 - DevTools connection over a WebSocket
+errors.js 64 - bridge and site failures, their HTTP shape
 tool-calls.js 276 - tool calls and file blocks out of reply text
 chats.js 287 - sidebar actions of a site
 selftest.js 220 - real prompts through a running bridge, per site

@@ -493,7 +493,7 @@ person "a person asks"
 said "a person asks"
 check "a person's turn and its reply" '.[0] | map(.role) == ["user","assistant"] and map(.origin) == ["user","user"] and .[1].content[0].text == "echo: a person asks"'
 
-control '{"box":"half typed"}'
+control "{\"box\":\"half typed\",\"chat\":\"$WID\"}" # any tab would take it otherwise
 for _ in $(seq 15); do sleep 1; watch "after=$C&wait=0"; printf '%s' "$R" | jq -e .input_held >/dev/null && break; done
 check "input_held" '.[0].input_held == true'
 page "document.getElementById('prompt').value = ''" >/dev/null

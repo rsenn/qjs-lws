@@ -25,14 +25,18 @@
 
 | piece | role |
 |---|---|
-| `CDP` | one WebSocket to a tab or to the browser, request/response by `id`, `eval()` helper over `Runtime.evaluate` |
+| `CDP` (cdp.js) | one WebSocket to a tab or to the browser, request/response by `id`, `eval()` helper over `Runtime.evaluate` |
 | `SITES` / `ACTIVE` | per-site table (host, home URL, input selector, reply selector); `ACTIVE` is `SITES` without entries that carry a `skip` reason |
-| `Chat` | one browser tab: its CDP session, the `history` it is known to hold, `busy` flag, a promise chain that serializes asks |
+| `Chat` (chat.js) | one browser tab: its CDP session, the `history` it is known to hold, `busy` flag, a promise chain that serializes asks |
 | `Bridge` | the tab pool per site, tab discovery over `/json`, `acquire()`/`release()` |
-| modules | `tool-calls.js`, `history.js`, `chat-name.js`, `chats.js`, `browser.js`, `watch.js`, `attachments.js`; see [doc/HACKING.md](HACKING.md) section 4 |
+| modules | `errors.js`, `tool-calls.js`, `history.js`, `chat-name.js`, `chats.js`, `browser.js`, `watch.js`, `attachments.js`; see [doc/HACKING.md](HACKING.md) section 4 |
 | `planPrompt()` | decides between "send only the new turn" and "replay the transcript" |
 | `toolPreamble()` / `extractCalls()` | tool calling emulation |
 | `completions()` | the `/v1/chat/completions` handler |
+
+The DevTools transport (`cdp.js`), the page driving (`chat.js`) and the failures (`errors.js`) are apart from
+`chat-bridge.js`, which keeps the sites, the tab pool, routing, HTTP and the CLI. Imports go one way:
+`chat-bridge.js` -> `chat.js` -> `errors.js` <- `cdp.js`.
 
 ### Request flow
 
@@ -408,7 +412,7 @@ stray signal from ending the process.
 - Lost with the old process: the x-session-id stickiness of auto routing and the watch cursors.
 - The startup line is printed again. Linux only (`/proc/self`).
 
-## Verbose logging in serve mode (decided 2026-12-28; the events of LOGGING.md are built, CDP traffic is not)
+## Verbose logging in serve mode (decided 2026-12-28; the events of LOGGING.md and CDP traffic are built)
 
 `serve` logs what happens inside the bridge very extensively: routing, tabs, chats, typing, reply polling, CDP
 traffic, state files and every caught error.

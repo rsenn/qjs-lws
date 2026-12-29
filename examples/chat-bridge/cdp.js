@@ -1,12 +1,24 @@
+/**
+ * cdp: one DevTools protocol connection over a WebSocket.
+ */
 import { WebSocketStream } from '../../lib/websocketstream.js';
+import { unreachable } from './errors.js';
 import { TextDecoder } from 'textcode';
+import { block, log, verbose } from './log.js';
 
 export class CDP {
   #id = 0;
   #pending = new Map();
   #writer;
+  #target;
+
+  /* `cdp` events need --verbose: params hold the prompt, and reply polling would flood the log */
+  #log(event, fields, payload) {
+    if(verbose()) log('cdp', event, { target: this.#target, ...fields }, payload);
+  }
 
   async open(wsUrl) {
+    this.#target = wsUrl.split('/').pop(); /* the target id of a tab */
     const { readable, writable } = await new WebSocketStream(wsUrl).opened;
     this.#writer = writable.getWriter();
     this.#read(readable);
@@ -28,15 +40,19 @@ export class CDP {
       buf = '';
       const p = this.#pending.get(msg.id);
       if(!p) continue;
+      this.#log(`#${msg.id} < ${msg.error ? 'err' : 'ok'}`, { code: msg.error?.code });
       this.#pending.delete(msg.id);
       if(msg.error) p.reject(new Error(`CDP ${msg.error.code}: ${msg.error.message}`));
       else p.resolve(msg.result);
     }
+    const pending = this.#pending.size;
     for(const p of this.#pending.values()) p.reject(unreachable('the connection dropped'));
+    if(pending) this.#log('drop', { pending });
     this.closed = true;
   }
 
   close() {
+    this.#log('close');
     this.#writer?.close().catch(() => {});
   }
 
@@ -45,8 +61,10 @@ export class CDP {
     return new Promise((resolve, reject) => {
       if(this.closed) return reject(unreachable('the connection is closed'));
       this.#pending.set(id, { resolve, reject });
+      if(verbose()) this.#log(`#${id} > ${method}`, {}, Object.keys(params).length ? block(JSON.stringify(params), '| ') : []);
       Promise.resolve(this.#writer.write(JSON.stringify({ id, method, params }))).catch(e => {
         this.#pending.delete(id);
+        this.#log(`#${id} < unsent`);
         reject(unreachable(e.message));
       });
     });

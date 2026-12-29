@@ -50,9 +50,9 @@ import { serve, Response } from '../../lib/serve.js';
 import { ReadableStream } from '../../lib/lws/streams.js';
 import { URL } from '../../lib/lws/url.js';
 import { ownBrowser, profilePid } from './browser.js';
-import { extractCalls, fileTools, PAGE_TEXT } from './tool-calls.js';
-import { formatCall, heldPrefix, line, strip } from './history.js';
-import { chatId, idIn, newId, titleFor } from './chat-name.js';
+import { extractCalls, fileTools } from './tool-calls.js';
+import { formatCall, line, strip } from './history.js';
+import { chatId, newId, titleFor } from './chat-name.js';
 import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from './tabs.js';
 import { attachmentParts, loadAttachments } from './attachments.js';
 import * as journal from './watch.js';
@@ -62,9 +62,9 @@ import { restart } from './restart.js';
 import { buildTime, saveServe, savedPort, call, running, sameBrowser } from './instance.js';
 import { setTimeout, signal, SIGINT, SIGTERM, SIGUSR1, mkdir, remove, rename } from 'os';
 import { getenv, exit, loadFile, open as fopen, err } from 'std';
-import { SiteRefusal, REFUSALS, ERRORS, BridgeError, unreachable, failure } from './errors.js'
-import { CDP } from './cdp.js'
-import { setClockFile, OUTERMOST, KEY, inputBusy, Chat } from './chat.js'
+import { SiteRefusal, BridgeError, inputBusy, unreachable, failure } from './errors.js';
+import { CDP } from './cdp.js';
+import { LOGIN_RE, sleep, Chat } from './chat.js';
 
 /* selectors verified live (2026-11) for deepseek, qwen, gemini, kimi,
    chatgpt (logged out layout), duck, deepai and openrouter. mistral too (answer part). 
@@ -133,8 +133,6 @@ const BLANK_RE = /^(about:blank|chrome:\/\/(newtab|new-tab-page)\/?|edge:\/\/new
 
 /* what `check` sends: short, one word back */
 const CHECK_PROMPT = 'Reply with the single word: pong';
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* the time (ms) for cooldowns and limits: the file of --clock (unix seconds, for tests) when it holds one.
    Waits for a reply stay on the real clock */
