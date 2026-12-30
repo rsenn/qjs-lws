@@ -142,7 +142,7 @@ Decision (recorded before the code, see attachments.js):
   `attachments_not_supported`), never silently dropped. With `model: auto`
   such a request is only routed to a site with `vision`.
 - At most 5 attachments and 20 MB of data per request, else 400.
-- Open: `attached` for deepseek, mistral and openrouter (no logged in page
+- Open: `attached` for deepseek and openrouter (no logged in page
   to look at); without it the pause is 1.5 s plus 0.5 s per MB.
 
 ### Code blocks of a reply

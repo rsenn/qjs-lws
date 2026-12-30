@@ -1,4 +1,4 @@
-- attach-unverified (chat-bridge.js:600): the deepseek, mistral and openrouter entries have no attached, the
+- attach-unverified (chat-bridge.js:600): the deepseek and openrouter entries have no attached, the
   bridge waits a fixed time there and never looks whether the upload is there before it sends. none of them has a
   logged in page in the bridge browser to read the selectors from.
 
@@ -13,10 +13,6 @@
   run loads the machine, also with the code of 3b0ea2e (2026-12-28). passed in one run on 2026-12-28.
 
       bash test/bind.sh
-
-- mistral-chat-address (chat-bridge.js:79): the site opens a chat at /work/ID and asks a login there, while the mistral entry still has /chat/{id} as its chat address; seen in the bridge browser's tabs on 2026-12-28, reopening by id not tried
-
-    chat-bridge --site mistral chats list
 
 - gemini-first-rename-no-item (chat-bridge.js:600): the first rename of a new gemini chat failed with "the menu has no Rename item" and worked after the next reply (bridge.log 2026-12-28 22:39), so a chat with one turn keeps gemini's own title and is not found by name.
 

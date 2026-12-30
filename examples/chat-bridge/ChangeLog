@@ -1,5 +1,9 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (SITES.mistral): chats and the start page are under
+	/work, the logged in site redirects there. Add attachOpen and attached,
+	so an upload is waited for instead of a fixed pause.
+
 	* chat-bridge.js (main): do not ask an own browser for its version at
 	startup, which started it before it was needed.
 

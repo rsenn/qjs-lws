@@ -128,6 +128,9 @@ preamble says.
 ### mistral (`chat.mistral.ai`)
 - Prompt box is a ProseMirror contenteditable; reply
   `[data-message-part-type="answer"]`; chats live under `/work/<id>`.
+- Upload (logged in, 2026-12): the settings menu of the prompt box holds the
+  file input; a card shows a progress bar until the upload is done. The image
+  selftest passed with `--force`; `capabilities.vision` is not set yet.
 - Plain, multi-turn, streaming and tool use (single, two calls, round trip)
   all worked before the free message limit hit.
 - **Message limit** ("Nachrichtenlimit erreicht", reset in about 2 to 3 h)
