@@ -1,5 +1,7 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS: log images-cli-looks-like-client.
+
 	* browser.js (openTab): open the tab in the browser the site is in, not
 	the first one: image jobs and the usage page ignored the rotated profile.
 	* test-browser.js: New.
