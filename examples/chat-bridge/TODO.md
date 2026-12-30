@@ -5,6 +5,9 @@
 - [x] gemini images (doc/IMAGES.md, images.js, images-api.js, image-store.js; 2026-12-30, for paco-paco):
   generation and whole and region edits with reference images verified live, OpenAI Images API, own store,
   chats with images are never deleted.
+- [x] gemini usage meters and reset times (doc/IMAGES.md "Quota and reset times"; 2026-12-30).
+- [ ] gemini image cost: one live picture (ask the user first) to see what it moves the meters by and whether
+  they move at once; a limit on images per day is a separate, unbuilt question.
 - [x] image journal, query API and surgical edits (doc/IMAGES.md "Journal, queries and surgical edits";
   2026-12-30): tested against mocks, compositing checked in the browser on stored pictures. Left: no live
   surgical or composite edit yet (quota, ask the user first); whether the editor can edit an older version

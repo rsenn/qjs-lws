@@ -23,7 +23,7 @@ Task -> files:
 - rename, delete, pin chats: chats.js, chat-name.js, test/test-chats.js
 - watching a chat (conversations API): watch.js, test-watch.js, doc/PLANNER.md
 - attachments: attachments.js, test-attachments.js
-- image generation and editing (gemini): images.js imageCommand(), generate(), download(), edit(), waitEdit(), newestVersion(); the OpenAI image API: images-api.js imageApi(), test-images-api.js; the durable store and delete guard: image-store.js keep(), claim(), findRecord(), holdsImages(), test-image-store.js; the operation journal, queries and compositing: image-journal.js begin(), image-query.js queryRoute(), image-composite.js blend(), test-image-journal.js; doc/IMAGES.md, test-images.js; a tab of its own: browser.js openTab(); the images command: image-cli.js parseImages(), imagesCommand(), test-image-cli.js; objects of the editor's Select panel: image-objects.js readObjects(), selectObject(), test-image-objects.js
+- image generation and editing (gemini): images.js imageCommand(), generate(), download(), edit(), waitEdit(), newestVersion(); the OpenAI image API: images-api.js imageApi(), test-images-api.js; the durable store and delete guard: image-store.js keep(), claim(), findRecord(), holdsImages(), test-image-store.js; the operation journal, queries and compositing: image-journal.js begin(), image-query.js queryRoute(), image-composite.js blend(), test-image-journal.js; the usage meters and when they reset: image-quota.js quotaMeter(), test-image-quota.js; doc/IMAGES.md, test-images.js; a tab of its own: browser.js openTab(); the images command: image-cli.js parseImages(), imagesCommand(), test-image-cli.js; objects of the editor's Select panel: image-objects.js readObjects(), selectObject(), test-image-objects.js
 - the bridge's browser: browser.js, test/browser.sh
 - logging: log.js, one line per event, off until --verbose/--log: doc/LOGGING.md
 - the client's HTTP traffic in the log: http-log.js httpLogged(), logChunk() (called in chat-bridge.js completions, emit)
@@ -48,6 +48,7 @@ image-objects.js 171 - objects of the editor's Select panel
 image-store.js 137 - own copies and records of every generated image
 image-journal.js 76 - one record per image operation, size and hash of pictures
 image-query.js 69 - GET /v1/images: images, versions, operations, files
+image-quota.js 140 - gemini usage meters, reset times and what a picture costs
 image-composite.js 40 - put an edited region back onto its parent
 history.js 54 - does a tab already hold a request
 chat-name.js 25 - designator of a chat in the sidebar

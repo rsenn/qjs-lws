@@ -19,10 +19,11 @@ export const USAGE = `Usage: chat-bridge images SUB ...
   link ID[:N]              the chat's address and the version's file address on a running serve
   get ID[:N] [OUT]         write a version's picture [composite=1] [ref=K] its K-th reference
   objects ID[:N]           the objects the page's editor finds [refresh=1] [thumbs=DIR]
+  quota                    gemini's usage meters and their reset times [refresh=1]
 PROMPT is the text or @FILE. Only generate and edit send a prompt (quota). Nothing is written over.`;
 
 const KEYS = ['region', 'mask', 'object', 'composite', 'ref', 'since', 'until', 'chat', 'refresh', 'thumbs'];
-const TAKES = { generate: [2, 2], edit: [3, 3], list: [0, 1], info: [1, 1], ops: [0, 1], link: [1, 1], get: [1, 2], objects: [1, 1] };
+const TAKES = { generate: [2, 2], edit: [3, 3], list: [0, 1], info: [1, 1], ops: [0, 1], link: [1, 1], get: [1, 2], objects: [1, 1], quota: [0, 0] };
 
 /* `words` after "images" -> { sub, args, opt }, `opt` the key=value words */
 export function parseImages([sub, ...words], given = {}) {
@@ -104,6 +105,7 @@ export async function imagesCommand(api, { sub, args, opt }, origin) {
   }
   if(sub == 'list') return (await get('/images' + query({ ...opt, q: args[0] }, ['q', 'since', 'until', 'chat']))).data;
   if(sub == 'ops') return (await get('/images/operations' + query({ status: args[0] }, ['status']))).data;
+  if(sub == 'quota') return get('/images/quota' + query(opt, ['refresh']));
   if(sub == 'info') return get(`/images/${chatKey(args[0])}`);
 
   const t = parseTarget(args[0]);
@@ -120,8 +122,7 @@ export async function imagesCommand(api, { sub, args, opt }, origin) {
   }
   const found = await get(`${at}/objects${query(opt, ['refresh'])}`);
   if(opt.thumbs)
-    for(const o of found.data)
-      if(o.thumbnail) o.thumbnail = writePicture(`${opt.thumbs}/${info.id}-v${n}-${o.id}`, await (await call(api, origin, `${at}/objects/${o.id}/thumbnail`)).arrayBuffer());
+    for(const o of found.data) if(o.thumbnail) o.thumbnail = writePicture(`${opt.thumbs}/${info.id}-v${n}-${o.id}`, await (await call(api, origin, `${at}/objects/${o.id}/thumbnail`)).arrayBuffer());
   return found;
 }
 

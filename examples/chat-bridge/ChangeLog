@@ -1,5 +1,13 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* image-quota.js: New. Read gemini's usage meters and their reset times
+	from its usage page, and keep what image jobs cost of them.
+	* images-api.js (imageApi): read the meters around each image job, take
+	retry-after of a rate_limit refusal from them. New GET /v1/images/quota.
+	* image-cli.js (imagesCommand): New subcommand quota.
+	* test-image-quota.js: New.
+	doc/IMAGES.md: the above.
+
 	* image-cli.js: New. The images command: generate, edit, list, info,
 	ops, link, get and objects, through the image API, so that scripts and
 	other agents can do all of it without an HTTP client.

@@ -69,3 +69,7 @@
 - selftest-fake-flaky (test/run.sh:105, cause unknown): on a loaded machine one selftest check against the fake site fails now and then, seen as tools/json and as chat (second turn replayed in a new chat) on 2026-12-30, two of three runs.
 
       bash test/run.sh
+
+- limit-reset-date-form (chat.js:23): parseReset() does not read a reset with a date, as in resets dec 30 at 6:52 pm, and a limit banner saying so gets the 900 s default. read off the gemini usage page, not seen in a refusal
+
+    parseReset('Resets Dec 30 at 6:52 PM') is undefined

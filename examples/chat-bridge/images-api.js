@@ -7,6 +7,7 @@ import { BridgeError, SiteRefusal, failure, json } from './errors.js';
 import { goTo, imageType, makeImage, parseRegion, reviseImage } from './images.js';
 import { entryDir, findRecord, imageDir, keepComposite, loadEntry, makeDirs, readBytes, recordOf, writeBytes, chatKey } from './image-store.js';
 import { queryRoute } from './image-query.js';
+import { USAGE_PAGE, quotaMeter, quotaView, retryAfter } from './image-quota.js';
 import { composite } from './image-composite.js';
 import { loadObjects, readObjects, saveObjects, selectObject } from './image-objects.js';
 import { openTab } from './browser.js';
@@ -145,6 +146,7 @@ export function errorResponse(e) {
 /* the routes for serve: `site` is the gemini entry, null when it is switched off. `deps` is for tests */
 export function imageApi(bridge, site, deps = {}) {
   const { open = () => openTab(bridge, site), make = makeImage, revise = reviseImage, read = readObjects, select = selectObject, dir = imageDir(), timeout = 600 } = deps;
+  const { quota = quotaMeter(() => openTab(bridge, { ...site, home: USAGE_PAGE }), dir) } = deps;
   let queue = Promise.resolve(),
     count = 0;
 
@@ -201,6 +203,7 @@ export function imageApi(bridge, site, deps = {}) {
       if(pictures.length > MAX_FILES) throw new BadRequest(`at most ${MAX_FILES} images`);
       makeDirs(dir);
       const base = `${dir}/img-${Date.now()}-${++count}`;
+      const before = await quota.read();
       const tab = await open();
       try {
         if(mask) region = await maskRegion(tab.chat, mask);
@@ -212,9 +215,12 @@ export function imageApi(bridge, site, deps = {}) {
           Object.assign(done, { name: c.file, composite: c.about });
         }
         done.name = done.name.slice(done.name.lastIndexOf('/') + 1);
+        quota.job(known ? 'edit' : 'generate', before, await quota.read());
         return done;
       } catch(e) {
         if(!(e instanceof BadRequest)) Object.assign(e, { tab: tab.chat, ref: known ? { url: known.record.url } : undefined });
+        /* the meters say when, better than a guess */
+        if(e.kind == 'rate_limit') e.retry = retryAfter((await quota.read()) ?? before) ?? e.retry;
         log('image', 'failed', { error: e.message });
         throw e;
       } finally {
@@ -319,6 +325,10 @@ export function imageApi(bridge, site, deps = {}) {
     if(!site) return null;
     try {
       if(path.startsWith(FILE_PATH) && req.method == 'GET') return file(path.slice(FILE_PATH.length));
+      if(req.method == 'GET' && path == '/images/quota') {
+        if(new URL(req.url).searchParams.get('refresh') || !quota.state().reading) await quota.read();
+        return json(quotaView(quota.state()));
+      }
       if(req.method == 'GET') return (await objects(req, path)) ?? queryRoute(req, path, dir);
       if(req.method != 'POST') return null;
       if(path == '/images/generations') return await images(req, 'generations');

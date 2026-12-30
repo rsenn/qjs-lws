@@ -149,3 +149,23 @@ request to the same code as the API (image-cli.js), so checks, limits and error 
 TARGET is ID, ID:N or a picture file. PROMPT is the text, or @FILE. A picture is never written over another one:
 OUT gets the extension of the picture's real type and, if taken, a number. Queries print the API's JSON.
 `generate`, `edit` and a first `objects` use the page; only `generate` and `edit` send a prompt and spend quota.
+
+## Quota and reset times (decided 2026-12-30)
+
+Gemini does not count images. https://gemini.google.com/usage shows two meters in percent of a compute
+budget that chats and images share: "Current usage" (a window of hours) and "Weekly limit", each with the
+time it resets. No rpc answer or page data holding those numbers was found, so they are read from the page:
+`[data-testid=current-usage]` and `[data-testid=weekly-usage]`. Reading sends no prompt and costs nothing.
+
+- `image-quota.js` reads the meters in a tab of its own and keeps `quota.json` in the store: the last reading,
+  every reset time seen, and what each image job moved the meters by.
+- An image job reads the meters before and after; a job with a reset in between counts for nothing. A meter
+  that cannot be read never fails a job.
+- A `rate_limit` refusal gets `retry-after` from the meters: the weekly reset if that meter is full, else
+  the current window's.
+- `GET /v1/images/quota` (`?refresh=1` reads the page now) and `images quota` show the meters, the median cost
+  of an image and about how many more fit.
+- Reset times are the browser's local time and are taken to be this machine's. A reset text that does not
+  parse is kept as text, `reset_at` null.
+- Open: the length of the current window; whether the meter moves as soon as a picture is made; what an image
+  costs (nothing measured yet, no quota was spent on it); the page in other languages than English.
