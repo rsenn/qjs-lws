@@ -1,5 +1,20 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* image-cli.js: New. The images command: generate, edit, list, info,
+	ops, link, get and objects, through the image API, so that scripts and
+	other agents can do all of it without an HTTP client.
+	* chat-bridge.js: dispatch and help of the images command.
+	* image-objects.js: New. Read the objects of the editor's Select panel
+	with their orb points and thumbnails, find and select one again.
+	* images.js (lasso, project): map the region through the corners of the
+	canvas, which the page draws in perspective.
+	(edit, reviseImage): select an object instead of a region.
+	* images-api.js (imageApi): GET .../versions/{n}/objects and their
+	thumbnails; edits takes an object id.
+	* test-image-cli.js, test-image-objects.js: New. test-images.js,
+	test-images-api.js, test-image-journal.js: the above.
+	doc/IMAGES.md: the above.
+
 	* image-journal.js: New. Journal of every image operation, written
 	before the prompt is sent, so a failed or refused job keeps it.
 	* image-query.js: New. GET /v1/images lists the stored images, their

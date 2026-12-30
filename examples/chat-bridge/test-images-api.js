@@ -60,7 +60,9 @@ const picture = base => {
 };
 const api = imageApi(null, {}, {
   dir,
-  open: async () => ({ chat: { waitInput: async () => {}, cdp: { closed: false, eval: async e => (e.includes('convertToBlob') ? { b64: btoa(String.fromCharCode(...new Uint8Array(png(`composite ${serial}`)))), changed_outside: 0.25, scaled: false } : [0, 0, 0.5, 0.5]) } }, close: async () => {} }),
+  read: async () => (calls.push({ cmd: 'read' }), [{ page_id: 'aaaa1111-x', label: 'Port', focus: [0.3, 0.5, 0.2, 0.3], point: [0.4, 0.6], thumbnail: btoa('thumb') }]),
+  select: async (chat, o) => calls.push({ cmd: 'select', label: o.label }),
+  open: async () => ({ chat: { waitInput: async () => {}, cdp: { closed: false, send: async () => ({}), eval: async e => (e.includes('convertToBlob') ? { b64: btoa(String.fromCharCode(...new Uint8Array(png(`composite ${serial}`)))), changed_outside: 0.25, scaled: false } : [0, 0, 0.5, 0.5]) } }, close: async () => {} }),
   make: async (chat, { base, prompt, refs }) => {
     calls.push({ cmd: 'make', prompt, refs: refs.length });
     if(refuse) throw refuse;
@@ -69,8 +71,9 @@ const api = imageApi(null, {}, {
     keep({ site: 'gemini', url: `http://chat/${serial}`, sidecar: base + '.json', file, prompt }, dir);
     return { file, url: `http://chat/${serial}` };
   },
-  revise: async (chat, { path, record, base, prompt, region, refs }) => {
-    calls.push({ cmd: 'revise', prompt, region, refs: refs.length, url: record.url });
+  revise: async (chat, { path, record, base, prompt, region, refs, select, object }) => {
+    if(select) await select(chat);
+    calls.push({ cmd: 'revise', prompt, region, object: object?.id, refs: refs.length, url: record.url });
     const file = picture(base);
     record.versions.push({ file });
     put(path, JSON.stringify(record));
@@ -159,6 +162,25 @@ const logged = handler => (scriptArgs[1] == 'logged' ? (setLog({ file: dir + '.l
   check('composite needs a region', r.status == 400);
   r = await fetch(`${base}/images`);
   check('list route', (await r.json()).data.length >= 2);
+
+  /* objects of the newest version, read once and kept; the chat is opened through goTo, which the fake page takes */
+  const item = (await (await fetch(`${base}/images`)).json()).data[0];
+  const at = `/images/${item.id}/versions/${item.versions}/objects`;
+  r = await fetch(base + at);
+  let objects = await r.json();
+  check('objects route', r.status == 200 && objects.data[0].id == 'aaaa1111' && objects.data[0].point[0] == 0.4 && objects.data[0].thumbnail.endsWith(`${at}/aaaa1111/thumbnail`));
+  r = await fetch(objects.data[0].thumbnail);
+  check('thumbnail', r.status == 200 && new TextDecoder().decode(await r.arrayBuffer()) == 'thumb');
+  const reads = calls.filter(c => c.cmd == 'read').length;
+  await (await fetch(base + at)).json();
+  check('objects are kept', calls.filter(c => c.cmd == 'read').length == reads);
+  r = await post('/images/edits', { prompt: 'rust it', image_id: item.id, object: 'aaaa1111' });
+  await r.text();
+  check('edit an object', r.status == 200 && last().cmd == 'revise' && last().object == 'aaaa1111' && last().region.join() == '0.3,0.5,0.2,0.3' && calls.at(-2).cmd == 'select');
+  r = await post('/images/edits', { prompt: 'x', image_id: item.id, object: 'nope' });
+  check('unknown object', r.status == 400 && (await r.json()).error.code == 'object_not_found');
+  r = await post('/images/edits', { prompt: 'x', image_id: item.id, object: 'aaaa1111', region: '0,0,1,1' });
+  check('object or region', r.status == 400);
 
   refuse = new SiteRefusal('rate_limit', 'daily limit', 3600);
   r = await post('/images/generations', { prompt: 'x' });

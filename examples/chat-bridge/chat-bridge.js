@@ -52,6 +52,7 @@ import { URL } from '../../lib/lws/url.js';
 import { ownBrowser, profilePid } from './browser.js';
 import { runImageCommand } from './images.js';
 import { imageApi } from './images-api.js';
+import { runImagesCli } from './image-cli.js';
 import { extractCalls, fileTools } from './tool-calls.js';
 import { formatCall, line, strip } from './history.js';
 import { accountOf, chatId, newId, titleFor } from './chat-name.js';
@@ -2296,6 +2297,7 @@ Commands:
   read                     print the latest reply of the chat
   eval "expr"              raw Runtime.evaluate on the chat page
                            (these three need --id or --url; a running serve does them)
+  images SUB ...           gemini: generate, edit, list, fetch images and their objects (images help)
   image PROMPT-FILE OUT    gemini: new chat with the image tool, send, save the picture (doc/IMAGES.md)
   image-get OUT            save the newest picture of the chat recorded in OUT.json again
   image-edit PROMPT-FILE OUT
@@ -2432,6 +2434,7 @@ async function main() {
 
   if(cmd == 'help') { console.log(HELP); return; }
 
+  if(cmd == 'images') return runImagesCli(o, bridge, ACTIVE.gemini);
   if(cmd.startsWith('image')) return runImageCommand(o, bridge, ACTIVE.gemini);
 
   if(cmd == 'tabs') {

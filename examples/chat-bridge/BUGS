@@ -61,3 +61,11 @@
 - browser-test-health-shows-browser (test/browser.sh:96): the check "serves without any browser running" fails because /health already reports a launched browser; seen 2026-12-30, also on af80043 without local changes.
 
         sh test/browser.sh
+
+- lasso-unverified (images.js:162): the region drag in gemini's editor switches the panel to add an edit at the press and no stroke shows, so a region edit may act on a point or on the whole picture. seen 2026-12-30 without sending; the send does not check that the region registered.
+
+      chat-bridge images edit ID "make it red" out region=0.1,0.1,0.3,0.3
+
+- selftest-fake-flaky (test/run.sh:105, cause unknown): on a loaded machine one selftest check against the fake site fails now and then, seen as tools/json and as chat (second turn replayed in a new chat) on 2026-12-30, two of three runs.
+
+      bash test/run.sh

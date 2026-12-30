@@ -87,15 +87,15 @@ export async function waitImage(chat, before, { timeout = 600, onChat } = {}) {
 
 const MORE = `document.querySelector('mat-dialog-container top-action-menu button')`;
 const DOWNLOAD = `[...document.querySelectorAll('.mat-mdc-menu-item')].find(e => e.querySelector('mat-icon[data-mat-icon-name=download]'))`;
-const tool = icon => `document.querySelector('mat-dialog-container mat-icon[data-mat-icon-name=${icon}]')?.closest('button')`;
+export const tool = icon => `document.querySelector('mat-dialog-container mat-icon[data-mat-icon-name=${icon}]')?.closest('button')`;
 
 /* waits up to `seconds` for a page expression to be true */
-async function until(chat, expression, what, seconds = 30) {
+export async function until(chat, expression, what, seconds = 30) {
   for(const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(500)) if(await chat.cdp.eval(`!!(${expression})`).catch(() => false)) return;
   throw new BridgeError('page_changed', `${what} did not show up`);
 }
 
-const press = (chat, expression) => chat.cdp.eval(`(${PRESS})(${expression})`);
+export const press = (chat, expression) => chat.cdp.eval(`(${PRESS})(${expression})`);
 
 /* opens the full screen editor of the newest picture */
 export async function openEditor(chat) {
@@ -138,15 +138,35 @@ export async function download(chat, dir) {
   }
 }
 
+/* where the point (fx, fy), fractions of a rectangle, lies on it as drawn in perspective with the corners
+   `quad` [x1, y1, ... x4, y4]: top left, top right, bottom right, bottom left */
+export function project([x0, y0, x1, y1, x2, y2, x3, y3], fx, fy) {
+  const sx = x0 - x1 + x2 - x3,
+    sy = y0 - y1 + y2 - y3,
+    d = (x1 - x2) * (y3 - y2) - (x3 - x2) * (y1 - y2),
+    g = (sx * (y3 - y2) - (x3 - x2) * sy) / d,
+    h = ((x1 - x2) * sy - sx * (y1 - y2)) / d,
+    w = g * fx + h * fy + 1;
+  return [((x1 - x0 + g * x1) * fx + (x3 - x0 + h * x3) * fy + x0) / w, ((y1 - y0 + g * y1) * fx + (y3 - y0 + h * y3) * fy + y0) / w];
+}
+
+/* the corners of the lasso canvas in the viewport, and its size before the perspective */
+async function maskCanvas(chat) {
+  const { root } = await chat.cdp.send('DOM.getDocument', {});
+  const { nodeId } = await chat.cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'canvas.mask-canvas' });
+  const { quads } = await chat.cdp.send('DOM.getContentQuads', { nodeId });
+  return { quad: quads[0], size: await chat.cdp.eval(`(c => [c.offsetWidth, c.offsetHeight])(document.querySelector('canvas.mask-canvas'))`) };
+}
+
 /* draws a closed lasso around `region` [x, y, w, h], fractions of the picture */
-async function lasso(chat, [x, y, w, h]) {
+export async function lasso(chat, [x, y, w, h]) {
   await press(chat, tool('lasso_select'));
   await until(chat, `document.querySelector('canvas.mask-canvas')`, 'the selection canvas');
   /* a lasso drawn while the picture is still analysed is lost: the list of found objects ends that */
   await until(chat, `document.querySelector('mat-dialog-container mat-icon[data-mat-icon-name=chevron_right]')`, 'the list of objects', 90);
   await sleep(1500);
-  const r = await chat.cdp.eval(`(() => { const r = document.querySelector('canvas.mask-canvas').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`);
-  const at = (fx, fy) => [r[0] + fx * r[2], r[1] + fy * r[3]];
+  const { quad, size } = await maskCanvas(chat);
+  const at = (fx, fy) => project(quad, fx, fy);
   const corners = [at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h), at(x, y)];
   /* chat.mouse() lets the button go while it moves, a lasso needs it held */
   const drag = (type, [px, py]) => chat.cdp.send('Input.dispatchMouseEvent', { type, x: px, y: py, button: 'left', buttons: type == 'mouseReleased' ? 0 : 1, clickCount: 1 });
@@ -154,7 +174,7 @@ async function lasso(chat, [x, y, w, h]) {
   for(let i = 1; i < corners.length; i++)
     for(let step = 1; step <= 8; step++) await drag('mouseMoved', corners[i - 1].map((v, k) => v + ((corners[i][k] - v) * step) / 8));
   await drag('mouseReleased', corners[4]);
-  return { x: x * r[2], y: y * r[3], width: w * r[2], height: h * r[3], canvas: [r[2], r[3]] };
+  return { x: x * size[0], y: y * size[1], width: w * size[0], height: h * size[1], canvas: size };
 }
 
 /* puts reference pictures beside the editor's prompt, each one shows as a chip there */
@@ -191,9 +211,11 @@ export async function waitEdit(chat, before, { timeout = 600, interval = 3000 } 
 
 /* re-prompts the picture open in the editor, all of it or `region`, with the pictures `refs` beside the prompt,
    and waits for the new one */
-export async function edit(chat, prompt, { region = null, refs = [], timeout = 600, onSent } = {}) {
+export async function edit(chat, prompt, { region = null, select = null, refs = [], timeout = 600, onSent } = {}) {
   await openEditor(chat);
-  const lassoed = region ? await lasso(chat, region) : null;
+  /* `select` picks one of the editor's objects instead, see image-objects.js */
+  if(select) await select(chat);
+  const lassoed = region && !select ? await lasso(chat, region) : null;
   const field = `[...document.querySelectorAll('mat-dialog-container textarea[data-test-id=input-bar-text-input]')].find(e => e.getClientRects().length)`;
   await until(chat, field, 'the prompt field of the editor');
   if(refs.length) await attachEditor(chat, refs);
@@ -277,7 +299,7 @@ async function save(chat, base) {
   return realpath(file)[0];
 }
 
-async function goTo(chat, url) {
+export async function goTo(chat, url) {
   await chat.cdp.send('Page.navigate', { url });
   await sleep(500);
   await chat.waitInput();
@@ -318,12 +340,12 @@ export function makeImage(chat, { base, prompt, refs = [], timeout, from = null,
 
 /* the newest picture of a record's chat, re-prompted first when there is a `prompt`, saved as BASE.<ext> or the
    next free name. Returns { file, url } */
-export function reviseImage(chat, { path, record, base, prompt = null, region = null, refs = [], timeout, mask = null }) {
+export function reviseImage(chat, { path, record, base, prompt = null, region = null, select = null, object = null, refs = [], timeout, mask = null }) {
   const entry = claim({ site: record.site, url: record.url, prompt: record.prompt, sidecar: exists(path) ? path : null });
   const kind = prompt === null ? 'refetch' : region ? 'region-edit' : 'edit';
-  return journalled({ op: kind, image: chatKey(record.url), parent: entry.versions.length || null, prompt, region, refs: prompt !== null ? refs : [], mask }, async op => {
+  return journalled({ op: kind, image: chatKey(record.url), parent: entry.versions.length || null, prompt, region, ...(object ? { object } : {}), refs: prompt !== null ? refs : [], mask }, async op => {
     await goTo(chat, record.url);
-    if(prompt !== null) await edit(chat, prompt, { region, refs, timeout, onSent: info => note(op.id, { status: 'sent', ...info }) });
+    if(prompt !== null) await edit(chat, prompt, { region, select, refs, timeout, onSent: info => note(op.id, { status: 'sent', ...info }) });
     const file = await save(chat, base);
     record.versions.push({ file, date: new Date().toISOString(), ...(prompt !== null ? { prompt, region, ...(refs.length ? { refs: refs.map(r => r.name) } : {}) } : {}) });
     writeRecord(path, record);

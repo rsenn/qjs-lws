@@ -1,5 +1,5 @@
 /** tests of images.js that need no browser: names, region, record */
-import { freeName, imageRequest, parseRegion, readRecord, newestVersion, waitEdit } from './images.js';
+import { freeName, imageRequest, parseRegion, project, readRecord, newestVersion, waitEdit } from './images.js';
 import { exit } from 'std';
 
 let failed = 0;
@@ -24,6 +24,12 @@ for(const [words, region] of [[['image', 'o']], [['image-get', 'p', 'o']], [['im
 const styled = imageRequest(['image', 'p', 'o'], null, 'a.png,b.jpg');
 check('references', styled.refs.join() == 'a.png,b.jpg' && imageRequest(['image', 'p', 'o']).refs.length == 0);
 check('references of get', throws(() => imageRequest(['image-get', 'o'], null, 'a.png')));
+const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+const tilted = [10, 20, 110, 0, 110, 220, 10, 200];
+check('perspective corners', near(project(tilted, 0, 0), [10, 20]) && near(project(tilted, 1, 0), [110, 0]) && near(project(tilted, 1, 1), [110, 220]) && near(project(tilted, 0, 1), [10, 200]));
+/* the centre of a trapezoid lies where its diagonals cross, nearer the short side */
+check('perspective centre', near(project(tilted, 0.5, 0.5), [55, 110]));
+check('flat rectangle', near(project([0, 0, 200, 0, 200, 100, 0, 100], 0.25, 0.5), [50, 50]));
 check('no record', throws(() => readRecord('/nonexistent/x.jpeg')));
 
 

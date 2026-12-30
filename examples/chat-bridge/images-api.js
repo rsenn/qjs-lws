@@ -4,11 +4,11 @@
  */
 import { MAX_BYTES, MAX_FILES, loadAttachments, parseDataUrl, toBase64 } from './attachments.js';
 import { BridgeError, SiteRefusal, failure, json } from './errors.js';
-import { imageType, makeImage, reviseImage } from './images.js';
+import { goTo, imageType, makeImage, parseRegion, reviseImage } from './images.js';
 import { entryDir, findRecord, imageDir, keepComposite, loadEntry, makeDirs, readBytes, recordOf, writeBytes, chatKey } from './image-store.js';
 import { queryRoute } from './image-query.js';
 import { composite } from './image-composite.js';
-import { parseRegion } from './images.js';
+import { loadObjects, readObjects, saveObjects, selectObject } from './image-objects.js';
 import { openTab } from './browser.js';
 import { log } from './log.js';
 import { setTimeout } from 'os';
@@ -64,7 +64,7 @@ function checked({ b64 }, n) {
 }
 
 /* the fields of a generations or edits request -> { prompt, format, image (to edit), refs, mask } */
-export function imageParams(kind, { model, prompt, n, response_format, images = [], mask = null, image_id = null, version = null, region = null, composite = false }) {
+export function imageParams(kind, { model, prompt, n, response_format, images = [], mask = null, image_id = null, version = null, region = null, object = null, composite = false }) {
   if(model && model != IMAGE_MODEL) throw new BadRequest(`unknown image model "${model}", this bridge has ${IMAGE_MODEL}`, 'model_not_found');
   if(typeof prompt != 'string' || !prompt.trim()) throw new BadRequest('prompt is missing');
   if(n != null && Number(n) != 1) throw new BadRequest('n: one image per request');
@@ -75,7 +75,7 @@ export function imageParams(kind, { model, prompt, n, response_format, images = 
   const all = images.map((i, k) => checked(i, k + 1));
   if(kind == 'generations') {
     if(mask) throw new BadRequest('mask is for /images/edits');
-    if(image_id || region) throw new BadRequest('image_id and region are for /images/edits');
+    if(image_id || region || object) throw new BadRequest('image_id, region and object are for /images/edits');
     return { prompt: prompt.trim(), format, image: null, refs: all, mask: null };
   }
   if(!image_id && !all.length) throw new BadRequest('image is missing');
@@ -89,9 +89,10 @@ export function imageParams(kind, { model, prompt, n, response_format, images = 
       throw new BadRequest('region: x,y,w,h in fractions 0..1 of the image');
     }
   }
+  if(object != null && !(image_id && !box && !mask)) throw new BadRequest('object: with image_id, without region and mask');
   const combine = composite === true || composite == 'true' || composite == '1';
-  if(combine && !box && !mask) throw new BadRequest('composite needs a region or a mask');
-  return { prompt: prompt.trim(), format, image: image_id ? null : all[0], refs: image_id ? all : all.slice(1), mask: mask ? mask.b64 : null, id: image_id, version: version == null ? null : Number(version), region: box, composite: combine };
+  if(combine && !box && !mask && object == null) throw new BadRequest('composite needs a region, a mask or an object');
+  return { prompt: prompt.trim(), format, image: image_id ? null : all[0], refs: image_id ? all : all.slice(1), mask: mask ? mask.b64 : null, id: image_id, version: version == null ? null : Number(version), region: box, object: object == null ? null : String(object), composite: combine };
 }
 
 async function readFields(req) {
@@ -107,7 +108,7 @@ async function readFields(req) {
   for(const v of [...form.getAll('image'), ...form.getAll('image[]')]) images.push(await file(v));
   const mask = form.get('mask');
   const text = name => form.get(name) ?? undefined;
-  return { model: text('model'), prompt: text('prompt'), n: text('n'), response_format: text('response_format'), image_id: text('image_id'), version: text('version'), region: text('region'), composite: text('composite'), images, mask: mask ? await file(mask) : null };
+  return { model: text('model'), prompt: text('prompt'), n: text('n'), response_format: text('response_format'), image_id: text('image_id'), version: text('version'), region: text('region'), object: text('object'), composite: text('composite'), images, mask: mask ? await file(mask) : null };
 }
 
 /* what a conversation asks: the last user message is the prompt, its pictures are references, `previous` names
@@ -143,7 +144,7 @@ export function errorResponse(e) {
 
 /* the routes for serve: `site` is the gemini entry, null when it is switched off. `deps` is for tests */
 export function imageApi(bridge, site, deps = {}) {
-  const { open = () => openTab(bridge, site), make = makeImage, revise = reviseImage, dir = imageDir(), timeout = 600 } = deps;
+  const { open = () => openTab(bridge, site), make = makeImage, revise = reviseImage, read = readObjects, select = selectObject, dir = imageDir(), timeout = 600 } = deps;
   let queue = Promise.resolve(),
     count = 0;
 
@@ -155,7 +156,7 @@ export function imageApi(bridge, site, deps = {}) {
   };
 
   /* what the request edits: { known } to revise in its chat, else { attach, from } for a new chat */
-  function target({ id, version, image, region, mask }) {
+  function target({ id, version, image, region, mask, object }) {
     if(!id) {
       const known = image ? findRecord(bytesOf(image.b64), dir) : null;
       if((mask || region) && !known) throw new BadRequest('a region needs the newest version of an image this bridge made, the page can mark one only in the chat that made the image', 'mask_not_supported');
@@ -164,8 +165,12 @@ export function imageApi(bridge, site, deps = {}) {
     const entry = loadEntry(id, dir);
     const n = version ?? entry?.versions.length;
     if(!entry || !entry.versions[n - 1]) throw new BadRequest(`no image ${id}${version ? ` version ${version}` : ''}`, 'image_not_found');
-    if(n == entry.versions.length) return { known: recordOf(entry, dir) };
-    if(mask || region) throw new BadRequest(`version ${n} is not the newest (${entry.versions.length}), the page's editor marks a region only in the newest one`, 'version_not_editable');
+    if(n == entry.versions.length) {
+      const found = object == null ? null : loadObjects(chatKey(id), n, dir)?.objects.find(o => o.id == object);
+      if(object != null && !found?.focus) throw new BadRequest(`no object ${object} in version ${n}, list them with GET /v1/images/${chatKey(id)}/versions/${n}/objects`, 'object_not_found');
+      return { known: recordOf(entry, dir), found };
+    }
+    if(mask || region || object != null) throw new BadRequest(`version ${n} is not the newest (${entry.versions.length}), the page's editor marks a region only in the newest one`, 'version_not_editable');
     const b64 = toBase64(readBytes(`${entryDir(chatKey(id), dir)}/${entry.versions[n - 1].file}`));
     return { known: null, attach: checked({ b64 }, 0), from: { image: chatKey(id), version: n } };
   }
@@ -188,7 +193,10 @@ export function imageApi(bridge, site, deps = {}) {
     exclusive(async () => {
       const { prompt, mask = null } = p;
       let { refs = [], region = null } = p;
-      const { known = null, attach = null, from = null } = target(p);
+      const { known = null, attach = null, from = null, found = null } = target(p);
+      /* an object is selected in the editor, its focus square stands for the region */
+      const chosen = found ? { select: chat => select(chat, found), object: { id: found.id, label: found.label } } : {};
+      if(found) region = found.focus;
       const pictures = attach ? [attach, ...refs] : refs;
       if(pictures.length > MAX_FILES) throw new BadRequest(`at most ${MAX_FILES} images`);
       makeDirs(dir);
@@ -196,7 +204,7 @@ export function imageApi(bridge, site, deps = {}) {
       const tab = await open();
       try {
         if(mask) region = await maskRegion(tab.chat, mask);
-        const made = known ? await revise(tab.chat, { ...known, base, prompt, region, refs: pictures, timeout, mask }) : await make(tab.chat, { base, prompt, refs: pictures, timeout, from });
+        const made = known ? await revise(tab.chat, { ...known, ...chosen, base, prompt, region, refs: pictures, timeout, mask }) : await make(tab.chat, { base, prompt, refs: pictures, timeout, from });
         const url = made.url ?? known?.record.url;
         const done = { name: made.file, id: url ? chatKey(url) : undefined, version: url ? loadEntry(url, dir)?.versions.length : undefined };
         if(p.composite) {
@@ -265,6 +273,41 @@ export function imageApi(bridge, site, deps = {}) {
     );
   }
 
+  /* GET /images/{id}/versions/{n}/objects[/{obj}/thumbnail], null if `path` is neither. The list is read from
+     the editor once, then kept; only the newest version can be read there */
+  async function objects(req, path) {
+    const m = /^\/images\/([\w-]+)\/versions\/(\d+)\/objects(?:\/([\w-]+)\/thumbnail)?$/.exec(path);
+    if(!m) return null;
+    const [, id, n, obj] = m,
+      entry = loadEntry(id, dir);
+    const missing = what => json({ error: { message: `no ${what}`, type: 'invalid_request_error', code: `${what.split(' ')[0]}_not_found` } }, 404);
+    if(!entry?.versions[n - 1]) return missing(`image ${id} version ${n}`);
+    const key = chatKey(id);
+    if(obj) {
+      const name = loadObjects(key, n, dir)?.objects.find(o => o.id == obj)?.thumbnail,
+        buf = name ? readBytes(`${entryDir(key, dir)}/${name}`) : null;
+      return buf ? new Response(buf, { headers: { 'content-type': 'image/jpeg' } }) : missing(`object ${obj}`);
+    }
+    let list = new URL(req.url).searchParams.get('refresh') ? null : loadObjects(key, n, dir);
+    if(!list) {
+      if(Number(n) != entry.versions.length) throw new BadRequest(`version ${n} is not the newest (${entry.versions.length}), the page's editor shows only the newest one`, 'version_not_editable');
+      list = await exclusive(async () => {
+        const tab = await open();
+        try {
+          await goTo(tab.chat, entry.url);
+          return saveObjects(key, Number(n), await read(tab.chat), dir);
+        } catch(e) {
+          Object.assign(e, { tab: tab.chat, ref: { url: entry.url } });
+          throw e;
+        } finally {
+          await tab.close().catch(() => {});
+        }
+      });
+    }
+    const at = `${new URL(req.url).origin}/v1/images/${key}/versions/${n}/objects`;
+    return json({ object: 'list', read: list.read, data: list.objects.map(o => (o.thumbnail ? { ...o, thumbnail: `${at}/${o.id}/thumbnail` } : o)) });
+  }
+
   function file(name) {
     const buf = FILE_NAME.test(name) ? readBytes(`${dir}/${name}`) : null;
     if(!buf) return json({ error: { message: 'not found' } }, 404);
@@ -276,7 +319,7 @@ export function imageApi(bridge, site, deps = {}) {
     if(!site) return null;
     try {
       if(path.startsWith(FILE_PATH) && req.method == 'GET') return file(path.slice(FILE_PATH.length));
-      if(req.method == 'GET') return queryRoute(req, path, dir);
+      if(req.method == 'GET') return (await objects(req, path)) ?? queryRoute(req, path, dir);
       if(req.method != 'POST') return null;
       if(path == '/images/generations') return await images(req, 'generations');
       if(path == '/images/edits') return await images(req, 'edits');

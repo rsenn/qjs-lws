@@ -10,6 +10,15 @@
   surgical or composite edit yet (quota, ask the user first); whether the editor can edit an older version
   after undo is unverified, a region edit of it is refused; phalanx commands for list, download and refine
   were requested from the phalanx session.
+- [ ] (in progress) Select panel objects: list and refine by object id (doc/IMAGES.md "Objects of the Select
+  panel"; image-objects.js, images.js lasso perspective mapping, images-api.js, image-query.js). Asked by the
+  user via paco-paco. No live generation without asking.
+- [ ] (in progress) image command line: `images` commands in a new image-cli.js with everything the image API does
+  (generate, edit whole/region/mask/object, composite, list, info, ops, get, link, objects), then report to
+  paco-paco (it may use this or ask phalanx how to drive phalanx-ctl), and relay phalanx's report to the user.
+  Order: this first, then finish the Select panel objects (docs, ChangeLog, commit).
+- [ ] lasso: a region drag in Gemini's editor switches to "Add an edit" at the press but no stroke shows; verify
+  it selects the region before any live region edit, and refuse to send if it did not register.
 - [x] one running bridge (doc/DESIGN.md "One running bridge"): test/instance.sh.
 - [x] chat=new starts a session over (requested by phalanx-y): d5d7609, live.
 

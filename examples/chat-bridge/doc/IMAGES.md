@@ -104,3 +104,48 @@ Surgical edits, `POST /v1/images/edits`:
   channel. The next composite uses the parent's composite as its base. The editor itself keeps working on the
   raw result.
 - Answers carry `id` and `version` beside `b64_json` or `url`.
+
+## Objects of the Select panel (decided 2026-12-30)
+
+The editor's Select tool finds objects in the picture and marks each with a white orb. The bridge reads them
+and refines one by its id.
+
+- What the page gives: per object a label, a description, palette colours and a thumbnail that is a CSS crop
+  of the whole picture. The orbs are drawn on the lasso canvas, the selected object's orb is the biggest one.
+- What it does not give: no outline and no bounding box. `focus` is the square [x,y,w,h] (fractions) the page
+  crops the thumbnail to, the object with a margin, clipped to the picture. It is not a bounding box.
+- `point` [x,y] (fractions) is the orb, read by opening the object and coming back. Nothing is typed or sent.
+- The list arrives in steps, it is read once its length stays the same. The orb of an object is the biggest
+  blob inside its `focus`.
+- Detection differs from run to run, also in how it groups parts, so a kept object may not be found again
+  (`object_not_found`, then read the list again with `?refresh=1`).
+- Page ids and names change with every detection. The bridge keeps its own list per version
+  (`owned/<id>/v<n>.objects.json`) and finds an object again by the overlap of the focus squares.
+- `GET /v1/images/{id}/versions/{n}/objects` returns the kept list, else reads it from the editor; `?refresh=1`
+  reads again. Only the newest version can be read (`version_not_editable`). `.../objects/{obj}/thumbnail`.
+- `POST /v1/images/edits` with `image_id` and `object` (instead of region or mask) selects the object in the
+  editor and sends the prompt from there. `composite` uses `focus` as the region.
+- Reading sends no prompt and adds no chat turn. Whether the detection counts against a quota cannot be seen.
+  The delete button is never used.
+
+The lasso canvas is drawn in perspective: region fractions are mapped through the four corners of the canvas,
+not through its bounding rectangle. Unverified: that the drag registers as a lasso. The panel changes to "add an
+edit" at the press and no stroke shows (BUGS lasso-unverified). A browser extension with a selection overlay
+(Tab URL Grabber, Ctrl+B, seen in the bridge's profile) would take the drag.
+
+## Command line: `images` (decided 2026-12-30)
+
+`chat-bridge images SUB ...` does everything the image API does, for callers without an HTTP client (scripts,
+other agents). It runs in its own process and tab like `image`, a running serve is not needed, and hands the
+request to the same code as the API (image-cli.js), so checks, limits and error codes are the API's.
+
+    images generate PROMPT OUT [ref=FILE,...]
+    images edit TARGET PROMPT OUT [region=X,Y,W,H | mask=FILE | object=OBJ] [composite=1] [ref=FILE,...]
+    images list [TEXT] [since=DATE] [until=DATE] [chat=URL]
+    images info ID            images ops [STATUS]        images link ID[:N]
+    images get ID[:N] [OUT] [composite=1] [ref=K]
+    images objects ID[:N] [refresh=1] [thumbs=DIR]
+
+TARGET is ID, ID:N or a picture file. PROMPT is the text, or @FILE. A picture is never written over another one:
+OUT gets the extension of the picture's real type and, if taken, a number. Queries print the API's JSON.
+`generate`, `edit` and a first `objects` use the page; only `generate` and `edit` send a prompt and spend quota.

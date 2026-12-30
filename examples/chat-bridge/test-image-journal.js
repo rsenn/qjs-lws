@@ -46,6 +46,9 @@ const chat = {
     async send(method, p) {
       if(method == 'Input.insertText') mock.typed = p.text;
       if(p?.downloadPath) mock.downloads = p.downloadPath;
+      if(method == 'DOM.getDocument') return { root: { nodeId: 1 } };
+      if(method == 'DOM.querySelector') return { nodeId: 2 };
+      if(method == 'DOM.getContentQuads') return { quads: [[0, 0, 1000, 0, 1000, 500, 0, 500]] };
     },
     async eval(e) {
       if(e == 'location.href') return URL_;
@@ -53,7 +56,7 @@ const chat = {
       if(e.includes('name=redo]')) return false;
       if(e.startsWith('[...document.querySelectorAll(\'mat-dialog-container img.generated-image')) return `picture ${mock.shown}`;
       if(e.endsWith('.value')) return mock.typed;
-      if(e.includes('getBoundingClientRect')) return [0, 0, 1000, 500];
+      if(e.includes('offsetWidth')) return [1000, 500];
       if(e.includes('arrow_upward') && e.endsWith('.click()')) return void mock.shown++;
       if(e.includes('name=download]') && e.endsWith('.click()')) {
         const f = open(`${mock.downloads}/Gemini.png`, 'wb'),
