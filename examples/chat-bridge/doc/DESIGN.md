@@ -262,18 +262,18 @@ chat comes after it stayed unchanged for `x-chat-bridge-idle` seconds (5), an ed
 journal is in `~/.cache/chat-bridge/watch/`, plain text. Tried against the fake site only; rules in
 [doc/PLANNER.md](PLANNER.md) section 1.
 
-### What works per site (live, 2026-12-25)
+### What works per site (live, 2026-12-25, rename and delete 2026-12-30)
 
-| site | bind, continue, `chat_ahead` | user turns | rename | pin |
-|---|---|---|---|---|
-| deepseek | tested | tested | tested (2026-12-28) | menu item seen, not run |
-| gemini | tested | tested | tested | menu item seen, not run |
-| chatgpt | tested | tested | no menu button found | no |
-| mistral | tested | tested | no menu button found | no |
-| qwen | tested | none | tested (2026-12-28) | tested (2026-12-28) |
-| kimi | tested | tested | worked once, failed once (no text field) | not tested |
-| deepai | tested | tested | no | no |
-| duck | not tested | none | not tested | not tested |
+| site | bind, continue, `chat_ahead` | user turns | rename | delete | pin |
+|---|---|---|---|---|---|
+| deepseek | tested | tested | tested (2026-12-28) | not verified | menu item seen, not run |
+| gemini | tested | tested | tested | not verified | menu item seen, not run |
+| chatgpt | tested | tested | no menu button found | refused | no |
+| mistral | tested | tested | tested (2026-12-30) | tested (2026-12-30) | no |
+| qwen | tested | none | tested (2026-12-28) | refused | tested (2026-12-28) |
+| kimi | tested | tested | worked once, failed once (no text field) | not verified | not tested |
+| deepai | tested | tested | tested (2026-12-30) | tested (2026-12-30) | no |
+| duck | not tested | none | not tested | not tested | not tested |
 
 History read from a hand-made or recorded chat (live, 2026-12-25): both sides on deepseek, gemini, chatgpt, kimi,
 mistral, qwen and deepai. Long chats: deepseek read whole (54 turns, about 200 s); chatgpt keeps only a window on the

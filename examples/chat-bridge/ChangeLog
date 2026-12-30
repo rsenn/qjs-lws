@@ -1,5 +1,22 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* test/run.sh (busy_of, input_of): take the first match only; the busy
+	selector of another entry on the next line made sites.json invalid.
+
+	* attachments.js (attachmentNeeds, missingCapabilities): New.
+	chat-bridge.js (Bridge.route, main), selftest.js, doc/SPEC.md: images,
+	audio and other files have a capability each (vision, audio, files), so
+	a site can take some of them.
+
+	* chat-bridge.js (SITES.mistral, SITES.deepai): take images, and say
+	where to rename a chat. chat-delete.js (NO_DELETE): both can delete.
+
+	* chats.js (ENTRIES, MENUS, PATHS, ROW_ID, Chats): mistral and deepai
+	sidebars: deepai's ids are in data-session-id, a site may name its
+	delete confirm button, and hidden elements are not clicked.
+
+	* chat.js: remove stray text at the end of the file.
+
 	* chat-bridge.js (SITES.mistral): chats and the start page are under
 	/work, the logged in site redirects there. Add attachOpen and attached,
 	so an upload is waited for instead of a fixed pause.

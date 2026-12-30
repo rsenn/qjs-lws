@@ -671,7 +671,8 @@ URL, or http(s) to be fetched), `input_audio` (`{ data, format }`), and `file`
 
 Only the attachments of the messages that are *actually sent* are uploaded:
 on a continuation, the earlier ones are already in the page.
-`capabilities.vision` must be true for the site (else 400
+The site must have the capability of every kind sent (`vision` images, `audio`,
+`files` the rest; else 400
 `attachments_not_supported`), unless the request carries `x-chat-bridge-force:
 1`, which exists so `selftest.js` can try unmarked sites.
 
@@ -726,7 +727,7 @@ Deleting `state.json` forgets learned limits and cooldowns; deleting
 **Site entry fields** (all optional except `host`, `home`, `input`, `reply`):
 `name`, `rank` (routing order, 1 best), `billing` (`'metered'` = pay-as-you-go,
 refused without `--allow-paid`), `auto: false` (never picked by `auto`),
-`capabilities` (`tools`, `vision`, `reasoning`, `stream`), `toolFormat`
+`capabilities` (`tools`, `vision`, `audio`, `files`, `reasoning`, `stream`), `toolFormat`
 (`'xml'`), `context` (window in tokens), `maxPrompt` (characters per message),
 `timeout` / `idle` (seconds), `models` (names offered as `site/model`),
 `pick` (`{ url }` template with `{model}`, or `{ open, option }` selectors),

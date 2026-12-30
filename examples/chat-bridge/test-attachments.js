@@ -1,5 +1,5 @@
 /* test-attachments.js: parsing of attachment parts (qjsm test-attachments.js) */
-import { attachmentParts, parseDataUrl, loadAttachments } from './attachments.js';
+import { attachmentParts, attachmentNeeds, missingCapabilities, parseDataUrl, loadAttachments } from './attachments.js';
 let fail = 0;
 const t = (l, g, w) => { if(g !== w) { fail++; console.log('FAIL', l, g, '!=', w); } else console.log('ok  ', l); };
 const png = 'data:image/png;base64,iVBORw0KGgo=';
@@ -16,4 +16,8 @@ let code = null;
 try { await loadAttachments(Array(6).fill(msgs[0]).map((m, i) => ({ ...m, content: [m.content[1]] }))); } catch(e) { code = e.code; }
 t('too many', code, 'too_many_attachments');
 t('load ok', (await loadAttachments([msgs[0]])).length, 3);
+t('needs', attachmentNeeds(p).join(), 'vision,audio,files');
+t('needs, remote image url', attachmentNeeds(attachmentParts([{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'https://x/y' } }] }])).join(), 'vision');
+t('images only site', missingCapabilities(p, { vision: true }).join(), 'audio,files');
+t('nothing attached', missingCapabilities([], undefined).length, 0);
 console.log(fail ? `${fail} FAILED` : 'all ok');

@@ -95,7 +95,7 @@ L several days.
   table in `SITES`, overridable in `sites.json`; `max_prompt_chars / 3.5` when
   only the prompt limit is known), `execution_status` (`ready`, `exhausted`
   while cooling down, `needsKey` when logged out or billing-guarded),
-  `supported_parameters`, `capabilities: {tools, vision, reasoning, stream}`
+  `supported_parameters`, `capabilities: {tools, vision, audio, files, reasoning, stream}`
   (`tools: false` for chatgpt, duck, deepai, from PROVIDERS.md).
 - Responses: `usage` with estimated tokens (`estimated: true`),
   `x-routed-via: site/model`, `x-request-id`, `x-response-ms`.

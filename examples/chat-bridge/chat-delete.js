@@ -2,7 +2,7 @@
 import { chatId } from './chat-name.js';
 import { BridgeError, json, failure } from './errors.js';
 
-export const NO_DELETE = ['qwen', 'chatgpt', 'mistral', 'deepai'];
+export const NO_DELETE = ['qwen', 'chatgpt'];
 
 /* BridgeError for a request that must not reach the site, else null */
 export function deleteCheck(rec, confirm) {

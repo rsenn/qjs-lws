@@ -137,10 +137,12 @@ Decision (recorded before the code, see attachments.js):
   as long as no card at all has appeared the files are set again every 5 s.
   `busy` also matches a failed upload (kimi). Entries: qwen, gemini, kimi,
   chatgpt, duck, deepai; the rest wait a fixed time.
-- Only sites with `capabilities.vision: true` (today `gemini`) take attachments. A request
-  with attachments for another site is a 400 `invalid_request_error` (code
-  `attachments_not_supported`), never silently dropped. With `model: auto`
-  such a request is only routed to a site with `vision`.
+- Each kind of attachment has its own capability: `vision` images, `audio`
+  audio, `files` everything else (documents). A site may take only some of
+  them; a kind is switched on where its selftest stage passed. A request with a
+  kind the site does not take is a 400 `invalid_request_error` (code
+  `attachments_not_supported`), never silently dropped. With `model: auto` it
+  is only routed to a site that takes every kind in it.
 - At most 5 attachments and 20 MB of data per request, else 400.
 - Open: `attached` for deepseek and openrouter (no logged in page
   to look at); without it the pause is 1.5 s plus 0.5 s per MB.

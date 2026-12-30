@@ -47,8 +47,8 @@ trap cleanup EXIT
 trap 'exit 143' TERM INT
 
 # the selectors the shipped entry waits on while its model thinks
-busy_of() { sed -n "/^  $1: /,/capabilities: /s/.* busy: '\([^']*\)'.*/\1/p" "$HERE/../chat-bridge.js"; }
-input_of() { sed -n "/^  $1: /,/capabilities: /s/.* input: '\([^']*\)'.*/\1/p" "$HERE/../chat-bridge.js"; }
+busy_of() { sed -n "/^  $1: /,/capabilities: /s/.* busy: '\([^']*\)'.*/\1/p" "$HERE/../chat-bridge.js" | head -n 1; }
+input_of() { sed -n "/^  $1: /,/capabilities: /s/.* input: '\([^']*\)'.*/\1/p" "$HERE/../chat-bridge.js" | head -n 1; }
 cat > "$W/sites.json" <<JSON
 {
   "\$replace": true,

@@ -62,7 +62,7 @@ import { Limits, noticed } from './limits.js';
 import { deleteRoute } from './chat-delete.js';
 import { accountOf, chatId, newId, titleFor } from './chat-name.js';
 import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from './tabs.js';
-import { attachmentParts, loadAttachments } from './attachments.js';
+import { attachmentParts, missingCapabilities, loadAttachments } from './attachments.js';
 import * as journal from './watch.js';
 import { setLog, log } from './log.js';
 import { httpLogged, logChunk } from './http-log.js';
@@ -89,9 +89,9 @@ const SITES = {
       field: '.qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])',
       confirm: '.qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black',
     }, chat: 'https://chat.qwen.ai/c/{id}', host: 'chat.qwen.ai', home: 'https://chat.qwen.ai/', input: 'textarea.message-input-textarea, textarea:not(.ime-text-area)', ready: '/api/v2/chats/?page=', pick: { open: '.header-left .ant-dropdown-trigger', option: '.wms-list__item', default: 'Qwen3.8-Max' }, attachOpen: ['.mode-select-open', '[role=menuitem].mode-select-common-item'], attached: { card: '.file-card-list > *', busy: '[class*=uploading], [class*=loading-icon]', remove: '.close-button' }, reply: '.qwen-markdown:not([class*=modal], [class*=modal] *)', busy: 'button.stop-button', user: '.chat-user-message .user-message-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  gemini: { name: 'Gemini', rank: 3, keeps: true, accounts: true, limitBox: '[class*=ai-credits-input-plate-indicator-title], [class*=ai-credits-input-plate-indicator-subtitle]', rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', attached: { card: 'uploader-file-preview', busy: '.loading, mat-spinner', remove: 'button[aria-label="Remove attachment"]' }, input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
+  gemini: { name: 'Gemini', rank: 3, keeps: true, accounts: true, limitBox: '[class*=ai-credits-input-plate-indicator-title], [class*=ai-credits-input-plate-indicator-subtitle]', rename: { entry: 'a[href*="/app/{id}"]', more: 'button[aria-label^="More options for"]' }, drop: 'elicitations, .cdk-visually-hidden', chat: 'https://gemini.google.com/app/{id}', host: 'gemini.google.com', home: 'https://gemini.google.com/app', attached: { card: 'uploader-file-preview', busy: '.loading, mat-spinner', remove: 'button[aria-label="Remove attachment"]' }, input: 'rich-textarea .ql-editor, div[contenteditable="true"]', reply: 'message-content, .model-response-text', user: 'user-query .query-text', context: null, capabilities: { tools: true, vision: true, audio: true, files: true, reasoning: false, stream: true } },
   kimi: { name: 'Kimi', rank: 4, rename: true, chat: 'https://www.kimi.ai/chat/{id}', host: 'www.kimi.ai', home: 'https://www.kimi.ai/chat/', attached: { card: '[data-testid="input-attachment-list"] :is(.image-thumbnail, .file-card-container)', busy: '.uploading, .error', remove: '.image-delete-icon, .file-card-delete' }, input: 'div[contenteditable="true"], textarea', reply: '.segment-assistant', drop: '.process-flow__header, .process-flow__entry:not(.is-body-text)', busy: '.send-button-container.stop, .process-flow[data-process-phase=thinking]', user: '.user-content', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  mistral: { name: 'Mistral', rank: 5, chat: 'https://chat.mistral.ai/work/{id}', host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/work', input: 'textarea, div[contenteditable="true"]', attachOpen: 'button[data-coachmark-target=chat-input-settings]', attached: { card: 'div:has(> button[aria-label="Remove file"])', busy: '[role=progressbar]', remove: 'button[aria-label="Remove file"]' }, reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
+  mistral: { name: 'Mistral', rank: 5, rename: { entry: 'a[data-sidebar="menu-button"][href*="{id}"]' }, chat: 'https://chat.mistral.ai/work/{id}', host: 'chat.mistral.ai', home: 'https://chat.mistral.ai/work', input: 'textarea, div[contenteditable="true"]', attachOpen: 'button[data-coachmark-target=chat-input-settings]', attached: { card: 'div:has(> button[aria-label="Remove file"])', busy: '[role=progressbar]', remove: 'button[aria-label="Remove file"]' }, reply: '[data-message-part-type="answer"]', user: '[data-message-author-role="user"] .ProseMirror', context: null, capabilities: { tools: true, vision: true, reasoning: false, stream: true } },
   chatgpt: { name: 'ChatGPT', rank: 6, chat: 'https://chatgpt.com/c/{id}', host: 'chatgpt.com', home: 'https://chatgpt.com/', attached: { card: 'figure[data-composer-image-attachment]', busy: '[data-composer-image-upload-status]', remove: '[data-composer-remove-image]' }, input: '#prompt-textarea, #mobile-composer-prompt, div.ProseMirror[contenteditable="true"]', reply: '[data-message-author-role="assistant"], li[data-message-role="assistant"], [data-markdown-text-style="assistant-message"]', user: '[data-user-message-bubble="true"]', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
   /* the local FreeLLMAPI playground; the model is the one picked on the page. a reload restores the last chat,
      so `reset` presses New chat; the + button is disabled while an answer loads */
@@ -106,7 +106,7 @@ const SITES = {
   })()`, context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   venice: { host: 'venice.ai', home: 'https://venice.ai/chat', input: 'textarea', reply: '.prose', skip: 'no reply read in a test (anonymous use is rate-limited and gated), so not worth the fragility' },
   duck: { name: 'Duck', rank: 8, chat: 'https://duck.ai/chat?chatID={id}', host: 'duck.ai', home: 'https://duck.ai/chat', maxPrompt: 16000, attached: { card: 'li:has(button[aria-label^="Remove "])', busy: '[data-loading], [data-invalid]', remove: 'button[aria-label^="Remove "]' }, input: 'textarea', reply: 'div.space-y-4.whitespace-normal', context: Math.floor(16000/3.5), capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
-  deepai: { name: 'DeepAI', rank: 9, chat: 'https://deepai.org/chat#{id}', host: 'deepai.org', home: 'https://deepai.org/chat', attached: { card: '.upload-preview-container', busy: '.uploading', remove: '.close-button' }, input: '#persistentChatbox', reply: '.markdownContainer', user: '.chatbox-wrapper textarea.chatbox', context: null, capabilities: { tools: false, vision: false, reasoning: false, stream: true } },
+  deepai: { name: 'DeepAI', rank: 9, rename: { entry: '[data-session-id="{id}"]', more: '.chat-history-dots' }, chat: 'https://deepai.org/chat#{id}', host: 'deepai.org', home: 'https://deepai.org/chat', attached: { card: '.upload-preview-container', busy: '.uploading', remove: '.close-button' }, input: '#persistentChatbox', reply: '.markdownContainer', user: '.chatbox-wrapper textarea.chatbox', context: null, capabilities: { tools: false, vision: true, reasoning: false, stream: true } },
   openrouter: { name: 'OpenRouter', rank: 7, host: 'openrouter.ai', home: 'https://openrouter.ai/chat', input: 'textarea', reply: '[data-message-bubble="assistant"]', billing: 'metered', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
   aistudio: { host: 'aistudio.google.com', home: 'https://aistudio.google.com/prompts/new_chat', input: 'textarea', reply: 'ms-text-chunk', billing: 'metered', skip: 'free Gemini API key exists, and gemini is already covered by the gemini site' },
   groq: { host: 'console.groq.com', home: 'https://console.groq.com/playground', input: 'textarea', reply: '.prose', billing: 'metered', skip: 'API playground behind a login, not a chat, and groq has an OpenAI-compatible API' },
@@ -1282,8 +1282,8 @@ class Bridge {
    * the static `rank` of a site (doc/PROVIDERS.md verdicts); `cheap` prefers the site used least this month, so the
    * free quotas wear evenly. A conversation stays on its site (x-session-id) while the site is ready.
    */
-  route(axis, { tools = false, session = null, vision = false } = {}) {
-    const ids = Object.keys(ACTIVE).filter(id => this.status(id) == 'healthy' && ACTIVE[id].auto !== false && (!tools || ACTIVE[id].capabilities?.tools !== false) && (!vision || ACTIVE[id].capabilities?.vision));
+  route(axis, { tools = false, session = null, files = [] } = {}) {
+    const ids = Object.keys(ACTIVE).filter(id => this.status(id) == 'healthy' && ACTIVE[id].auto !== false && (!tools || ACTIVE[id].capabilities?.tools !== false) && !missingCapabilities(files, ACTIVE[id].capabilities).length);
     const ranks = Object.values(ACTIVE).map(s => s.rank ?? 9);
     const worst = Math.max(...ranks);
     const W = { smart: [0.2, 0.1, 0.7, 0], fast: [0.2, 0.7, 0.1, 0], reliable: [0.7, 0.15, 0.15, 0], cheap: [0.1, 0, 0, 0.9], balanced: [0.4, 0.2, 0.4, 0] }[axis] ?? [0.4, 0.2, 0.4, 0];
@@ -1322,7 +1322,7 @@ class Bridge {
       available: ready.length > 0,
       execution_status: ready.length ? 'ready' : 'exhausted',
       supported_parameters: ['temperature', 'max_tokens', 'stream', ...(tools ? ['tools', 'tool_choice'] : [])],
-      capabilities: { tools, vision: false, reasoning: false, stream: true },
+      capabilities: { tools, vision: false, audio: false, files: false, reasoning: false, stream: true },
     }));
   }
 
@@ -1334,7 +1334,7 @@ class Bridge {
       const site = ACTIVE[id];
       const name = site.name ?? id;
       const context = site.context ?? null;
-      const capabilities = { tools: true, vision: false, reasoning: false, stream: true, ...site.capabilities };
+      const capabilities = { tools: true, vision: false, audio: false, files: false, reasoning: false, stream: true, ...site.capabilities };
       const available = !c && !guarded;
       let execution_status = 'ready';
       if(c) execution_status = c.err.kind == 'login' ? 'needsKey' : 'exhausted';
@@ -1956,7 +1956,8 @@ function completions(bridge) {
 
       fresh = plan.fresh;
       const send = !resume && attachmentParts(plan.sent).length ? files.slice(files.length - attachmentParts(plan.sent).length) : [];
-      if(send.length && !force && !ACTIVE[name]?.capabilities?.vision) throw new BridgeError('attachments_not_supported', `${name} is not marked as taking attachments (capabilities.vision), the request has images, audio or files`);
+      const lacks = force ? [] : missingCapabilities(send, ACTIVE[name]?.capabilities);
+      if(lacks.length) throw new BridgeError('attachments_not_supported', `${name} is not marked as taking these attachments (capabilities: ${lacks.join(', ')})`);
       if(plan.fresh) await chat.newChat(pick);
       const blocks = !!ACTIVE[name]?.fileBlocks;
       const body = tools ? plan.prompt + TOOL_REMINDER(format, blocks ? tools : null) : plan.prompt;
@@ -2257,7 +2258,7 @@ function completions(bridge) {
 
     for(const name of [...bridge.cooldown.keys()]) await bridge.logins.recheck(name, bridge);
 
-    for(const name of bridge.route(auto[1] ?? 'balanced', { tools: !!tools, session, vision: !!files.length })) {
+    for(const name of bridge.route(auto[1] ?? 'balanced', { tools: !!tools, session, files })) {
       ctx.failed = null;
       const res = await attempt(name, ctx);
       if(ctx.failed?.kind == 'no_browser' || ctx.failed?.kind == 'browser_unreachable' || ctx.failed?.kind == 'input_busy') return res;

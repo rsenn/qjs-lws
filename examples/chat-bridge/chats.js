@@ -23,13 +23,16 @@ export const PATHS = {
   gemini: '^(/u/\\d+)?/app/',
   chatgpt: '^/c/',
   mistral: '^/(chat|work)/',
+  deepai: '^/chat',
 };
 
 /* sidebar entry selector per site name where it is not a plain a[href] (qwen's entries have no href) */
-export const ENTRIES = { qwen: '.chat-item-drag-link' };
+export const ENTRIES = { qwen: '.chat-item-drag-link', mistral: 'a[data-sidebar="menu-button"]', deepai: '.chat-history-item-wrapper' };
 
-/* per site name: the "..." button, and for a rename dialog its text field and the button that saves it */
+/* per site name: the "..." button, for a rename dialog its text field and the button that saves it, and the
+   delete confirmation buttons where they are in no dialog element */
 export const MENUS = {
+  deepai: { more: '.chat-history-dots', confirm: '#confirm-yes-btn' },
   qwen: {
     more: 'button[aria-label="Chat Menu"]',
     field: '.qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])',
@@ -37,8 +40,10 @@ export const MENUS = {
   },
 };
 
-/* page-side: the chat id of an entry without address, from the React data of its row (qwen), else null */
-const ROW_ID = `(a => { let f = a[Object.keys(a).find(k => k.startsWith('__reactFiber'))];
+/* page-side: the chat id of an entry without address, from its data-session-id (deepai) or the React data of its
+   row (qwen), else null */
+const ROW_ID = `(a => { if(a.dataset.sessionId) return a.dataset.sessionId;
+  let f = a[Object.keys(a).find(k => k.startsWith('__reactFiber'))];
   for(let i = 0; f && i < 8; f = f.return, i++) if(f.memoizedProps?.chatItem?.id) return String(f.memoizedProps.chatItem.id);
   return null; })`;
 
@@ -57,6 +62,7 @@ export class Chats {
     this.more = c.more ?? 'button, [role=button], [aria-haspopup], [class*=more i], [class*=menu i], [class*=dot i], [class*=action i], [class*=option i]';
     this.field = c.field ?? '';
     this.save = c.save ?? '';
+    this.confirm = c.confirm ?? '[role=dialog] button, [role=alertdialog] button, dialog button, [class*=modal] button, [class*=dialog] button';
     this.item = { ...ITEM, ...c.item };
   }
 
@@ -208,7 +214,7 @@ export class Chats {
   /* centre of the smallest visible element among `sel` whose text matches the regex source `re` */
   #find(re, sel) {
     return this.#eval(`(() => { const re = new RegExp(${JSON.stringify(re)}, 'i');
-      const c = [...document.querySelectorAll(${JSON.stringify(sel)})].filter(e => e.offsetParent && re.test(e.innerText.trim()) && !e.querySelector('[role=menuitem]'));
+      const c = [...document.querySelectorAll(${JSON.stringify(sel)})].filter(e => e.offsetParent && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && re.test(e.innerText.trim()) && !e.querySelector('[role=menuitem]'));
       if(!c.length) return null; const r = c.map(e => e.getBoundingClientRect()).sort((x, y) => x.width * x.height - y.width * y.height)[0]; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   }
 
@@ -283,7 +289,7 @@ export class Chats {
 
     /* a confirmation dialog, if the site asks for one */
     await sleep(400);
-    const ok = await this.#find(this.item.confirm, '[role=dialog] button, [role=alertdialog] button, dialog button, [class*=modal] button, [class*=dialog] button');
+    const ok = await this.#poll(() => this.#find(this.item.confirm, this.confirm), 5);
     if(ok) await this.#click(ok);
     const gone = async () => !(await this.list()).some(e => (c.id ? e.id == c.id : e.title == c.title));
     return (await this.#poll(gone, 25)) ? { ok: true } : { ok: false, why: 'the chat is still in the sidebar after the delete' };

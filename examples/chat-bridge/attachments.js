@@ -44,6 +44,13 @@ export function attachmentParts(messages) {
   return out;
 }
 
+/* the capability each attachment needs: images vision, audio audio, else files. A url not yet fetched has no
+   mime and counts as the image it was given as */
+export const attachmentNeeds = files => [...new Set(files.map(f => (f.url || f.mime.startsWith('image/') ? 'vision' : f.mime.startsWith('audio/') ? 'audio' : 'files')))];
+
+/* the needed capabilities a site's `capabilities` lack */
+export const missingCapabilities = (files, capabilities) => attachmentNeeds(files).filter(k => !capabilities?.[k]);
+
 /** all attachments of the messages with their data; throws an Error with `.code` when over the limits or unreadable */
 export async function loadAttachments(messages) {
   const parts = attachmentParts(messages);

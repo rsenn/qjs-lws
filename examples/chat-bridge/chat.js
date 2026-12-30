@@ -687,11 +687,3 @@ export class Chat {
     })(this);
   }
 }
-
-/*```[cite: 1]
-
-### Wiring notes for `chat-bridge.js`
-* Import `Chat`, `OUTERMOST`, `KEY`, and `setClockFile` from `./chat.js`, and drop the local `Chat`, `OUTERMOST`, `KEY`, `PAY_RE`, `LIMIT_RE`, `LOGIN_RE`, `parseReset`, and `inputBusy` definitions[cite: 1].
-* Call `setClockFile(o.clock)` where `clockFile = o.clock` is currently assigned[cite: 1].
-* Keep `Bridge` and `failure()` importing `BridgeError`, `SiteRefusal`, and `unreachable` from `./errors.js` so `errors.js` stays a shared leaf module with no dependency on `chat.js`[cite: 1].
-*/

@@ -180,8 +180,8 @@ for(const m of sites) {
   }
   for(const stage of ['chat', 'tools', 'image', 'audio', 'file']) {
     if(!stages.has(stage)) continue;
-    if(!o.force && ((stage == 'tools' && cap.tools === false) || (['image', 'audio', 'file'].includes(stage) && !cap.vision))) {
-      add({ site, stage, skip: `capabilities say ${stage == 'tools' ? 'tools' : 'vision'}: false (--force tries anyway)` });
+    if(!o.force && ((stage == 'tools' && cap.tools === false) || (['image', 'audio', 'file'].includes(stage) && !cap[{ image: 'vision', audio: 'audio', file: 'files' }[stage]]))) {
+      add({ site, stage, skip: `capabilities say ${{ tools: 'tools', image: 'vision', audio: 'audio', file: 'files' }[stage]}: false (--force tries anyway)` });
       continue;
     }
     const t0 = Date.now();
@@ -210,6 +210,10 @@ for(const m of sites) {
   if(tool.length) caps.push(`tools: ${okTool.length > 0}`);
   const img = mine.find(r => r.stage == 'image');
   if(img) caps.push(`vision: ${!!img.ok}`);
+  for(const [stage, key] of [['audio', 'audio'], ['file', 'files']]) {
+    const r = mine.find(x => x.stage == stage);
+    if(r) caps.push(`${key}: ${!!r.ok}`);
+  }
   if(caps.length) parts.push(`capabilities: { ${caps.join(', ')} }`);
   const aud = mine.find(r => r.stage == 'audio');
   console.log(`  ${m.id}: { ${parts.join(', ')} }${aud ? `   // audio ${aud.ok ? 'works' : 'does not work'}` : ''}${tool.length && !okTool.length ? '   // no tool format worked' : ''}`);

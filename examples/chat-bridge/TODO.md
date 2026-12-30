@@ -1,5 +1,21 @@
 # chat-bridge TODO
 
+## Per-site gaps (2026-12-30, the user: do all four steps)
+
+Rules: live checks only on chats made for the test; never delete or rename a chat of the user. Each site's
+result goes into doc/DESIGN.md "What works per site"; commit per finished item. Gemini: no image generation
+without asking.
+
+- [ ] 1, no messages (in progress): done: rename and delete of mistral and deepai, table in doc/DESIGN.md,
+  stray text in chat.js. Left: menus of chatgpt (human check and login by the user) and duck (terms dialog by
+  the user), kimi's flaky rename, long chat history of mistral, qwen, chatgpt.
+- [ ] 2, one message per site and kind: capabilities.vision split into images, files and audio; image selftest
+  on qwen, kimi, mistral, chatgpt, deepai, duck and switch on what passes; upload check of deepseek (needs a
+  login in the bridge browser). openrouter and freellm stay as they are. Done: the split, images of mistral
+  and deepai. kimi's home tabs hold an unsent draft that blocks its upload test (ask the user).
+- [ ] 3, one throwaway chat per site: delete verified live; duck history (its terms dialog needs the user).
+- [ ] 4: quota per login beyond qwen; model choice on other sites; image generation on chatgpt, qwen, mistral.
+
 ## Open threads (2026-12-28)
 
 - [x] quota per login of a site (doc/PLANNER.md "Logins", logins.js; 2026-12-30, requested by phalanx). Left:

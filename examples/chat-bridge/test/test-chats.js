@@ -120,6 +120,25 @@ t('qwen: select by designator', sq.ok && sq.id === q.id, sq);
 const dq = await qwen.delete(n.id);
 t('qwen: delete', dq.ok, dq);
 
+/* deepai's sidebar: the id is in data-session-id, the menu has a hidden "Delete" of a closed confirm box, and the real
+   confirm button is in no dialog element */
+const deep = new Chats(cdp, { name: 'DeepAI', home: `http://localhost:${sitePort}/deep`, input: 'textarea' });
+await cdp.send('Page.navigate', { url: `http://localhost:${sitePort}/deep` });
+await sleep(500);
+await cdp.eval(`(() => {
+  document.body.innerHTML = '<textarea></textarea><div style="visibility:hidden"><button>Delete</button></div>'
+    + '<div class="chat-history-item-wrapper" data-session-id="ab12-cd34" style="width:200px;height:30px">deep-ab12 qjs<button class="chat-history-dots">...</button></div>'
+    + '<div id="m" hidden><div role="menuitem">Delete</div></div><div id="box" hidden><button id="confirm-yes-btn">Delete</button></div>';
+  const row = document.querySelector('.chat-history-item-wrapper'), m = document.getElementById('m'), box = document.getElementById('box');
+  row.querySelector('button').onclick = () => (m.hidden = false);
+  m.onclick = () => { m.hidden = true; box.hidden = false; };
+  box.onclick = () => { row.remove(); box.hidden = true; };
+})()`);
+const dl = await deep.list();
+t('deepai: the id comes from data-session-id', dl[0]?.id === 'ab12-cd34', dl);
+const dd = await deep.delete('ab12-cd34', { force: true });
+t('deepai: delete confirms with the visible button outside a dialog', dd.ok && (await deep.list()).length === 0, dd);
+
 await fetch(`http://127.0.0.1:${cdpPort}/json/close/${tab.id}`);
 if(fail) throw new Error(`test-chats: ${fail} failed`);
 console.log('test-chats: ok');
