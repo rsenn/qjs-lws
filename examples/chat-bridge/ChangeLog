@@ -1,5 +1,18 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* browsers.js: New, one driven browser, moved out of chat-bridge.js so
+	that a bridge can have several.
+
+	* logins.js (pick, Logins.rotate, Logins.until, Logins.spare): New, a
+	site moves to the next browser profile when its login is out of quota.
+	A site that does not tell who is signed in counts the profile as login.
+
+	* chat-bridge.js (Bridge, parseArgs): --also-profile, repeatable.
+	In-profile account limits are kept per profile.
+
+	* test/rotate.sh: New.
+	test/fake-site.html (fakelimited), test-logins.js: cover it.
+
 	* site-zai.js (ZAI): no longer list GLM-5.4, its free quota lasts only a
 	few messages.
 

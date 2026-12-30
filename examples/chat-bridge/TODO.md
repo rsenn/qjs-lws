@@ -19,8 +19,8 @@ without asking.
 - [ ] 3, one throwaway chat per site: delete verified live; duck history (its terms dialog needs the user).
 - [ ] 4: quota per login beyond qwen; model choice on other sites; image generation on chatgpt, qwen, mistral.
   Seen 2026-12-30: mistral (free plan) shows no model picker; deepai's other models are locked (paid); kimi has
-  one (.current-model, "Instant High"), not opened yet. Per-login quota is built (logins.js) and needs a login
-  reader per site; only qwen has one. Image generation needs a design in doc/ first.
+  one (.current-model, "Instant High"), not opened yet. Rotating logins over browser profiles is built (--also-profile);
+  a login reader that names the login exists only for qwen. Not yet run live with real logins. Image generation needs a design in doc/ first.
 
 ## Open threads (2026-12-28)
 

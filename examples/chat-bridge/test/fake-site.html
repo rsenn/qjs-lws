@@ -341,7 +341,7 @@ async function take(t, typed) {
   if(t.includes('[[sendfail]]')) return add('notice', 'Send failed. Try again later.');
   if(t.includes('[[mute]]')) return;
   if(t.includes('[[title]]')) document.body.insertAdjacentHTML('beforeend', '<nav><a>Daily limit reached last resort</a></nav>');
-  if(refuse('[[limit]]') || t.includes(`[[limit@${location.port}]]`)) {
+  if(localStorage.getItem('fakelimited') || refuse('[[limit]]') || t.includes(`[[limit@${location.port}]]`)) {
     localStorage.setItem('once:' + t, 1);
     return add('notice', 'You have reached your daily message limit. Please try again in 3 hours.');
   }

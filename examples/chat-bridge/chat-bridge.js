@@ -48,11 +48,11 @@
 import { replyCut } from './blocks.js';
 import { Logins, QWEN_LOGIN } from './logins.js';
 import { ZAI } from './site-zai.js';
+import { Browser } from './browsers.js';
 import { fetch } from '../../lib/fetch.js';
 import { serve, Response } from '../../lib/serve.js';
 import { ReadableStream } from '../../lib/lws/streams.js';
 import { URL } from '../../lib/lws/url.js';
-import { ownBrowser, profilePid } from './browser.js';
 import { runImageCommand } from './images.js';
 import { imageApi } from './images-api.js';
 import { runImagesCli } from './image-cli.js';
@@ -620,7 +620,6 @@ class Bridge {
   cooldown = new Map(); /* site name -> { until (ms), err } for a refusing site */
   limits = new Map(); /* 'site account' -> until (ms), a login at its message limit */
   sticky = new Map(); /* x-session-id -> the site that last answered it (auto routing keeps a conversation on one site) */
-  #browser;
   #taken = new Set(); /* tabs taken over */
   #opening = Promise.resolve();
   #closing = Promise.resolve();
@@ -630,7 +629,10 @@ class Bridge {
   constructor(o) {
     this.o = o;
     this.stats = new Stats();
-    this.logins = new Logins(this.stats, { sites: ACTIVE, clock: now });
+    this.logins = new Logins(this.stats, { sites: ACTIVE, profiles: [o.profile, ...o.also], clock: now });
+    const main = { host: o.host, port: o.port, profile: o.profile, attach: o.attach };
+    /* o.host and o.port follow the first browser, the messages and /version read them */
+    this.browsers = [new Browser({ ...main, onFound: at => Object.assign(o, { host: at.host, port: at.port }) }), ...o.also.map(profile => new Browser({ ...main, profile }))];
     this.limiter = new Limits(this.stats, { account: o.account || 'default', login: name => this.logins.current(name), clock: now });
 
     /* a limit that was still running when the bridge stopped */
@@ -639,68 +641,30 @@ class Bridge {
       else this.stats.setCooldown(name, null);
   }
 
+  /* the browser `name` is in, without a name the first one */
+  browser(name) {
+    const profile = name && this.logins.profile(name);
+    return this.browsers.find(b => b.profile == profile) ?? this.browsers[0];
+  }
+
   url(path) {
-    return `http://${this.o.host}:${this.o.port}${path}`;
+    return this.browser().url(path);
   }
 
-  /* chrome builds the ws urls from the Host: header, which may lack the port or be mangled (an IPv6 address):
-     use the address the browser was reached at */
   ws(u) {
-    return u.replace(/^ws:\/\/[^\/]+/, `ws://${this.o.host}:${this.o.port}`);
+    return this.browser().ws(u);
   }
 
-  /* whether the browser behind the websocket `url` is process `pid` */
-  async isPid(url, pid) {
-    const cdp = new CDP();
-    try {
-      await cdp.open(url);
-      const { processInfo } = await cdp.send('SystemInfo.getProcessInfo');
-      return processInfo.some(p => p.type == 'browser' && p.id == pid);
-    } catch(e) {
-      return false;
-    } finally {
-      cdp.close();
-    }
-  }
-
-  /* points --host and --port at the bridge's own browser, found or started. Asked before every use: once that
-     process is gone, another browser may answer on its port */
-  async useOwn() {
-    if(this.o.attach || (this.own && profilePid(this.own.profile) == this.own.pid)) return;
-    this.finding ??= ownBrowser({ profile: this.o.profile, first: this.o.port, isPid: (url, pid) => this.isPid(url, pid) })
-      .then(
-        at => {
-          this.own = at;
-          Object.assign(this.o, { host: at.host, port: at.port });
-          console.log(`chat-bridge: ${at.launched ? 'started' : 'using'} ${at.version} on ${at.host}:${at.port}, profile ${at.profile}`);
-        },
-        e => {
-          throw new BridgeError('no_browser', e.message);
-        },
-      )
-      .finally(() => (this.finding = null));
-    await this.finding;
-  }
-
-  /* the browser in use, for /health and /providers; null before the first use of an own one */
   browserStatus() {
-    if(this.o.attach) return { host: this.o.host, port: this.o.port, attached: true };
-    if(!this.own) return null;
-    const { host, port, pid, version, profile, launched } = this.own;
-    return { host, port, pid, version, profile, launched, running: profilePid(profile) == pid };
+    return this.browser().status();
   }
 
-  async browserJson(path) {
-    await this.useOwn();
-    try {
-      return await (await fetch(this.url(path))).json();
-    } catch(e) {
-      throw unreachable(`${this.o.host}:${this.o.port}: ${e.message}`);
-    }
+  browserJson(path) {
+    return this.browser().json(path);
   }
 
-  async tabs() {
-    return (await this.browserJson('/json')).filter(t => t.type == 'page' && !this.#dying.has(t.id));
+  async tabs(name) {
+    return (await this.browser(name).tabs()).filter(t => !this.#dying.has(t.id));
   }
 
   locks = new Map(); /* chat URL -> the end of its queue */
@@ -728,9 +692,9 @@ class Bridge {
     return Object.entries(ACTIVE).find(([, s]) => s.host == host);
   }
 
-  /* the browser a tab record belongs to */
-  browserKey() {
-    return `${this.o.host}:${this.o.port}`;
+  /* the browser the tab records of `name` belong to */
+  browserKey(name) {
+    return this.browser(name).key();
   }
 
   /* writes down which chat the tab of `chat` shows, for which session, see doc/DESIGN.md "Sessions, chats and tabs" */
@@ -738,7 +702,7 @@ class Bridge {
     if(!chat.targetId || chat.cdp.closed) return;
     try {
       const { href } = await chat.pageState();
-      saveTab(TABS_DIR, { browser: this.browserKey(), target: chat.targetId, site: name, session: chat.session, url: href ?? null, foreign: chat.foreign, pid: ownPid() });
+      saveTab(TABS_DIR, { browser: chat.browser.key(), target: chat.targetId, site: name, session: chat.session, url: href ?? null, foreign: chat.foreign, pid: ownPid() });
       log('tab', 'recorded', { site: name, target: chat.targetId, session: chat.session, foreign: chat.foreign || undefined });
     } catch(e) {
       log('error', 'tab_not_noted', { message: e.message });
@@ -759,8 +723,8 @@ class Bridge {
         continue;
       }
       if(!chat) {
-        const pages = await this.tabs();
-        const records = reconcile(TABS_DIR, this.browserKey(), pages);
+        const pages = await this.tabs(name);
+        const records = reconcile(TABS_DIR, this.browserKey(name), pages);
         const target = sessionTab({ records, pages, site: name, session, url, pid: ownPid() });
         chat = pool.find(c => !c.busy && !c.session && (target ? c.targetId == target : !c.boundUrl));
         if(!chat) {
@@ -787,13 +751,14 @@ class Bridge {
 
   async attach(tab, site) {
     const cdp = new CDP();
-    await cdp.open(this.ws(tab.webSocketDebuggerUrl));
+    await cdp.open(tab.webSocketDebuggerUrl);
     await cdp.send('Runtime.enable');
     /* the page believes it has focus, so no need to raise the window and
        steal the user's keyboard focus */
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     const chat = new Chat(site, cdp, this.o);
     chat.account = accountOf(tab.url);
+    chat.browser = tab.browser;
     return chat;
   }
 
@@ -801,7 +766,7 @@ class Bridge {
   async target({ id, url, site }) {
     const t = chatTarget({ id, url, site });
     const want = t.url && chatId(t.url);
-    const tab = (await this.tabs()).find(x => (this.siteOf(x) ?? [])[0] == t.name && (x.url == t.url || (want && chatId(x.url) == want)));
+    const tab = (await this.tabs(t.name)).find(x => (this.siteOf(x) ?? [])[0] == t.name && (x.url == t.url || (want && chatId(x.url) == want)));
     if(tab) return this.attach(tab, ACTIVE[t.name]);
     const chat = await this.open(t.name);
     /* a site's home or another page that is no chat: nothing to look for in the sidebar */
@@ -818,10 +783,10 @@ class Bridge {
   /* an open tab of the site that nobody uses, taken over for a session: no tab of this or another live bridge,
      nothing typed into it, no reply being written. null if there is none. Such a tab is never closed (foreign) */
   async takeIdle(name) {
-    for(const tab of await this.tabs()) {
+    for(const tab of await this.tabs(name)) {
       if((this.siteOf(tab) ?? [])[0] != name || this.#taken.has(tab.id)) continue;
       if([...this.pool.values()].flat().some(c => c.targetId == tab.id)) continue;
-      if(loadTabs(TABS_DIR).some(r => r.browser == this.browserKey() && r.target == tab.id && r.pid != ownPid() && alive(r.pid))) continue;
+      if(loadTabs(TABS_DIR).some(r => r.browser == this.browserKey(name) && r.target == tab.id && r.pid != ownPid() && alive(r.pid))) continue;
       this.#taken.add(tab.id); /* before the first await: two sessions must not get the same one */
       const chat = await this.attach(tab, ACTIVE[name]);
       chat.targetId = tab.id;
@@ -858,8 +823,8 @@ class Bridge {
   async #open(name) {
     if(!this.o.newTabs) {
       const owned = new Set([...this.pool.values()].flat().map(c => c.targetId));
-      for(const r of loadTabs(TABS_DIR)) if(r.browser == this.browserKey() && r.pid != ownPid() && alive(r.pid)) owned.add(r.target);
-      const spare = (await this.tabs()).find(t => !owned.has(t.id) && BLANK_RE.test(t.url));
+      for(const r of loadTabs(TABS_DIR)) if(r.browser == this.browserKey(name) && r.pid != ownPid() && alive(r.pid)) owned.add(r.target);
+      const spare = (await this.tabs(name)).find(t => !owned.has(t.id) && BLANK_RE.test(t.url));
       if(spare) {
         const chat = await this.attach(spare, ACTIVE[name]);
         chat.targetId = spare.id;
@@ -869,13 +834,8 @@ class Bridge {
         return chat;
       }
     }
-    if(!this.#browser || this.#browser.closed) {
-      const v = await this.browserJson('/json/version');
-      this.#browser = new CDP();
-      await this.#browser.open(this.ws(v.webSocketDebuggerUrl));
-    }
-    const { targetId } = await this.#browser.send('Target.createTarget', { url: ACTIVE[name].home, newWindow: false, background: true });
-    const tab = (await this.tabs()).find(t => t.id == targetId);
+    const { targetId } = await (await this.browser(name).socket()).send('Target.createTarget', { url: ACTIVE[name].home, newWindow: false, background: true });
+    const tab = (await this.tabs(name)).find(t => t.id == targetId);
     const chat = await this.attach(tab, ACTIVE[name]);
     chat.targetId = targetId;
     log('tab', 'opened', { site: name, target: targetId });
@@ -907,7 +867,7 @@ class Bridge {
       if(!chat && url) {
         /* a tab already on the chat, before any other: it never gets a second one. The own tab first: only it holds a
            prompt the site refused */
-        const showing = new Set((await this.tabs()).filter(p => chatId(p.url) && chatId(p.url) == chatId(url)).map(p => p.id));
+        const showing = new Set((await this.tabs(name)).filter(p => chatId(p.url) && chatId(p.url) == chatId(url)).map(p => p.id));
         chat = plain.find(c => !c.busy && showing.has(c.targetId));
         if(chat) chat.boundUrl = url; /* the chat's own tab, also with text typed into it */
         if(!chat && (chat = await this.takeShowing(name, url))) pool.push(chat);
@@ -946,8 +906,8 @@ class Bridge {
   async takeShowing(name, url) {
     const want = chatId(url);
     if(!want) return null;
-    const pages = await this.tabs();
-    const records = new Map(reconcile(TABS_DIR, this.browserKey(), pages).map(r => [r.target, r]));
+    const pages = await this.tabs(name);
+    const records = new Map(reconcile(TABS_DIR, this.browserKey(name), pages).map(r => [r.target, r]));
     const held = new Set([...this.pool.values()].flat().map(c => c.targetId));
     const tab = pages.find(p => {
       const r = records.get(p.id);
@@ -981,7 +941,7 @@ class Bridge {
         if(c.session) c.cdp.close();
         else await this.dispose(c);
 
-    this.#browser?.close();
+    for(const b of this.browsers) b.close();
   }
 
   /* close a tab the bridge created; a borrowed one goes back to blank */
@@ -1007,10 +967,10 @@ class Bridge {
     }
     this.#dying.add(chat.targetId);
     return (this.#closing = this.#closing.then(async () => {
-      const others = await this.tabs().then(l => l.some(t => t.id != chat.targetId && !this.#gone.has(t.id)), () => true);
+      const others = await chat.browser.tabs().then(l => l.filter(t => !this.#dying.has(t.id)).some(t => t.id != chat.targetId && !this.#gone.has(t.id)), () => true);
       if(others) {
         this.#gone.add(chat.targetId);
-        return this.#browser?.send('Target.closeTarget', { targetId: chat.targetId });
+        return (await chat.browser.socket()).send('Target.closeTarget', { targetId: chat.targetId });
       }
       await chat.cdp.send('Page.navigate', { url: 'about:blank' });
       chat.cdp.close();
@@ -1035,6 +995,14 @@ class Bridge {
     for(const r of this.waiters.splice(0)) r();
   }
 
+  /* a new tab of `name` that goes into its pool, for a browser that has none yet */
+  async fresh(name) {
+    const chat = await this.open(name);
+    if(!this.pool.has(name)) this.pool.set(name, []);
+    this.pool.get(name).push(chat);
+    return chat;
+  }
+
   uncool(name) {
     this.cooldown.delete(name);
     this.stats.setCooldown(name, null);
@@ -1057,7 +1025,13 @@ class Bridge {
 
   /* true if only the login of `chat` is out: the next request takes the other one */
   refused(name, err, chat = null) {
-    this.logins.refused(name, err, chat?.login);
+    /* another /u/N of the same profile is free: the profile is not used up */
+    if(!(err.kind == 'rate_limit' && chat?.spare)) this.logins.refused(name, err, chat?.login);
+    /* another profile has quota: no cooldown, the request is tried there */
+    if(err.kind == 'rate_limit' && chat?.login && this.logins.spare(name, this.browsers.map(b => b.profile), chat.browser.profile)) {
+      this.stats.limited(name, err.retry);
+      return true;
+    }
     log('route', 'refused', { site: name, kind: err.kind, retry: err.retry, account: chat?.account });
     if(err.kind == 'rate_limit' && chat?.spare) {
       this.limit(name, chat.account, err.retry);
@@ -1073,18 +1047,18 @@ class Bridge {
   }
 
   limit(name, account, seconds) {
-    this.limits.set(`${name} ${account}`, now() + (seconds ?? 900) * 1000);
+    this.limits.set(`${name} ${this.browser(name).profile} ${account}`, now() + (seconds ?? 900) * 1000);
   }
 
   limitedAccount(name, account) {
-    return this.limits.get(`${name} ${account}`) > now();
+    return this.limits.get(`${name} ${this.browser(name).profile} ${account}`) > now();
   }
 
   /* an open tab of the site on another login that is not at its limit and that nobody else holds, the one titled
      after the session first. undefined if there is none */
   async otherAccountTab(name, account, session) {
-    const records = loadTabs(TABS_DIR).filter(r => r.browser == this.browserKey());
-    const free = (await this.tabs()).filter(t => {
+    const records = loadTabs(TABS_DIR).filter(r => r.browser == this.browserKey(name));
+    const free = (await this.tabs(name)).filter(t => {
       const r = records.find(r => r.target == t.id);
       const other = accountOf(t.url);
       if((this.siteOf(t) ?? [])[0] != name || other == account || this.limitedAccount(name, other)) return false;
@@ -1178,6 +1152,7 @@ class Bridge {
       chat = await this.acquire(name, [{ role: 'user', content: CHECK_PROMPT }]);
       await chat.newChat();
       await chat.waitInput();
+      chat.login = await this.logins.identify(name, chat.cdp, chat.browser.profile);
       r.stage = 'send';
       let text = '';
       for await (const t of chat.ask(CHECK_PROMPT)) {
@@ -1193,7 +1168,7 @@ class Bridge {
       if(/no reply seen/.test(e.message)) r.stage = 'reply'; /* the prompt was taken, nothing matched the reply selector */
       if(e instanceof SiteRefusal) {
         r.kind = e.kind;
-        this.refused(name, e);
+        this.refused(name, e, chat);
       }
       if(chat) chat.history = [];
     } finally {
@@ -1781,6 +1756,7 @@ function completions(bridge) {
     }
 
     await bridge.logins.recheck(name, bridge);
+    await bridge.logins.rotate(name, bridge);
     const cool = bridge.cooling(name);
     if(cool) {
       fail(cool.err.kind, cool.err.message);
@@ -1897,7 +1873,7 @@ function completions(bridge) {
       chat.sent = false;
       chat.phase = 'find';
       current = chat;
-      chat.login = await bridge.logins.identify(name, chat.cdp);
+      chat.login = await bridge.logins.identify(name, chat.cdp, chat.browser.profile);
       /* the recorded chat is another login's: this one has its own of the same name */
       if(session && bound?.url && ((ACTIVE[name].accounts && accountOf(bound.url) != chat.account) || bridge.logins.other(last?.login, chat.login))) {
         bound = { fresh: true, url: null };
@@ -2321,6 +2297,7 @@ Options:
   --site NAME        send/read/eval: the site of --id; serve routes by model name
                     (deepseek|gemini|qwen|kimi|chatgpt|duck|deepai|openrouter|mistral)
   --profile DIR      the bridge's own browser profile (default ~/.chat-bridge-profile, or CHAT_BRIDGE_PROFILE)
+  --also-profile DIR a profile with another login, taken when this one is out of quota (repeatable)
   --port N           the browser's CDP port, if it has to be started (default 9222, or the next free one)
   --host H           CDP host (default 127.0.0.1); a browser on another host cannot be started from here, so it implies --attach
   --attach           use the browser on --host:--port as it is, instead of starting the bridge's own one
@@ -2351,7 +2328,7 @@ Environment:
 `;
 
 function parseArgs(argv) {
-  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, id: null, url: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, ndjson: false, clock: null, account: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, region: null, ref: null, rest: [], given: new Set() };
+  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, id: null, url: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, ndjson: false, clock: null, account: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, region: null, ref: null, rest: [], also: [], given: new Set() };
   const num = new Set(['port', 'listen', 'max', 'idle', 'timeout', 'maxReplay']);
   for(let i = 0; i < argv.length; i++) {
     if(argv[i] == '--help' || argv[i] == '-h') {
@@ -2382,6 +2359,10 @@ function parseArgs(argv) {
       o.verbose = true;
       continue;
     }
+    if(argv[i] == '--also-profile') {
+      o.also.push(argv[++i]);
+      continue;
+    }
     if(argv[i] == '--log') {
       o.log = argv[++i];
       continue;
@@ -2395,6 +2376,7 @@ function parseArgs(argv) {
   }
   /* a browser on another host cannot be started from here */
   if(!['127.0.0.1', 'localhost', '[::1]'].includes(o.host)) o.attach = true;
+  if(o.attach && o.also.length) throw new Error('--also-profile needs the bridge\'s own browser, not --attach or another --host');
   return o;
 }
 

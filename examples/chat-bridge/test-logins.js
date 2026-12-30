@@ -1,6 +1,6 @@
 /* Unit tests of the per-login quota state. Usage: qjsm test-logins.js */
 import { parseReset } from './chat.js';
-import { block, blockOf, judge, list, loginId, seen } from './logins.js';
+import { Logins, block, blockOf, judge, list, loginId, pick, seen } from './logins.js';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -25,10 +25,20 @@ eq('a login wall stays', judge(s, 'q', 'b', { kind: 'login', login: 'a' }, 2000)
 eq('switched back: blocked again', judge(s, 'q', 'a', null, 2000), { block: { until: 9000, message: 'used up' } });
 eq('the block ends', blockOf(s, 'q', 'a', 9001), null);
 eq('list', list(s, 'q', 2000), [
-  { login: 'a', name: 'first', current: false, limited: true, reset_at: 9 },
-  { login: 'b', name: 'second', current: true, limited: false, reset_at: null },
+  { login: 'a', name: 'first', profile: null, current: false, limited: true, reset_at: 9 },
+  { login: 'b', name: 'second', profile: null, current: true, limited: false, reset_at: null },
 ]);
 eq('nothing known', list(s, 'other', 0), []);
+
+const until = m => p => m[p] ?? 0;
+eq('a free profile is kept', pick(['1', '2'], '1', until({})), '1');
+eq('a used up one is left, in the given order', pick(['1', '2', '3'], '3', until({ 3: 5 })), '1');
+eq('signed out is passed over', pick(['1', '2', '3'], '1', until({ 1: 5, 2: Infinity })), '3');
+eq('all used up: the one that frees first', pick(['1', '2', '3'], '1', until({ 1: 9, 2: 7, 3: 8 })), '2');
+
+const logins = new Logins({ data: { logins: { q: { current: 'a', profile: '1', profiles: { 1: 'a', 2: 'b' }, seen: { a: { block: { until: 50 } }, b: { block: null } } } } } }, { sites: { q: { login: '1' }, plain: {} }, clock: () => 10 });
+eq('when a profile is free again', [logins.until('q', '1'), logins.until('q', '2'), logins.until('q', 'new')], [50, 0, 0]);
+eq('another profile has quota', [logins.spare('q', ['1', '2'], '1'), logins.spare('q', ['1'], '1'), logins.spare('plain', ['1', '2'], '1')], [true, false, true]);
 
 const resets = parseReset("You've reached the limit for this model. Quota resets: Dec 31, 4:25 AM."),
   at = new Date(Date.now() + resets * 1000);

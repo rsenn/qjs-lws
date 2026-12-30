@@ -58,7 +58,8 @@ uses `Qwen3.8-Max` (the page itself starts with Qwen3.7-Plus); another one is
 | tabs, routing, limits | [`chat-bridge.js`](chat-bridge.js) `Bridge` |
 | tool call parsing | [`tool-calls.js`](tool-calls.js) `extractCalls()` |
 | sidebar: rename, delete, pin | [`chats.js`](chats.js) `Chats` |
-| the bridge's browser | [`browser.js`](browser.js) `ownBrowser()` |
+| the bridge's browser | [`browser.js`](browser.js) `ownBrowser()`, [`browsers.js`](browsers.js) `Browser` |
+| several logins | [`logins.js`](logins.js) `Logins.rotate()` |
 | tests against a fake site | [`test/run.sh`](test/run.sh), [`test/bind.sh`](test/bind.sh) |
 
 ## Source layout

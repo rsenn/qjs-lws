@@ -161,6 +161,27 @@ A site can have several logins; a used up one must not close the site for the ot
 - open: gemini keeps its `/u/N` rule (DESIGN.md, "Two logins of one site"), other sites have no probe yet; a
   limit that names one model blocks the login for all of them
 
+## Rotating logins (decided 2026-12-30, browsers.js, rotate.js)
+
+Several logins of a site are used one after the other. A page holds one login, so each extra login lives in a
+browser profile of its own that the person signs in to once. The bridge never types a password, copies a token or
+drives a sign-out.
+
+- `--also-profile DIR` (repeatable) adds a profile after `--profile`. Its browser is found or started when a site
+  first moves to it, like the bridge's own. Not with `--attach`
+- a profile is one set of credentials with every site signed in. Each site moves between the profiles on its own,
+  quotas are per site: it uses one profile at a time, kept across restarts
+- a site without a `login` probe counts the profile as the login
+- gemini's `/u/N` logins of one profile are used up before the site moves on
+- it stays while its login has quota. Before a request, a used up login moves the site to the first profile in the
+  given order whose login is not used up (one never seen counts as free). The site's tabs in the old browser are
+  closed, a busy one after its request; the conversation is replayed into a new chat (see "Logins")
+- a profile that is signed out is passed over for 10 minutes
+- all used up: the site sits in the profile whose login resets first, so the 429 carries that time
+- a request refused at the send is tried once more, on the next free profile
+- `GET /v1/limits` `logins` entries also carry `profile`
+- open: a named chat of another login fails with `chat_not_found` although its profile is at hand
+
 ## 4. Errors
 
 | code | status | extra | state |

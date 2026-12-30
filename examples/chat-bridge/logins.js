@@ -1,5 +1,7 @@
-/* which login of a site is signed in, and the quota of each (doc/PLANNER.md, "Logins"). No imports; times are ms.
-   `state` is { [site]: { current, seen: { [id]: { name, seen, block: { until, message } | null } } } } */
+/* which login of a site is signed in, the quota of each and which profile to use (doc/PLANNER.md, "Logins",
+   "Rotating logins"). Times are ms.
+   `state` is { [site]: { current, seen: { [id]: { name, seen, block: { until, message } | null } }, profile, profiles: { [dir]: id } } } */
+import { log } from './log.js';
 
 /* page-side: { id, name } of the signed-in qwen account, null signed out; the token's user id and the sidebar name */
 export const QWEN_LOGIN = `(() => { try {
@@ -48,8 +50,16 @@ export function list(state, site, now) {
   const s = state[site];
   return Object.entries(s?.seen ?? {}).map(([id, l]) => {
     const b = blockOf(state, site, id, now);
-    return { login: id, name: l.name, current: id == s.current, limited: !!b, reset_at: b ? Math.floor(b.until / 1000) : null };
+    const profile = Object.keys(s.profiles ?? {}).find(p => s.profiles[p] == id) ?? null;
+    return { login: id, name: l.name, profile, current: id == s.current, limited: !!b, reset_at: b ? Math.floor(b.until / 1000) : null };
   });
+}
+
+/* the profile a site moves to: the one it is in while its login has quota, else the first that has, else the one
+   that frees first. untilOf(profile): 0 free, else when it is again (Infinity: signed out) */
+export function pick(profiles, current, untilOf) {
+  if(!untilOf(current)) return current;
+  return profiles.find(p => !untilOf(p)) ?? profiles.reduce((a, p) => (untilOf(p) < untilOf(a) ? p : a), current);
 }
 
 /* the login signed in on the page of `cdp`, by the site's `probe`: { id, name } or null */
@@ -60,8 +70,13 @@ export async function readLogin(cdp, probe) {
 
 /* the logins of one bridge, kept in `stats.data.logins`. `bridge` gives recheck() its tabs and cooldowns */
 export class Logins {
-  constructor(stats, { sites, clock = () => Date.now() }) {
-    Object.assign(this, { stats, sites, clock });
+  /* `profiles`: the browser profiles; with several, a site without a probe counts its profile as the login */
+  constructor(stats, { sites, profiles = [], clock = () => Date.now() }) {
+    Object.assign(this, { stats, sites, profiles, clock });
+  }
+
+  get rotating() {
+    return this.profiles.length > 1;
   }
 
   get state() {
@@ -77,12 +92,34 @@ export class Logins {
     return !!(was && is && was != is);
   }
 
-  /* reads who is signed in on the tab of `cdp`; null where the site has no probe or nothing is told */
-  async identify(site, cdp) {
+  out = new Map(); /* 'site profile' -> until (ms), a profile that was signed out */
+
+  /* the profile `site` is in, undefined: the first one */
+  profile(site) {
+    return this.state[site]?.profile;
+  }
+
+  /* when the login last seen in `profile` has quota again, 0: now, or nobody seen there yet */
+  until(site, profile) {
+    const out = this.out.get(`${site} ${profile}`);
+    if(out > this.clock()) return Infinity;
+    const id = this.state[site]?.profiles?.[profile];
+    return (id && blockOf(this.state, site, id, this.clock())?.until) || 0;
+  }
+
+  /* whether another profile than the one `site` is in has quota */
+  spare(site, profiles, current) {
+    return profiles.some(p => p != current && !this.until(site, p));
+  }
+
+  /* reads who is signed in on the tab of `cdp`, in the browser of `profile`; null where the site has no probe or
+     nothing is told */
+  async identify(site, cdp, profile) {
     const probe = this.sites[site]?.login;
-    const login = probe ? await readLogin(cdp, probe).catch(() => null) : null;
+    const login = probe ? await readLogin(cdp, probe).catch(() => null) : this.rotating && profile ? { id: loginId(profile), name: null } : null;
     if(!login) return null;
     seen(this.state, site, login, this.clock());
+    if(profile) (this.state[site].profiles ??= {})[profile] = login.id;
     this.stats.save();
     return login.id;
   }
@@ -99,17 +136,41 @@ export class Logins {
     this.stats.save();
   }
 
-  /* the login in a tab of the site, null without one; never starts a browser for it */
-  async probe(site, bridge) {
-    const browser = bridge.browserStatus();
-    if(!browser || browser.running === false) return null;
-    const tab = (await bridge.tabs()).find(t => bridge.siteOf(t)?.[0] == site);
-    if(!tab) return null;
-    const chat = await bridge.attach(tab, this.sites[site]);
+  /* the login in a tab of the site, null without one; `open`: starts the browser and a tab if need be */
+  async probe(site, bridge, open = false) {
+    const on = bridge.browser(site);
+    const status = on.status();
+    if(!open && (!status || status.running === false)) return null;
+    const tab = (await bridge.tabs(site)).find(t => bridge.siteOf(t)?.[0] == site);
+    if(!tab && !open) return null;
+    const chat = tab ? await bridge.attach(tab, this.sites[site]) : await bridge.fresh(site);
     try {
-      return await this.identify(site, chat.cdp);
+      if(!tab) await chat.waitInput();
+      return await this.identify(site, chat.cdp, on.profile);
     } finally {
-      chat.cdp.close(); /* the tab stays open */
+      if(tab) chat.cdp.close(); /* the tab stays open; a fresh one is the pool's */
+    }
+  }
+
+  /* moves `site` to a profile whose login has quota (doc/PLANNER.md, "Rotating logins") */
+  async rotate(site, bridge) {
+    const profiles = bridge.browsers.map(b => b.profile);
+    if(profiles.length < 2) return;
+    for(let n = 0; n < profiles.length; n++) {
+      const at = bridge.browser(site).profile;
+      const next = pick(profiles, at, p => this.until(site, p));
+      if(next == at) return;
+      await bridge.retire(site);
+      of(this.state, site).profile = next;
+      this.stats.save();
+      bridge.uncool(site);
+      log('route', 'profile', { site, profile: next });
+      const id = await this.probe(site, bridge, true).catch(e => (log('error', 'profile_probe', { site, message: e.message }), null));
+      if(!id) this.out.set(`${site} ${next}`, this.clock() + 600000);
+      else {
+        const blocked = blockOf(this.state, site, id, this.clock());
+        if(blocked) bridge.cool(site, blocked, id);
+      }
     }
   }
 
@@ -121,7 +182,7 @@ export class Logins {
 
   /* brings the cooldown of `site` up to who is signed in now; `always`: also with nothing to lift or to add */
   async recheck(site, bridge, always = false) {
-    if(!this.sites[site]?.login) return;
+    if(!this.sites[site]?.login && !this.rotating) return;
     const blocked = list(this.state, site, this.clock()).some(l => l.limited);
     if(!always && !blocked && !bridge.cooldown.has(site)) return;
     const id = await this.probe(site, bridge).catch(() => null);

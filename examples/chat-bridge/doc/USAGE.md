@@ -62,6 +62,22 @@ its own, never the person's browser, whatever answers on a CDP port. Log in to t
 - `--attach` takes the browser on `--host`:`--port` as it is, as does a `--host` on another machine; then the body
   of `browser` is `{ host, port, attached: true }`
 
+### Several logins
+
+Each login gets a browser profile of its own; in each, sign in to every site you want to use. The bridge uses one
+profile per site and moves that site to the next one when its login is used up, then back once the limit resets.
+
+Sign in to the extra profiles once, then close their windows (or leave them: the port flag lets the bridge use them):
+
+    google-chrome --user-data-dir=$HOME/.chat-bridge-profile-2 --remote-debugging-port=0 https://chat.qwen.ai/
+    google-chrome --user-data-dir=$HOME/.chat-bridge-profile-3 --remote-debugging-port=0 https://chat.qwen.ai/
+
+Then start the bridge with them, in the order they are to be used:
+
+    chat-bridge serve --also-profile ~/.chat-bridge-profile-2 --also-profile ~/.chat-bridge-profile-3
+
+`GET /v1/limits` shows which profile each site is in. Rules: [PLANNER.md](PLANNER.md), "Rotating logins".
+
 From ollama-repl, which can start the bridge itself:
 
     qjsm ../ollama-repl/repl.js --provider bridge
