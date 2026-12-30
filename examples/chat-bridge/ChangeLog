@@ -1,5 +1,19 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-delete.js: New. DELETE /v1/conversations/{id}/chat deletes the
+	chat on its site, confirmed by its id, never one holding images.
+	* limits.js: New. Learn length, gap and window of a site from real sends,
+	GET /v1/limits, notices of too fast, too long, a human check, a switched
+	or cut message.
+	* chat.js (waitInput, #reply, refusal): throw verification, too_fast and
+	too_long, note a switched model.
+	* errors.js: their codes, max_chars and reset_at.
+	* watch.js (confirm, since): flags of a watched turn.
+	* chat-bridge.js: wiring of the two, --account, x-chat-bridge-wait.
+	* test-limits.js: New.
+	* test/bind.sh (group_limits): New.
+	* doc/PLANNER.md, doc/DESIGN.md: the above.
+
 	* blocks.js: New. Split a turn's text into text and code blocks.
 	* watch.js (add, confirm, since): every turn carries blocks and
 	complete, confirm() returns a cursor.

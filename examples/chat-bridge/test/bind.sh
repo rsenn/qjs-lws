@@ -3,8 +3,8 @@
 #
 #   examples/chat-bridge/test/bind.sh [GROUP]
 #
-# Without GROUP the five groups of checks run side by side, each with its own Chrome, bridge, fake site,
-# state and ports (the default ones plus 0, 100, ... 400).
+# Without GROUP the six groups of checks run side by side, each with its own Chrome, bridge, fake site,
+# state and ports (the default ones plus 0, 100, ... 500).
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
@@ -15,14 +15,14 @@ if [ $# -eq 0 ]; then
   n=0 rc=0 pids=
   trap 'rm -rf "$OUT"' EXIT
   trap 'kill $pids 2>/dev/null; wait; exit 130' INT TERM
-  for g in chat tools page watch session; do
+  for g in chat tools page watch session limits; do
     CDP_PORT=$((${CDP_PORT:-9335} + n)) SITE_PORT=$((${SITE_PORT:-18095} + n)) BRIDGE_PORT=$((${BRIDGE_PORT:-18096} + n)) \
       "${SHELL_:-/bin/sh}" $X "$HERE/bind.sh" "$g" >"$OUT/$g" 2>&1 &
     pids="$pids $!"
     eval "pid_$g=$!"
     n=$((n + 100))
   done
-  for g in chat tools page watch session; do
+  for g in chat tools page watch session limits; do
     eval "wait \$pid_$g" || rc=1
     echo "== $g"
     cat "$OUT/$g"
@@ -817,6 +817,59 @@ if kill -0 "$BPID" 2>/dev/null; then echo "FAIL the bridge does not exit without
 wait "$BPID" 2>/dev/null
 BPID=
 
+}
+
+group_limits() {
+open_tab
+control() { curl -s -X POST "$URL/control" -d "$1" >/dev/null; }
+limits() { R=$(curl -s "http://127.0.0.1:$BRIDGE/v1/limits?model=fakename"); }
+say() { ask new false "[{\"role\":\"user\",\"content\":\"$1\"}]"; }
+
+limits; check "limits: start values" '.[0].data[0] | .site == "fakename" and .gap_s.source == "start" and .blocked == null and .window.limit == null'
+control '{"clock":3999990000,"limits":{"cut_at":30}}'
+say "this message is cut by the page after thirty characters or so"
+check "a cut message" '.[0] | .chat_bridge.sent.truncated == true and .chat_bridge.sent.read_chars < .chat_bridge.sent.chars'
+
+control '{"clock":4000000000,"limits":{"max_chars":40}}'
+say "a prompt that is longer than the forty characters the page takes"
+check "too long for the site" '.[0].error | .code == "context_length_exceeded" and .max_chars > 0 and .prompt_sent == false'
+limits; check "the length is learned" '.[0].data[0].max_chars | .source == "learned" and .value < 64'
+say "a prompt that is longer than the forty characters the page takes"
+check "a learned length refuses before typing" '.[0].error | .code == "context_length_exceeded" and .max_chars > 0'
+
+control '{"limits":{"gap_s":60}}'
+say "gap one"
+say "gap two"
+check "the site says too fast" '.[0].error.code == "too_fast"'
+limits; check "the gap is learned" '.[0].data[0] | .gap_s.source == "learned" and .blocked == "too_fast" and .next_send_at != null'
+control '{"clock":4000000100}'
+say "gap three"
+check "sent after the gap" '.[0].choices[0].message.content == "echo: gap three"'
+say "gap four"
+check "inside the learned gap nothing is typed" '.[0].error | .code == "too_fast" and .retry_after > 0 and .prompt_sent == false'
+
+control '{"clock":4000002000,"limits":{},"notice":"model_switched"}'
+say "which model"
+check "a switched model" '.[0].chat_bridge.model | has("before") and has("after")'
+CID=$(header x-chat-bridge-chat-id)
+
+control '{"clock":4000003000,"notice":null}'
+R=$(curl -s -X DELETE "http://127.0.0.1:$BRIDGE/v1/conversations/$CID/chat?confirm=wrong1&model=fakename")
+check "delete: the id must be confirmed" '.[0].error.code == "confirm_mismatch"'
+R=$(curl -s -m 60 -X DELETE "http://127.0.0.1:$BRIDGE/v1/conversations/$CID/chat?confirm=$CID&model=fakename")
+check "delete: the chat is deleted" '.[0] | .deleted == true and .object == "conversation.chat.deleted"'
+R=$(page "JSON.parse(localStorage.getItem('fakechats')).map(c => c.id)" | jq -c .); check "delete: gone from the site" ".[0] | index(\"$CID\") == null"
+R=$(chats "?model=fakename"); check "delete: the record is dropped" ".[0].data | map(.url) | all(endswith(\"$CID\") | not)"
+
+control '{"clock":4000004000,"notice":"captcha"}'
+sleep 3
+say "behind the challenge"
+check "verification_required" '.[0].error | .code == "verification_required" and .prompt_sent == false'
+limits; check "limits: blocked by a verification" '.[0].data[0].blocked == "verification"'
+control '{"notice":null}'
+sleep 3
+say "after the challenge"
+check "goes on after the challenge" '.[0].choices[0].message.content == "echo: after the challenge"'
 }
 
 "group_$1"

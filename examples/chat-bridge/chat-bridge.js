@@ -56,6 +56,8 @@ import { runImagesCli } from './image-cli.js';
 import { extractCalls, fileTools } from './tool-calls.js';
 import { formatCall, line, strip } from './history.js';
 import { itemsPage } from './items.js';
+import { Limits, noticed } from './limits.js';
+import { deleteRoute } from './chat-delete.js';
 import { accountOf, chatId, newId, titleFor } from './chat-name.js';
 import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from './tabs.js';
 import { attachmentParts, loadAttachments } from './attachments.js';
@@ -689,6 +691,7 @@ class Bridge {
   constructor(o) {
     this.o = o;
     this.stats = new Stats();
+    this.limiter = new Limits(this.stats, { account: o.account || 'default', clock: now });
 
     /* a limit that was still running when the bridge stopped */
     for(const [name, c] of Object.entries(this.stats.data.cooldowns))
@@ -1717,15 +1720,19 @@ async function conversations(bridge, req, url) {
     return json({ object: 'list', data, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null, has_more }, 200, warning ? { 'x-chat-bridge-warning': warning } : {});
   }
   if(sub == 'watch' && req.method == 'GET') return watch(bridge, req, url, rec);
+  const forget = () => {
+    saveChats(loadChats().filter(c => !match(c)));
+    remove(itemsFile(conv));
+    remove(journalFile(conv));
+  };
+  if(sub == 'chat' && req.method == 'DELETE') return deleteRoute(bridge, url, rec, { conv, ref: recordId(rec), forget });
   if(sub !== undefined) return badRequest('not found', 'not_found', 404);
 
   if(req.method == 'GET') return json(conversation(rec));
 
   if(req.method == 'DELETE') {
     /* the record and its cached turns only: the chat stays on its site */
-    saveChats(loadChats().filter(c => !match(c)));
-    remove(itemsFile(conv));
-    remove(journalFile(conv));
+    forget();
     return json({ id: conv, object: 'conversation.deleted', deleted: true });
   }
 
@@ -1856,15 +1863,17 @@ function completions(bridge) {
         if(rec) designator = recordId(rec);
         if(bound && rec) chat.boundUrl = rec.url;
         await bridge.track(chat, name);
-        let turns;
+        let turns, note;
+        /* the prompt as the page renders it, for comparing later */
+        const shown = msg && ACTIVE[name].user ? ownTurns(await chat.readTurns()).filter(t => t.role == 'user').pop()?.text : null;
+        if(msg) note = noticed({ prompt: full, shown, pick, switched: chat.switched });
         if(rec && !msg && chat.sent) withJournal(convId(rec), j => ({ save: true, value: journal.typed(j, ownText('user', full)) }));
         if(rec && msg) {
-          /* the prompt as the page renders it, for comparing later */
-          const shown = ACTIVE[name].user ? ownTurns(await chat.readTurns()).filter(t => t.role == 'user').pop()?.text : null;
           addItems(convId(rec), [...(bound ? turn.sent : plan.sent.filter(m => !plan.fresh || m.role != 'assistant')), msg], chat.complete);
-          turns = withJournal(convId(rec), j => ({ save: true, value: journal.confirm(j, ownText('user', full), reply, chat.resumed, unixNow(), shown, chat.complete) }));
+          turns = withJournal(convId(rec), j => ({ save: true, value: journal.confirm(j, ownText('user', full), reply, chat.resumed, unixNow(), shown, chat.complete, note.flags) }));
         }
-        return { turns, warning: warning ?? (bound && !ref ? 'the site gives this chat no address, it cannot be named again' : undefined) };
+        const lost = bound && !ref ? 'the site gives this chat no address, it cannot be named again' : undefined;
+        return { turns, extra: note?.extra, warning: [warning ?? lost, note?.warning].filter(Boolean).join('; ') || undefined };
       } catch(e) {
         log('error', 'chat_not_recorded', { message: e.message });
         console.log(`chat-bridge: chat not recorded: ${e.message}`);
@@ -1983,7 +1992,9 @@ function completions(bridge) {
       const blocks = !!ACTIVE[name]?.fileBlocks;
       const body = tools ? plan.prompt + TOOL_REMINDER(format, blocks ? tools : null) : plan.prompt;
       full = plan.fresh && tools ? `${toolPreamble(tools, format, blocks)}\n\n${body}` : body;
-      const max = ACTIVE[name]?.maxPrompt;
+      /* learned limits hold back only a client that names its chat */
+      const held = !!req.headers.get('x-chat-bridge-chat');
+      const max = held ? bridge.limiter.max(name, ACTIVE[name]?.maxPrompt) : ACTIVE[name]?.maxPrompt;
       if(!resume && ctx.attempts.length && full.length > bridge.o.maxReplay) {
         const e = new BridgeError('context_length_exceeded', `the conversation is ${full.length} characters, more than the ${bridge.o.maxReplay} the bridge replays on another site after a failure (--max-replay)`);
         const res = failed(e);
@@ -1992,11 +2003,16 @@ function completions(bridge) {
         return res;
       }
       if(!resume && max && full.length > max) {
-        const res = failed(new BridgeError('context_length_exceeded', `${name} takes at most ${max} characters per message, this prompt has ${full.length}`));
+        const res = failed(new BridgeError('context_length_exceeded', `${name} takes at most ${max} characters per message, this prompt has ${full.length}`, { max_chars: max }));
         fail('too_long');
         release();
         return res;
       }
+
+      /* a send inside the learned gap waits only as long as the client allows */
+      const gap = resume || !held ? 0 : bridge.limiter.wait(name);
+      if(gap > (+req.headers.get('x-chat-bridge-wait') || 0)) throw new BridgeError('too_fast', `${name} takes the next prompt in ${gap} s`, { retry: gap });
+      if(gap) await sleep(gap * 1000);
 
       /* saved before Enter, so a bridge that dies now does not type the turn twice */
       const onSend = bound && !bound.fresh && rec ? before => {
@@ -2027,14 +2043,20 @@ function completions(bridge) {
       gen = chat.ask(full, { ...over, files: send, resume, onSend, strict: !!bound && !session });
     } catch(e) {
       /* typed text in the box is no failure of the site */
-      if(e.code != 'input_busy') bridge.stats.record(name, { ok: false, ms: Date.now() - t0, promptChars: full?.length, kind: e.kind ?? 'error', message: e.message });
+      if(e.code != 'input_busy' && e.code != 'too_fast') bridge.stats.record(name, { ok: false, ms: Date.now() - t0, promptChars: full?.length, kind: e.kind ?? 'error', message: e.message });
+      bridge.limiter.failed(name, e, full?.length);
       const res = failed(e);
       release();
       return res;
     }
 
     /* the counters of the site: one record per request that reached it */
-    const done = (ok, reply = '', e) => e?.code != 'input_busy' && bridge.stats.record(name, { ok, ms: Date.now() - t0, promptChars: full.length, replyChars: reply.length, kind: e?.kind ?? 'error', message: e?.message });
+    const done = (ok, reply = '', e) => {
+      if(e?.code == 'input_busy') return;
+      bridge.stats.record(name, { ok, ms: Date.now() - t0, promptChars: full.length, replyChars: reply.length, kind: e?.kind ?? 'error', message: e?.message });
+      if(!ok) bridge.limiter.failed(name, e, full.length);
+      else if(!chat.resumed) bridge.limiter.sent(name, full.length);
+    };
 
     const id = `chatcmpl-${Date.now().toString(36)}`,
       created = Math.floor(Date.now() / 1000);
@@ -2106,8 +2128,9 @@ function completions(bridge) {
           chat.history = [];
         }
       }
-      const { warning, turns } = await record(text, msg);
-      const res = json({ id, object: 'chat.completion', created, model, choices: [{ index: 0, message: msg, finish_reason: finish }], usage: usageOf(text), ...(bound ? { chat_bridge: { chat: ref, turns } } : {}) }, 200, { ...hdr(), ...chatHeaders(warning) });
+      const { warning, turns, extra } = await record(text, msg);
+      const named = { ...(bound ? { chat: ref, turns } : {}), ...extra };
+      const res = json({ id, object: 'chat.completion', created, model, choices: [{ index: 0, message: msg, finish_reason: finish }], usage: usageOf(text), ...(Object.keys(named).length ? { chat_bridge: named } : {}) }, 200, { ...hdr(), ...chatHeaders(warning) });
       release();
       return res;
     }
@@ -2212,8 +2235,8 @@ function completions(bridge) {
               log('route', 'reply_cut', { site: name, finish: cut, session, target: chat.targetId });
               await abandon();
             }
-            const { warning, turns } = await record(text, given);
-            const named = bound || warning ? { chat_bridge: { ...(bound ? { chat: ref, turns } : {}), ...(warning ? { warning } : {}) } } : {};
+            const { warning, turns, extra } = await record(text, given);
+            const named = bound || warning ? { chat_bridge: { ...(bound ? { chat: ref, turns } : {}), ...extra, ...(warning ? { warning } : {}) } } : {};
             emit(chunk({}, finish) + `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [], usage: usageOf(sent || text), ...named })}\n\n` + 'data: [DONE]\n\n');
           } catch(e) {
             if(e.code != 'input_busy') chat.history = [];
@@ -2326,6 +2349,7 @@ Options:
   --host H           CDP host (default 127.0.0.1); a browser on another host cannot be started from here, so it implies --attach
   --attach           use the browser on --host:--port as it is, instead of starting the bridge's own one
   --clock FILE       tests: read the time for cooldowns from FILE (unix seconds)
+  --account NAME     the name learned limits are kept under (default), the bridge cannot tell logins apart
   --listen N         serve: listen port (default 8089, 0 = any free port); send/read/eval: the running
                     bridge (default: that of the last serve)
   --max N            serve: chat tabs per site (default 3)
@@ -2351,7 +2375,7 @@ Environment:
 `;
 
 function parseArgs(argv) {
-  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, id: null, url: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, ndjson: false, clock: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, region: null, ref: null, rest: [], given: new Set() };
+  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, id: null, url: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, ndjson: false, clock: null, account: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, region: null, ref: null, rest: [], given: new Set() };
   const num = new Set(['port', 'listen', 'max', 'idle', 'timeout', 'maxReplay']);
   for(let i = 0; i < argv.length; i++) {
     if(argv[i] == '--help' || argv[i] == '-h') {
@@ -2523,6 +2547,7 @@ async function main() {
           if(path == '/usage') return json(bridge.usage());
           if(path == '/providers') return json(bridge.providers());
           if(path == '/quota-forecast') return json(bridge.forecast());
+          if(path == '/limits') return json({ object: 'list', data: bridge.limiter.list(Object.entries(ACTIVE).filter(([n]) => !url.searchParams.get('model') || n == url.searchParams.get('model').split('/')[0])) });
           if(path == '/tabs') return json({ object: 'list', data: tabTable(loadTabs(TABS_DIR)) });
           if(path == '/health') return json({ status: 'ok', source: 'chat-bridge', ready: bridge.providers().providers.filter(p => p.status == 'healthy').length, browser: bridge.browserStatus() });
           if((path == '/chat/completions' && req.method == 'POST') || path == '/images' || path.startsWith('/images/')) {

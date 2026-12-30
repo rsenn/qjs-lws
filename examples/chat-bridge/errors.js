@@ -17,6 +17,9 @@ export const REFUSALS = {
   rate_limit: { status: 429, type: 'rate_limit_error', code: 'rate_limit_exceeded' },
   login: { status: 401, type: 'authentication_error', code: 'login_required' },
   not_accepted: { status: 502, type: 'api_error', code: 'prompt_not_accepted' },
+  too_fast: { status: 429, type: 'rate_limit_error', code: 'too_fast' },
+  too_long: { status: 400, type: 'invalid_request_error', code: 'context_length_exceeded' },
+  verification: { status: 403, type: 'permission_error', code: 'verification_required' },
   /* the billing guard: see `billing` in SITES */
   billing: { status: 402, type: 'billing_error', code: 'paid_site_blocked' },
   payment_page: { status: 402, type: 'billing_error', code: 'payment_page_reached' },
@@ -35,6 +38,11 @@ export const ERRORS = {
   reply_timeout: { status: 504, phase: 'reply' },
   reply_truncated: { status: 502, phase: 'reply' },
   input_busy: { status: 409, phase: 'send' },
+  too_fast: { status: 429, phase: 'send', type: 'rate_limit_error' },
+  confirm_mismatch: { status: 400, phase: 'find', type: 'invalid_request_error' },
+  delete_refused: { status: 409, phase: 'verify' },
+  delete_unsupported: { status: 501, phase: 'find' },
+  delete_failed: { status: 502, phase: 'find' },
   no_browser: { status: 503, phase: 'browser' },
   bridge_error: { status: 502, phase: null },
 };
@@ -60,7 +68,7 @@ export function failure(e, ctx = {}) {
   const d = refusal ?? ERRORS[code];
   const sent = !!ctx.chat?.sent;
   const phase = e.phase ?? (refusal ? (e.kind == 'login' ? 'login' : sent ? 'reply' : 'send') : (ERRORS[code].phase ?? ctx.chat?.phase ?? 'send'));
-  const error = { message: e.message, type: d.type ?? 'api_error', code, param: null, phase, prompt_sent: sent, ...(e.retry ? { retry_after: Math.ceil(e.retry) } : {}), chat: ctx.ref ?? null, ...(e.turns ? { turns: e.turns } : {}) };
+  const error = { message: e.message, type: d.type ?? 'api_error', code, param: null, phase, prompt_sent: sent, ...(e.retry ? { retry_after: Math.ceil(e.retry) } : {}), chat: ctx.ref ?? null, ...(e.turns ? { turns: e.turns } : {}), ...(e.max_chars ? { max_chars: e.max_chars } : {}), ...(e.reset_at ? { reset_at: e.reset_at } : {}) };
   return { status: d.status, retry: e.retry, body: { error } };
 }
 

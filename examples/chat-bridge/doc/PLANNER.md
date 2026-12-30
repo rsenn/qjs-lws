@@ -5,8 +5,8 @@ phalanx for review; a point is decided once phalanx accepted it.
 
 "Exists" meant in the code on 2026-12-26. Everything else is new. Times are unix seconds.
 
-Built: watch and the `input_busy` rule (section 1), section 0, the fake page control and `--clock` (section 6). Not
-yet: delete, limits.
+Built: everything here (delete, limits and errors on 2026-12-30: chat-delete.js, limits.js). Delete and the notices
+of a too fast send, a verification and a switched model are tried on the fake page only.
 
 Settled after the first draft:
 
@@ -112,7 +112,8 @@ The user watches the tab, so a read must not scroll through the chat when it nee
 - 501 `delete_unsupported` (site has no menu the bridge can drive), 502 `delete_failed`, 404 `chat_not_found`
 - success also drops the record and cached turns. `DELETE /v1/conversations/{id}` exists and drops only those
 - the code for driving the menu exists (`chats.js`), run only on the fake site; qwen, chatgpt, mistral, deepai
-  are expected to answer `delete_unsupported` at first
+  answer `delete_unsupported` (decided 2026-12-30, chat-delete.js)
+- a chat that holds an image the bridge made is 409 `delete_refused`, `force` does not override it
 
 ## 3. Limits
 
@@ -129,7 +130,11 @@ The user watches the tab, so a read must not scroll through the chat when it nee
 - learned from real sends only. Raised: length by 1.25 after a send of 90 % of the value went through, gap
   lowered step by step. Lowered: length halfway to the last good size, gap doubled, window = count at the refusal
 - aging (open): a learned value is relaxed one step after 7 days; a window limit after 3 windows without refusal
-- start values (open): max_chars 12000 or the site's own `maxPrompt`, gap 10 s
+- start values: max_chars 12000 or the site's own `maxPrompt`, gap 10 s. They are reported only; refused are just
+  a prompt over the site's `maxPrompt` (any request), over a learned length or inside a learned gap (requests with
+  `x-chat-bridge-chat`), so that prompts which work today keep working (decided 2026-12-30, limits.js)
+- steps (decided 2026-12-30): a learned gap drops by 1 s after a send spaced close to it; aging takes length
+  times 1.25, half the gap, window limit times 1.25
 - the bridge does not sleep by itself: a send before `next_send_at` is 429 `too_fast`; `x-chat-bridge-wait: SEC`
   lets it wait up to that long
 - exists: `/v1/quota-forecast`, `/v1/providers`, `/v1/models` `max_prompt_chars`, `x-ratelimit-*`, cooldowns
@@ -146,13 +151,14 @@ The user watches the tab, so a read must not scroll through the chat when it nee
 `verification_required`: nothing is answered or clicked; further requests for the site fail at once until the page
 shows its prompt box without the challenge.
 
-A switched model and a cut message are not errors, since a reply arrived: the completion carries
+A switched model and a cut message are not errors, since a reply arrived: the completion carries, each only
+when it happened (decided 2026-12-30), for any request, bound or not,
 
     "chat_bridge": { "chat": {...}, "model": { "before": "...", "after": "..." },
                      "sent": { "chars": 30000, "read_chars": 24000, "truncated": true } }
 
-plus `x-chat-bridge-warning`, and the watched turn gets the flag. `truncated` is null where the site's user turns
-cannot be read. The texts for too fast, verification and a switched model are not known from live sites: they
+plus `x-chat-bridge-warning`, and the watched turn gets the flag `model_switched` or `truncated`. A message is
+only taken as cut where the site's user turns can be read and show a shorter start of the prompt. The texts for too fast, verification and a switched model are not known from live sites: they
 are built against the fake page and stay unverified per site until seen.
 
 ## 5. No failover for a pinned site (exists)

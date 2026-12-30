@@ -8,6 +8,7 @@ import { heldPrefix } from './history.js';
 import { chatId, idIn, inAccount } from './chat-name.js';
 import { log } from './log.js';
 import { BridgeError, SiteRefusal, inputBusy, unreachable } from './errors.js';
+import { CHALLENGE, notice, switched } from './limits.js';
 import { setTimeout } from 'os';
 
 /* a path the site would only send a tab to for a purchase */
@@ -155,6 +156,7 @@ export class Chat {
       if(input && (await this.cdp.eval(`${started}`).catch(() => false))) return;
       if(this.cdp.closed) throw unreachable('the connection dropped');
       this.checkLogin((await this.pageState()).href);
+      if(!input && (await this.cdp.eval(CHALLENGE).catch(() => false))) throw new SiteRefusal('verification', `${this.site.host} asks to verify you are human; nothing is clicked, do it in the tab`);
     }
     if(input) return; /* never saw it: try anyway, the site may have renamed the request */
     throw new BridgeError('page_changed', 'input field not found, selector outdated? (try: eval)');
@@ -591,6 +593,7 @@ export class Chat {
     const startPath = start.href ? new URL(start.href).pathname : '';
     this.phase = 'reply';
     this.complete = false; /* true once the reply ended by itself */
+    this.switched = false; /* the site named another model */
 
     /* the request's override, else the site's own expected latency, else the bridge's option */
     const timeout = o.timeout ?? this.site.timeout ?? this.opts.timeout;
@@ -636,7 +639,8 @@ export class Chat {
         last = cur.text;
         changed = Date.now();
         yield last;
-      } else if(last && !cur.busy && Date.now() - changed >= idle * 1000) return (this.complete = true), log('reply', 'done', { target: this.targetId, chars: last.length, ms: Date.now() - deadline + timeout * 1000 });
+      } else if(last && !cur.busy && Date.now() - changed >= idle * 1000)
+        return (this.complete = true), (this.switched = switched(start.lines, (await this.pageState()).lines, prompt, last)), log('reply', 'done', { target: this.targetId, chars: last.length, ms: Date.now() - deadline + timeout * 1000 });
     }
     log('reply', last === null ? 'timeout' : 'truncated', { target: this.targetId, chars: last?.length, seconds: timeout });
     if(last === null) throw new BridgeError('reply_timeout', 'no reply seen before timeout');
@@ -657,6 +661,8 @@ export class Chat {
     const fresh = state.lines.filter(l => !seen.has(l) && !sent.includes(squash(l))).join('\n');
     const { sendFailed } = this.site;
     if(sendFailed && fresh.includes(sendFailed)) return new SiteRefusal('not_accepted', `${this.site.host}: ${fresh.split('\n').find(l => l.includes(sendFailed))}`, 60);
+    const n = notice(fresh);
+    if(n) return new SiteRefusal(n.kind, `${this.site.host}: ${n.line}`, parseReset(n.line));
     const m = LIMIT_RE.exec(fresh);
     if(!m) return undefined;
     const line = fresh.split('\n').find(l => LIMIT_RE.test(l)) ?? m[0];

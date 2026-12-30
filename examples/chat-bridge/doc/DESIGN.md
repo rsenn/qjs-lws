@@ -294,8 +294,11 @@ is an `error` data event.
 | `invalid_chat` | 400 | unusable header value |
 | `no_browser` | 503 | the bridge's own browser cannot be used or started, the message says why |
 | `input_busy` | 409 | the prompt box holds text the bridge did not type; nothing is typed, `retry_after` 5 |
-| `context_length_exceeded` | 400 | prompt too long for the site |
-| `rate_limit_exceeded` | 429 | quota |
+| `context_length_exceeded` | 400 | prompt too long for the site (`max_chars`) |
+| `rate_limit_exceeded` | 429 | quota (`reset_at` where the site says when) |
+| `too_fast` | 429 | the site, or the gap learned from it, wants a later send (`retry_after`) |
+| `verification_required` | 403 | the page asks to verify a human; nothing is clicked |
+| `confirm_mismatch`, `delete_refused`, `delete_unsupported`, `delete_failed` | 400, 409, 501, 502 | deleting a chat on the site (PLANNER.md) |
 | `reply_timeout` | 504 | no reply in time |
 | `reply_truncated` | 502 | bound requests only: still growing at the timeout |
 | `prompt_not_accepted`, `paid_site_blocked`, `payment_page_reached` | 502, 402, 402 | as before |

@@ -22,6 +22,8 @@ Task -> files:
 - one running bridge, send/read/eval through it: instance.js, chat-bridge.js command(), test/instance.sh
 - rename, delete, pin chats: chats.js, chat-name.js, test/test-chats.js
 - watching a chat (conversations API): watch.js, test-watch.js, doc/PLANNER.md
+- delete a chat on the site (DELETE /v1/conversations/{id}/chat): chat-delete.js deleteRoute(), chats.js
+- learned limits, GET /v1/limits, notices of too fast/too long/human check/model switch: limits.js Limits, test-limits.js, test/bind.sh limits
 - past turns (GET items) and reading without scrolling: items.js itemsPage(), mergeCopy(), test-items.js; text and code blocks of a turn, complete: blocks.js blocksOf(), test-blocks.js; doc/PLANNER.md
 - attachments: attachments.js, test-attachments.js
 - image generation and editing (gemini): images.js imageCommand(), generate(), download(), edit(), waitEdit(), newestVersion(); the OpenAI image API: images-api.js imageApi(), test-images-api.js; the durable store and delete guard: image-store.js keep(), claim(), findRecord(), holdsImages(), test-image-store.js; the operation journal, queries and compositing: image-journal.js begin(), image-query.js queryRoute(), image-composite.js blend(), test-image-journal.js; the usage meters and when they reset: image-quota.js quotaMeter(), test-image-quota.js; doc/IMAGES.md, test-images.js; a tab of its own: browser.js openTab(); the images command: image-cli.js parseImages(), imagesCommand(), test-image-cli.js; objects of the editor's Select panel: image-objects.js readObjects(), selectObject(), test-image-objects.js
@@ -44,6 +46,8 @@ browser.js 85 - start or reuse the own Chrome
 attachments.js 67 - file parts of OpenAI messages
 images.js 395 - image tool and image editor of the gemini page, the image commands
 images-api.js 335 - /v1/images and the gemini-image chat model
+chat-delete.js 51 - delete a chat on its site
+limits.js 172 - limits learned per site and the notices that teach them
 blocks.js 40 - text and code blocks of a turn
 items.js 80 - the items page from the copy and the turns shown
 image-cli.js 135 - the images command, the image API on the command line
