@@ -1,5 +1,8 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* site-zai.js (ZAI): no longer list GLM-5.4, its free quota lasts only a
+	few messages.
+
 	* site-zai.js (ZAI), test-site-zai.js: New, chat.z.ai (GLM) as site zai,
 	left out of auto routing.  chat-bridge.js (SITES): add it.
 

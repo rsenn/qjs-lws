@@ -16,7 +16,8 @@ export const ZAI = {
   busy: 'button[aria-label="Stop"]',
   ready: '/api/models' /* the model menu is empty before it */,
   pick: { open: '[id^=model-selector]', press: 'pointerdown', option: '[role=menuitemradio]', default: 'GLM-5.3' },
-  models: ['GLM-5.4', 'GLM-5.3', 'GLM-5.3-Flash'],
+  /* GLM-5.4 is not used and not listed: its free quota lasts a few messages */
+  models: ['GLM-5.3', 'GLM-5.3-Flash'],
   context: null,
   capabilities: { tools: true, vision: false, reasoning: false, stream: true },
 };

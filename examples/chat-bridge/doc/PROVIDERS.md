@@ -141,8 +141,10 @@ preamble says.
 
 Free account, checked 2026-12-30. The entry is in `site-zai.js`.
 
-- **Models**: GLM-5.4, GLM-5.3 (default) and GLM-5.3-Flash, `zai/<name>`. The menu opens on `pointerdown` only.
-- **Quota**: daily and per model. GLM-5.4's was used up after a few messages ("Model quota exhausted", reset
+- **Models**: GLM-5.3 (default) and GLM-5.3-Flash, `zai/<name>`. The menu opens on `pointerdown` only.
+- **GLM-5.4 is not used**: it uses up the free quota too fast. It is not listed in `/v1/models`; only a request
+  naming `zai/GLM-5.4` selects it.
+- **Quota**: daily and per model, and small. GLM-5.4's was used up after a few messages ("Model quota exhausted", reset
   01:00), which the bridge reports as HTTP 429. The page keeps the refused message queued ("Resume queue").
 - **Tools are unreliable**: the chat is an agent with a sandbox of its own. A `read_file` call came through on
   Flash, but GLM-5.3 searched its sandbox instead, and Flash wrote and ran a file there instead of calling
