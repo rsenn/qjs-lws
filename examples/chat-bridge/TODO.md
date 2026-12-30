@@ -29,7 +29,9 @@
 - [x] chat=new starts a session over (requested by phalanx-y): d5d7609, live.
 
 - [ ] IN PROGRESS: restart (now the restart command, doc/DESIGN.md "Restart and status"): restart.js, test-restart.js,
-  test/bind.sh; then install. After it: the input_held failure of b5a21b2 in test/bind.sh, then split chat-bridge.js
+  test/bind.sh; then install. After it: the input_held failure of b5a21b2 in test/bind.sh
+  (addressed: acquire() clears the stale drafts marks when every tab of the pool is a draft, test-tabs.js),
+  then split chat-bridge.js
   (errors.js, chat.js, stats.js, bridge.js, conversations.js, completions.js with move-function.js).
 - [x] tracking by (session, site) (doc/DESIGN.md "Tracking by session and model"): sidebar search by title, taking
   over unused tabs. Verbose logging below no longer waits: the sessions work is committed (b5a21b2).

@@ -1,5 +1,9 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (acquire): pool input_busy only when the pool is not empty
+	and every tab in it is a draft, and the stale drafts marks are cleared at
+	the throw so the next request does not re-block; the input boxes are never
+	touched. test-tabs.js: the check as a standalone case.
 	* logins.js: New. Keep the quota of a site per signed-in login, read
 	from the page (qwen): a refusal blocks that login only, another login
 	drops the cooldown, GET /v1/limits lists the logins, the 429 names one.

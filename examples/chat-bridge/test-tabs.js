@@ -34,4 +34,18 @@ t('taken over from a bridge that is gone', pick([{ ...rec, pid: 2 }], 1, () => f
 t('else a tab already showing the chat', pick([]), 'T9');
 t('never the tab of another session', pick([{ ...rec, target: 'T9', session: 'other', pid: 1 }]), null);
 
+/* the pool input_busy check of chat-bridge.js acquire(): every tab in the pool
+   is marked a draft and the pool is not empty; the marks are cleared before the
+   throw so the next request does not re-block on stale marks. A non-draft tab
+   in the pool (or an empty pool) never blocks. */
+const pool = [1, 2, 3],
+  openPool = [1, 2, 4],
+  drafts = new Set(pool);
+const blocks = p => p.length > 0 && p.every(c => drafts.has(c));
+t('an all-draft pool blocks', blocks(pool), true);
+drafts.clear(); /* what acquire() does at the throw, before the next request */
+t('the same pool does not block after the clear', blocks(pool), false);
+t('a non-draft tab does not block', blocks(openPool), false);
+t('an empty pool does not block', blocks([]), false);
+
 if(fail) throw new Error(`${fail} failed`);

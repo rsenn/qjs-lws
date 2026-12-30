@@ -991,7 +991,10 @@ class Bridge {
         drafts.add(chat);
         continue;
       }
-      if(drafts.size && pool.every(c => drafts.has(c))) throw inputBusy();
+      if(pool.length > 0 && pool.every(c => drafts.has(c))) {
+        drafts.clear(); /* the marks are stale once the person clears the boxes: they must not re-block the next request */
+        throw inputBusy();
+      }
       await new Promise(r => this.waiters.push(r));
     }
   }
