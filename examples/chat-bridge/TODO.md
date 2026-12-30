@@ -11,8 +11,9 @@ without asking.
   the user), kimi's flaky rename, long chat history of mistral, qwen, chatgpt.
 - [ ] 2, one message per site and kind: capabilities.vision split into images, files and audio; image selftest
   on qwen, kimi, mistral, chatgpt, deepai, duck and switch on what passes; upload check of deepseek (needs a
-  login in the bridge browser). openrouter and freellm stay as they are. Done: the split, images of mistral
-  and deepai. kimi's home tabs hold an unsent draft that blocks its upload test (ask the user).
+  login in the bridge browser). openrouter and freellm stay as they are.
+  deepseek: the account is suspended until 2026-12-31 15:38 (site notice), send nothing there before that. Done: the split, images and
+  documents of mistral and deepai; audio untried (no espeak-ng or flite here to make the test file). kimi's home tabs hold an unsent draft that blocks its upload test (ask the user).
 - [ ] 3, one throwaway chat per site: delete verified live; duck history (its terms dialog needs the user).
 - [ ] 4: quota per login beyond qwen; model choice on other sites; image generation on chatgpt, qwen, mistral.
 

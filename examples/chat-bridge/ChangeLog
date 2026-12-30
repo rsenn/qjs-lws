@@ -1,5 +1,8 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (SITES.mistral, SITES.deepai): take documents, their
+	upload selftest passed.
+
 	* test/run.sh (busy_of, input_of): take the first match only; the busy
 	selector of another entry on the next line made sites.json invalid.
 

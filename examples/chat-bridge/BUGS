@@ -35,3 +35,15 @@
 - selftest-fake-flaky (test/run.sh:105, cause unknown): on a loaded machine one selftest check against the fake site fails now and then, seen as tools/json and as chat (second turn replayed in a new chat) on 2026-12-30, two of three runs.
 
       bash test/run.sh
+
+- deepai-auto-rename-lost (chat.js, the rename after the first reply): on 2026-12-30 the rename of a new deepai chat answered that the sidebar still shows the site's own title; the same rename by hand a few minutes later worked and held after a reload.
+
+    one selftest upload of a document to deepai, then chat-bridge chats
+
+- mistral-delete-route-once-failed (chat-delete.js drive, cause unknown): on 2026-12-30 DELETE of a mistral test chat answered that the chat is still in the sidebar; chats.js delete on the same chat a minute later removed it.
+
+    curl -X DELETE 'http://127.0.0.1:8089/v1/conversations/ID/chat?confirm=CHATID'
+
+- suspended-account-not-recognized (chat-bridge.js SITES.deepseek and the login check): a suspended account shows its notice in place of the prompt box and the request fails with input field not found, selector outdated; seen on deepseek on 2026-12-30.
+
+    any request to a site whose account is suspended

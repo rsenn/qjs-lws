@@ -130,7 +130,7 @@ preamble says.
   `[data-message-part-type="answer"]`; chats live under `/work/<id>`.
 - Upload (logged in, 2026-12): the settings menu of the prompt box holds the
   file input; a card shows a progress bar until the upload is done. The image
-  selftest passed (`capabilities.vision`); audio and documents are untried.
+  and document selftests passed (`capabilities.vision`, `files`); audio is untried.
 - Plain, multi-turn, streaming and tool use (single, two calls, round trip)
   all worked before the free message limit hit.
 - **Message limit** ("Nachrichtenlimit erreicht", reset in about 2 to 3 h)
