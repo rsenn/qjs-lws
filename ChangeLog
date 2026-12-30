@@ -1,3 +1,8 @@
+2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
+
+	* CLAUDE.md: code is moved out of chat-bridge.js into existing files
+	when that is cheap, with the phalanx tools named for it.
+
 2026-12-29  Roman Senn  <roman.l.senn@gmail.com>
 
 	* CMakeLists.txt (install_example chat-bridge): take the files from

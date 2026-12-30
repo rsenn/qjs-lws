@@ -153,6 +153,17 @@ Do not add new code to `examples/chat-bridge/chat-bridge.js`; it is too big alre
 - Write new code reusable and, where possible, pure (arguments in, result out, no page, file or
   global state), with tests for those parts.
 
+### Move code out when it is cheap
+
+As soon as moving something out of `chat-bridge.js` into an already existing file is cheap, do it.
+
+- Tools, in `~/Sources/phalanx/tools/` (run with `bun`): `extract-js.js` grades functions by migration
+  cost and destination fit, `move-function.js` moves them with their dependencies (`--dry` first),
+  `hoist-main.js` declares `main`'s exposed locals at the top of `main`.
+- Watch where the state lives: a moved function must not leave behind, copy or lose state it reads or
+  writes (closure variables, module-level `let`, state shared with other functions).
+- Nothing may break: run the tests before and after the move.
+
 ## Source indexes
 
 In `examples/chat-bridge/` read `INDEX.md` first. Update it when you add, move or remove a file or a
