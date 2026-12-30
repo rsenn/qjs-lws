@@ -1,5 +1,10 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* images.js (selectImageTool): try the menu three times and say which
+	step failed, on a loaded page it was not there in time once and the
+	whole generation gave up.
+	* test-images.js: the above.
+
 	* image-quota.js: New. Read gemini's usage meters and their reset times
 	from its usage page, and keep what image jobs cost of them.
 	* images-api.js (imageApi): read the meters around each image job, take

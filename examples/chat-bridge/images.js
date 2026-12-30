@@ -18,20 +18,27 @@ const PRESS = `e => { for(const t of ['pointerdown', 'mousedown', 'pointerup', '
 const PLUS = `[...document.querySelectorAll('input-area-v2 button[aria-haspopup=menu]')].find(b => b.querySelector('mat-icon[data-mat-icon-name=plus]'))`;
 const TAG = `!!document.querySelector('toolbox-drawer mat-icon[data-mat-icon-name=image_create]')`;
 
-/* puts the "create image" tag into the prompt box */
-export async function selectImageTool(chat) {
+/* puts the "create image" tag into the prompt box. The menu is now and then not there in time on a loaded
+   page, nothing is sent here, so it is tried again */
+export async function selectImageTool(chat, tries = 3) {
   if(await chat.cdp.eval(TAG)) return;
-  const ok = await chat.cdp.eval(`(async () => { const press = ${PRESS}, wait = () => new Promise(r => setTimeout(r, 200));
-    let e; for(let i = 0; i < 25 && !(e = ${PLUS}); i++) await wait();
-    if(!e) return false;
-    press(e);
+  const missing = await chat.cdp.eval(`(async () => { const press = ${PRESS}, wait = () => new Promise(r => setTimeout(r, 200));
     const item = () => [...document.querySelectorAll('gem-menu-item[role=menuitemcheckbox]')].find(x => x.querySelector('mat-icon[data-mat-icon-name=image_create]') || /Bild erstellen|Create image/i.test(x.innerText));
-    for(let i = 0; i < 25 && !item(); i++) await wait();
-    if(!item()) return false;
-    press(item());
-    for(let i = 0; i < 25; i++, await wait()) if(${TAG}) return true;
-    return false; })()`);
-  if(!ok) throw new BridgeError('page_changed', 'the "create image" tool could not be selected');
+    let missing = '';
+    for(let n = 0; n < ${tries}; n++) {
+      let e;
+      for(let i = 0; i < 25 && !(e = ${PLUS}); i++) await wait();
+      if(!e) { missing = 'no plus button'; continue; }
+      /* a press on an open menu would close it */
+      if(!item()) press(e);
+      for(let i = 0; i < 25 && !item(); i++) await wait();
+      if(!item()) { missing = 'no menu entry'; continue; }
+      press(item());
+      for(let i = 0; i < 25; i++, await wait()) if(${TAG}) return '';
+      missing = 'no tag after the menu entry';
+    }
+    return missing; })()`);
+  if(missing) throw new BridgeError('page_changed', `the "create image" tool could not be selected (${missing}), nothing sent`);
 }
 
 /* the pictures of the newest reply, and its text */

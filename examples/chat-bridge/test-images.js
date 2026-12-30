@@ -1,6 +1,7 @@
 /** tests of images.js that need no browser: names, region, record */
-import { freeName, imageRequest, parseRegion, project, readRecord, newestVersion, waitEdit } from './images.js';
+import { freeName, imageRequest, parseRegion, project, readRecord, newestVersion, waitEdit, selectImageTool } from './images.js';
 import { exit } from 'std';
+import { setTimeout as later } from 'os';
 
 let failed = 0;
 const check = (name, ok) => ok || (failed++, console.log('FAIL', name));
@@ -58,6 +59,29 @@ for(const ahead of [0, 2]) {
   await newestVersion(editor, { wait: 20, interval: 5 });
   check(`redo ${ahead}`, editor.at == ahead);
 }
+
+/* the tool is picked in the page's menu, which here answers only from the press `from` on */
+globalThis.setTimeout ??= later;
+globalThis.PointerEvent ??= globalThis.MouseEvent ??= class {
+  constructor(type) {
+    this.type = type;
+  }
+};
+const toolPage = from => {
+  const page = { presses: 0, open: false, tag: false };
+  const icon = () => ({});
+  const plus = { querySelector: icon, dispatchEvent: e => e.type == 'click' && (page.open = ++page.presses >= from) };
+  const entry = { querySelector: icon, dispatchEvent: e => e.type == 'click' && (page.tag = true) };
+  const document = { querySelector: () => (page.tag ? {} : null), querySelectorAll: s => (s.startsWith('gem-menu-item') ? (page.open ? [entry] : []) : [plus]) };
+  const soon = f => later(f, 0);
+  return Object.assign(page, { cdp: { eval: async e => new Function('document', 'setTimeout', `return (${e})`)(document, soon) } });
+};
+const slow = toolPage(3);
+await selectImageTool(slow);
+check('tool on the third press', slow.tag && slow.presses == 3);
+let why = '';
+await selectImageTool(toolPage(9)).catch(e => (why = e.message));
+check('tool never', why.includes('no menu entry') && why.includes('nothing sent'));
 
 console.log(failed ? `${failed} failed` : 'ok');
 exit(failed ? 1 : 0);
