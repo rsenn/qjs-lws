@@ -1,5 +1,12 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* blocks.js (replyCut): New.
+	* chat-bridge.js (completions): a reply still growing at the timeout is
+	reported as cut, finish_reason "length" and chat_bridge.complete false,
+	and no tool calls are read from it.
+	* test-blocks.js, test/bind.sh (group_session): check it.
+	* doc/PLANNER.md, doc/SPEC.md: the above.
+
 	* chat-delete.js: New. DELETE /v1/conversations/{id}/chat deletes the
 	chat on its site, confirmed by its id, never one holding images.
 	* limits.js: New. Learn length, gap and window of a site from real sends,

@@ -717,6 +717,15 @@ R=$(jq -n --arg a "$O1" --arg b "$O2" '$a != "" and $b != "" and $a != $b'); che
 over "" "[$u1,$a1,$u2]"; O3=$(header x-chat-bridge-chat-id)
 R=$(jq -n --arg a "$O3" --arg b "$O2" '$a == $b'); check "the new chat is the chat of the session" '.[0] == true'
 
+# a reply still growing at the timeout of a chat that is not strict: what there is, marked as cut
+cut() { ask "" "$1" '[{"role":"user","content":"slow [[parts]]"}]' -H "x-session-name: $2" -H "x-chat-bridge-timeout: 1"; }
+cut false cut-a
+check "a reply cut by the timeout says so" '.[0] | .choices[0].finish_reason == "length" and .chat_bridge.complete == false and (.choices[0].message.content | contains("second") | not)'
+sleep 3
+cut true cut-b
+check "streamed: a reply cut by the timeout says so" '([.[].choices[0].finish_reason // empty] == ["length"]) and .[-1].chat_bridge.complete == false'
+sleep 3
+
 # a session (x-session-name, no chat named): one chat and one tracked tab, see doc/DESIGN.md
 # the fake sidebar does not scroll: with the chats of the checks above, a new entry's menu is off the page
 page "localStorage.removeItem('fakechats')" >/dev/null

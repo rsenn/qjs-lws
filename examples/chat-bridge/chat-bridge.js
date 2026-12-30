@@ -45,6 +45,7 @@
  * described in the first prompt and JSON calls in the reply are turned
  * back into tool_calls (see toolPreamble).
  */
+import { replyCut } from './blocks.js';
 import { fetch } from '../../lib/fetch.js';
 import { serve, Response } from '../../lib/serve.js';
 import { ReadableStream } from '../../lib/lws/streams.js';
@@ -2116,8 +2117,9 @@ function completions(bridge) {
         return json({ error: { message: 'the client closed the request' } }, 499);
       }
       done(true, text);
-      let msg = toMessage(text);
-      let finish = msg.tool_calls ? 'tool_calls' : 'stop';
+      const short = replyCut(chat.complete, limit(text).finish);
+      let msg = short ? { role: 'assistant', content: text } : toMessage(text);
+      let finish = short ? 'length' : msg.tool_calls ? 'tool_calls' : 'stop';
       remember(msg);
       /* max_tokens and stop cut a text answer, never a tool call; the chat then holds more than the client got */
       if(!msg.tool_calls) {
@@ -2129,7 +2131,7 @@ function completions(bridge) {
         }
       }
       const { warning, turns, extra } = await record(text, msg);
-      const named = { ...(bound ? { chat: ref, turns } : {}), ...extra };
+      const named = { ...(bound ? { chat: ref, turns } : {}), ...extra, ...(short ? { complete: false } : {}) };
       const res = json({ id, object: 'chat.completion', created, model, choices: [{ index: 0, message: msg, finish_reason: finish }], usage: usageOf(text), ...(Object.keys(named).length ? { chat_bridge: named } : {}) }, 200, { ...hdr(), ...chatHeaders(warning) });
       release();
       return res;
@@ -2212,10 +2214,11 @@ function completions(bridge) {
               return;
             }
             done(true, text);
+            const short = !cut && replyCut(chat.complete, view(text, true).finish);
             let finish = cut,
               given;
             if(!cut) {
-              const msg = toMessage(text);
+              const msg = short ? { role: 'assistant', content: text } : toMessage(text);
               if(msg.tool_calls) {
                 emit(chunk({ tool_calls: msg.tool_calls.map((t, index) => ({ index, ...t })) }));
                 finish = 'tool_calls';
@@ -2224,7 +2227,7 @@ function completions(bridge) {
               } else {
                 const v = view(text, true);
                 if(v.text.length > sent.length && v.text.startsWith(sent)) emit(chunk({ content: v.text.slice(sent.length) }));
-                finish = v.finish ?? 'stop';
+                finish = v.finish ?? (short ? 'length' : 'stop');
                 sent = v.text;
                 given = { role: 'assistant', content: v.text };
                 remember({ role: 'assistant', content: text });
@@ -2236,7 +2239,7 @@ function completions(bridge) {
               await abandon();
             }
             const { warning, turns, extra } = await record(text, given);
-            const named = bound || warning ? { chat_bridge: { ...(bound ? { chat: ref, turns } : {}), ...extra, ...(warning ? { warning } : {}) } } : {};
+            const named = bound || warning || short ? { chat_bridge: { ...(bound ? { chat: ref, turns } : {}), ...extra, ...(warning ? { warning } : {}), ...(short ? { complete: false } : {}) } } : {};
             emit(chunk({}, finish) + `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [], usage: usageOf(sent || text), ...named })}\n\n` + 'data: [DONE]\n\n');
           } catch(e) {
             if(e.code != 'input_busy') chat.history = [];

@@ -1,5 +1,5 @@
 /* Unit tests of the block parser. Usage: qjsm test-blocks.js */
-import { blocksOf, withBlocks } from './blocks.js';
+import { blocksOf, replyCut, withBlocks } from './blocks.js';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -23,5 +23,9 @@ eq('inline code is text', blocksOf(`${F}a${F} is inline`), [t(`${F}a${F} is inli
 const item = (extra = {}) => ({ id: 'm', content: [{ type: 'output_text', text: 'hi' }], ...extra });
 eq('item: blocks and complete', withBlocks(item()), { ...item(), blocks: [t('hi')], complete: true });
 eq('item: a cut one', withBlocks(item({ complete: false })).complete, false);
+
+eq('a reply cut by the timeout', replyCut(false, null), true);
+eq('one the client limited', replyCut(false, 'length'), false);
+eq('a whole one', replyCut(true, null), false);
 
 console.log(failed ? `${failed} failed` : 'all passed');

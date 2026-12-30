@@ -59,6 +59,10 @@ Additive: each turn of `watch` and each item of `items` also carries
 - `complete: false`: the bridge knows the reply was cut (reply timeout, interrupted, a `stop`/`max_tokens` cut of a
   stream). A reply that the page shows longer later comes again as a new turn with `replaces`
 - a client runs the tool calls of an assistant turn only if `complete` is not false
+- a completion whose reply was still growing at the timeout (a chat that is not strict answers with what there is)
+  says so, streamed or not: `finish_reason: "length"` and `chat_bridge.complete: false`, and no `tool_calls` are
+  read from it: a half reply must not be run. A `stop`/`max_tokens` cut of the client's own is not this
+- the `truncated` flag of a turn is the other direction: the site cut the prompt, not the reply
 - watch treats the last turn as unfinished while the site shows its stop button, not only until the idle time
 - a completion reports `chat_bridge.turns: { user, assistant, cursor }`; `cursor` is that of the assistant turn
 - the id to watch is `chat_bridge.chat.id` (the site's chat id); `GET /v1/conversations/{id}?model=SITE` gives the

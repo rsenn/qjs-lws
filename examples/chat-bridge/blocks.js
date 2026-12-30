@@ -36,5 +36,9 @@ export function blocksOf(text) {
   return out;
 }
 
+/* true if a reply the bridge stopped waiting for must be reported as cut: not one the client limited itself
+   (`limited`: the finish reason of its `stop`/`max_tokens` cut) */
+export const replyCut = (complete, limited) => complete === false && !limited;
+
 /* a conversation item as served: its blocks and whether it is whole */
 export const withBlocks = item => ({ ...item, blocks: blocksOf(item.content?.[0]?.text), complete: item.complete !== false });
