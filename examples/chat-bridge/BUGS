@@ -58,3 +58,6 @@
   with an empty list, also on the code before 2026-12-29's send fixes.
 
     bash test/bind.sh watch
+- browser-test-health-shows-browser (test/browser.sh:96): the check "serves without any browser running" fails because /health already reports a launched browser; seen 2026-12-30, also on af80043 without local changes.
+
+        sh test/browser.sh

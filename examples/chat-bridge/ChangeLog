@@ -1,3 +1,14 @@
+2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
+
+	* images.js: New. The gemini image tool: generate, download through the
+	page's own button, re-prompt the whole image or a lassoed region.
+	* images.js (imageRequest, runImageCommand): commands image, image-get
+	and image-edit, option --region.
+	* browser.js (openTab): New.
+	* chat-bridge.js (main): only the wiring of those commands.
+	* BUGS: browser-test-health-shows-browser.
+	* test-images.js, doc/IMAGES.md: New.
+
 2026-12-29  Roman Senn  <roman.l.senn@gmail.com>
 
 	* test/run.sh: the default harness is ~/Sources/phalanx/repl.js, where

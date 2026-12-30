@@ -1,0 +1,256 @@
+/**
+ * images: the image tool of the gemini page - select it, send a prompt, wait for the picture.
+ */
+import { sleep } from './chat.js';
+import { BridgeError, SiteRefusal, inputBusy } from './errors.js';
+import { log } from './log.js';
+import { openTab } from './browser.js';
+import { loadFile, open } from 'std';
+import { mkdir, readdir, realpath, remove, rename, stat } from 'os';
+
+/* clicks as a person's pointer does, angular ignores a bare click() on some controls */
+const PRESS = `e => { for(const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+  e.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, { bubbles: true, button: 0 })); }`;
+
+const PLUS = `[...document.querySelectorAll('input-area-v2 button[aria-haspopup=menu]')].find(b => b.querySelector('mat-icon[data-mat-icon-name=plus]'))`;
+const TAG = `!!document.querySelector('toolbox-drawer mat-icon[data-mat-icon-name=image_create]')`;
+
+/* puts the "create image" tag into the prompt box */
+export async function selectImageTool(chat) {
+  if(await chat.cdp.eval(TAG)) return;
+  const ok = await chat.cdp.eval(`(async () => { const press = ${PRESS}, wait = () => new Promise(r => setTimeout(r, 200));
+    let e; for(let i = 0; i < 25 && !(e = ${PLUS}); i++) await wait();
+    if(!e) return false;
+    press(e);
+    const item = () => [...document.querySelectorAll('gem-menu-item[role=menuitemcheckbox]')].find(x => x.querySelector('mat-icon[data-mat-icon-name=image_create]') || /Bild erstellen|Create image/i.test(x.innerText));
+    for(let i = 0; i < 25 && !item(); i++) await wait();
+    if(!item()) return false;
+    press(item());
+    for(let i = 0; i < 25; i++, await wait()) if(${TAG}) return true;
+    return false; })()`);
+  if(!ok) throw new BridgeError('page_changed', 'the "create image" tool could not be selected');
+}
+
+/* the pictures of the newest reply, and its text */
+export function lastResult(chat) {
+  return chat.cdp.eval(`(() => { const r = [...document.querySelectorAll('model-response')].pop();
+    if(!r) return { replies: 0, images: [], text: '' };
+    return { replies: document.querySelectorAll('model-response').length, text: r.querySelector('message-content')?.innerText.trim() ?? '',
+      images: [...r.querySelectorAll('img')].filter(i => i.complete && i.naturalWidth >= 400).map(i => ({ src: i.src, width: i.naturalWidth, height: i.naturalHeight })) }; })()`);
+}
+
+/* types `prompt` into a fresh chat with the image tool and sends it once. `onChat(url)` as soon as the chat has
+   an address, so a later failure does not lose it */
+export async function generate(chat, prompt, { timeout = 600, onChat } = {}) {
+  const squash = t => t.replace(/\s+/g, '');
+  await chat.waitInput();
+  await selectImageTool(chat);
+  if(await chat.hasDraft()) throw inputBusy();
+  const input = JSON.stringify(chat.site.input);
+  await chat.cdp.eval(`[...document.querySelectorAll(${input})].find(e => e.offsetParent).focus()`);
+  await chat.cdp.send('Input.insertText', { text: prompt });
+  await sleep(1000);
+  const typed = await chat.inputText();
+  if(squash(typed) != squash(prompt) || !(await chat.cdp.eval(TAG))) {
+    await chat.clearInput();
+    throw new SiteRefusal('not_accepted', 'the prompt box does not hold the prompt and the image tag, nothing sent');
+  }
+  for(const type of ['keyDown', 'keyUp'])
+    await chat.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
+  log('image', 'sent', { chars: prompt.length });
+  return waitImage(chat, 0, { timeout, onChat });
+}
+
+/* waits for reply number `before`+1 to show a picture */
+export async function waitImage(chat, before, { timeout = 600, onChat } = {}) {
+  let url = null,
+    text = '',
+    since = Date.now();
+  for(const end = Date.now() + timeout * 1000; Date.now() < end; await sleep(2000)) {
+    const href = await chat.cdp.eval('location.href');
+    if(!url && /\/app\/[0-9a-f]+/.test(href)) onChat?.((url = href));
+    const r = await lastResult(chat);
+    if(r.replies > before && r.images.length) return { url: url ?? href, ...r };
+    const limit = await chat.limitNotice();
+    if(limit) throw limit;
+    if(r.text != text) (text = r.text), (since = Date.now());
+    /* words and no picture for this long: a refusal, or a used up quota */
+    else if(text && r.replies > before && Date.now() - since > 60000) throw new SiteRefusal('not_accepted', `no image, the site answered: ${text.slice(0, 500)}`);
+  }
+  throw new BridgeError('reply_timeout', `no image within ${timeout} s${url ? `, chat ${url}` : ''}`);
+}
+
+const MORE = `document.querySelector('mat-dialog-container top-action-menu button')`;
+const DOWNLOAD = `[...document.querySelectorAll('.mat-mdc-menu-item')].find(e => e.querySelector('mat-icon[data-mat-icon-name=download]'))`;
+const tool = icon => `document.querySelector('mat-dialog-container mat-icon[data-mat-icon-name=${icon}]')?.closest('button')`;
+
+/* waits up to `seconds` for a page expression to be true */
+async function until(chat, expression, what, seconds = 30) {
+  for(const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(500)) if(await chat.cdp.eval(`!!(${expression})`).catch(() => false)) return;
+  throw new BridgeError('page_changed', `${what} did not show up`);
+}
+
+const press = (chat, expression) => chat.cdp.eval(`(${PRESS})(${expression})`);
+
+/* opens the full screen editor of the newest picture */
+export async function openEditor(chat) {
+  if(await chat.cdp.eval(`!!${MORE}`)) return;
+  const button = `[...document.querySelectorAll('model-response button.image-button')].pop()`;
+  await until(chat, button, 'the picture of the chat', 60);
+  await press(chat, button);
+  await until(chat, MORE, 'the image editor');
+}
+
+/* saves the editor's picture through the page's own download button into `dir`, returns the file name */
+export async function download(chat, dir) {
+  await openEditor(chat);
+  await chat.cdp.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: dir });
+  try {
+    await press(chat, MORE);
+    await until(chat, DOWNLOAD, 'the download item');
+    await chat.cdp.eval(`(${DOWNLOAD}).click()`);
+    for(let i = 0; i < 180; i++) {
+      await sleep(500);
+      const names = readdir(dir)[0].filter(n => n[0] != '.');
+      if(names.length && !names.some(n => n.endsWith('.crdownload'))) return names[0];
+    }
+    throw new BridgeError('reply_timeout', 'the download did not finish');
+  } finally {
+    await chat.cdp.send('Page.setDownloadBehavior', { behavior: 'default' }).catch(() => {});
+  }
+}
+
+/* draws a closed lasso around `region` [x, y, w, h], fractions of the picture */
+async function lasso(chat, [x, y, w, h]) {
+  await press(chat, tool('lasso_select'));
+  await until(chat, `document.querySelector('canvas.mask-canvas')`, 'the selection canvas');
+  /* a lasso drawn while the picture is still analysed is lost: the list of found objects ends that */
+  await until(chat, `document.querySelector('mat-dialog-container mat-icon[data-mat-icon-name=chevron_right]')`, 'the list of objects', 90);
+  await sleep(1500);
+  const r = await chat.cdp.eval(`(() => { const r = document.querySelector('canvas.mask-canvas').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`);
+  const at = (fx, fy) => [r[0] + fx * r[2], r[1] + fy * r[3]];
+  const corners = [at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h), at(x, y)];
+  /* chat.mouse() lets the button go while it moves, a lasso needs it held */
+  const drag = (type, [px, py]) => chat.cdp.send('Input.dispatchMouseEvent', { type, x: px, y: py, button: 'left', buttons: type == 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await drag('mousePressed', corners[0]);
+  for(let i = 1; i < corners.length; i++)
+    for(let step = 1; step <= 8; step++) await drag('mouseMoved', corners[i - 1].map((v, k) => v + ((corners[i][k] - v) * step) / 8));
+  await drag('mouseReleased', corners[4]);
+}
+
+/* re-prompts the picture open in the editor, all of it or `region`, and waits for the new one */
+export async function edit(chat, prompt, { region = null, timeout = 600 } = {}) {
+  await openEditor(chat);
+  if(region) await lasso(chat, region);
+  const field = `[...document.querySelectorAll('mat-dialog-container textarea[data-test-id=input-bar-text-input]')].find(e => e.getClientRects().length)`;
+  await until(chat, field, 'the prompt field of the editor');
+  await chat.cdp.eval(`(${field}).focus()`);
+  await chat.cdp.send('Input.insertText', { text: prompt });
+  await sleep(1000);
+  if((await chat.cdp.eval(`(${field}).value`)).replace(/\s+/g, '') != prompt.replace(/\s+/g, '')) throw new SiteRefusal('not_accepted', 'the editor does not hold the whole prompt, nothing sent');
+  const state = `(() => [[...document.querySelectorAll('mat-dialog-container img')].map(i => i.src).join(), ${tool('undo')}?.disabled === false, document.querySelectorAll('model-response').length].join(' '))()`;
+  const before = await chat.cdp.eval(state);
+  const send = `(() => { let e = ${field}; for(let i = 0; i < 6 && e; i++, e = e.parentElement) { const b = e.querySelector('mat-icon[data-mat-icon-name=arrow_upward]')?.closest('button'); if(b) return b; } })()`;
+  await until(chat, `${send}?.disabled === false`, 'the send button of the editor', 10);
+  await chat.cdp.eval(`${send}.click()`);
+  log('image', 'edit sent', { chars: prompt.length, region: region?.join() });
+  for(const end = Date.now() + timeout * 1000; Date.now() < end; ) {
+    await sleep(3000);
+    const limit = await chat.limitNotice();
+    if(limit) throw limit;
+    if((await chat.cdp.eval(state)) != before && !(await chat.cdp.eval(`!!document.querySelector('loading-overlay')?.getClientRects().length`))) return sleep(3000);
+  }
+  throw new BridgeError('reply_timeout', `no edited image within ${timeout} s`);
+}
+
+/* OUT without its image extension */
+const stem = out => out.replace(/\.(jpe?g|png|webp)$/i, '');
+const exists = path => !stat(path)[1];
+const taken = base => ['.jpeg', '.jpg', '.png', '.webp'].some(ext => exists(base + ext));
+
+/* the first of base, base-2, ... that `used` does not claim */
+export function freeName(base, used) {
+  let name = base;
+  for(let n = 2; used(name); n++) name = `${base}-${n}`;
+  return name;
+}
+
+export function readRecord(out) {
+  const path = stem(out) + '.json',
+    text = loadFile(path);
+  if(text === null) throw new Error(`no record ${path}, was this image made by chat-bridge image?`);
+  return { path, record: JSON.parse(text) };
+}
+
+function writeRecord(path, record) {
+  const f = open(path, 'w');
+  if(!f) throw new Error(`cannot write ${path}`);
+  f.puts(JSON.stringify(record, null, 2) + '\n');
+  f.close();
+}
+
+/* downloads into a directory beside the target, then moves the file to a name not taken */
+async function save(chat, base) {
+  const dir = `${base}.download-${Date.now()}`;
+  if(mkdir(dir)) throw new Error(`cannot create ${dir}`);
+  const name = await download(chat, realpath(dir)[0]);
+  const ext = /\.\w+$/.exec(name)?.[0].toLowerCase() ?? '.jpeg';
+  const file = freeName(base, b => exists(b + ext)) + ext;
+  if(rename(`${dir}/${name}`, file)) throw new Error(`cannot move the download to ${file}`);
+  remove(dir);
+  return file;
+}
+
+async function goTo(chat, url) {
+  await chat.cdp.send('Page.navigate', { url });
+  await sleep(500);
+  await chat.waitInput();
+}
+
+/* the three commands: `chat` is a fresh tab on the site. Each returns the file written */
+export async function imageCommand(chat, cmd, { prompt, out, region, timeout }) {
+  if(cmd == 'image') {
+    const base = freeName(stem(out), b => taken(b) || exists(b + '.json'));
+    const record = { site: 'gemini', url: null, versions: [] };
+    const made = await generate(chat, prompt, { timeout, onChat: url => writeRecord(base + '.json', Object.assign(record, { url, prompt })) });
+    writeRecord(base + '.json', Object.assign(record, { url: made.url, prompt }));
+    const file = await save(chat, base);
+    record.versions.push({ file, prompt, date: new Date().toISOString() });
+    writeRecord(base + '.json', record);
+    return file;
+  }
+  const { path, record } = readRecord(out);
+  await goTo(chat, record.url);
+  if(cmd == 'image-edit') await edit(chat, prompt, { region, timeout });
+  const file = await save(chat, stem(out));
+  record.versions.push({ file, date: new Date().toISOString(), ...(cmd == 'image-edit' ? { prompt, region } : {}) });
+  writeRecord(path, record);
+  return file;
+}
+
+/* "X,Y,W,H" in fractions of the picture */
+export function parseRegion(text) {
+  const r = text.split(',').map(Number);
+  if(r.length != 4 || r.some(v => !(v >= 0 && v <= 1)) || !r[2] || !r[3] || r[0] + r[2] > 1 || r[1] + r[3] > 1) throw new Error(`--region ${text}: want X,Y,W,H in fractions 0..1 of the image`);
+  return r;
+}
+
+/* what a command line asks for: { cmd, promptFile, out, region }, `words` without the options */
+export function imageRequest([cmd, ...args], region = null) {
+  const takes = { image: 2, 'image-get': 1, 'image-edit': 2 }[cmd];
+  if(!takes) throw new Error(`unknown command ${cmd}`);
+  if(args.length != takes) throw new Error(`usage: ${cmd} ${takes == 2 ? 'PROMPT-FILE ' : ''}OUT`);
+  if(region && cmd != 'image-edit') throw new Error('--region is for image-edit');
+  return { cmd, promptFile: takes == 2 ? args[0] : null, out: args[takes - 1], region: region ? parseRegion(region) : null };
+}
+
+/* the command line's image commands, in this process and a tab of its own: a running serve has no part in them.
+   Prints the file written; the tab stays open after a failure, to be looked at */
+export async function runImageCommand(o, bridge, site) {
+  const { cmd, promptFile, out, region } = imageRequest(o.rest, o.region);
+  const prompt = promptFile === null ? null : loadFile(promptFile)?.trim();
+  if(promptFile !== null && !prompt) throw new Error(`cannot read a prompt from ${promptFile}`);
+  const tab = await openTab(bridge, site);
+  console.log(await imageCommand(tab.chat, cmd, { prompt, out, region, timeout: o.given.has('timeout') ? o.timeout : 600 }));
+  await tab.close();
+}

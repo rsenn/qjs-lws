@@ -50,6 +50,7 @@ import { serve, Response } from '../../lib/serve.js';
 import { ReadableStream } from '../../lib/lws/streams.js';
 import { URL } from '../../lib/lws/url.js';
 import { ownBrowser, profilePid } from './browser.js';
+import { runImageCommand } from './images.js';
 import { extractCalls, fileTools } from './tool-calls.js';
 import { formatCall, line, strip } from './history.js';
 import { accountOf, chatId, newId, titleFor } from './chat-name.js';
@@ -2295,6 +2296,10 @@ Commands:
   read                     print the latest reply of the chat
   eval "expr"              raw Runtime.evaluate on the chat page
                            (these three need --id or --url; a running serve does them)
+  image PROMPT-FILE OUT    gemini: new chat with the image tool, send, save the picture (doc/IMAGES.md)
+  image-get OUT            save the newest picture of the chat recorded in OUT.json again
+  image-edit PROMPT-FILE OUT
+                           re-prompt that picture, with --region X,Y,W,H (0..1) only a part of it
   status                   state of the running serve, as JSON
   restart                  the running serve starts again (same PID and port) once the replies in flight are done
   list                     list the browser's tabs: site, url, title
@@ -2341,7 +2346,7 @@ Environment:
 `;
 
 function parseArgs(argv) {
-  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, id: null, url: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, ndjson: false, clock: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, rest: [], given: new Set() };
+  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, id: null, url: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, ndjson: false, clock: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, region: null, rest: [], given: new Set() };
   const num = new Set(['port', 'listen', 'max', 'idle', 'timeout', 'maxReplay']);
   for(let i = 0; i < argv.length; i++) {
     if(argv[i] == '--help' || argv[i] == '-h') {
@@ -2425,6 +2430,8 @@ async function main() {
   }
 
   if(cmd == 'help') { console.log(HELP); return; }
+
+  if(cmd.startsWith('image')) return runImageCommand(o, bridge, ACTIVE.gemini);
 
   if(cmd == 'tabs') {
     for(const t of tabTable(loadTabs(TABS_DIR))) console.log(`${t.site}\t${t.session ?? '-'}\t${t.url ?? '-'}\t${t.target}\tpid ${t.pid}${t.alive ? '' : ' (gone)'}`);

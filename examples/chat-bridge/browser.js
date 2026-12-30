@@ -3,6 +3,7 @@
  * started. A browser with any other profile is never used. See doc/USAGE.md, "The browser".
  */
 import { fetch } from '../../lib/fetch.js';
+import { CDP } from './cdp.js';
 import { exec, readlink, setTimeout, stat, open as openFd, close, O_WRONLY } from 'os';
 import { getenv, loadFile, open as fopen } from 'std';
 
@@ -82,4 +83,23 @@ export async function ownBrowser({ profile, first, isPid }) {
     if(at) return { ...at, pid, profile, launched: true };
   }
   throw new Error(`${exe} did not come up on port ${port} with the profile ${profile}`);
+}
+
+/* a new tab on the home of `site` that no request of a server was given: { chat, close() }. `bridge` gives the
+   browser's address and attaches to the tab */
+export async function openTab(bridge, site) {
+  const version = await bridge.browserJson('/json/version');
+  const browser = new CDP();
+  await browser.open(bridge.ws(version.webSocketDebuggerUrl));
+  const { targetId } = await browser.send('Target.createTarget', { url: site.home, newWindow: false, background: true });
+  const chat = await bridge.attach((await bridge.tabs()).find(t => t.id == targetId), site);
+  chat.targetId = targetId;
+  return {
+    chat,
+    async close() {
+      await browser.send('Target.closeTarget', { targetId });
+      chat.cdp.close();
+      browser.close();
+    },
+  };
 }

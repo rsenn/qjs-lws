@@ -140,6 +140,19 @@ fallback keeps applying uniformly; see the function's own doc comment
 in `js-utils.c` for the exact precedence and the reasoning about
 `js_is_prop_undefined()`'s intentionally narrower check.
 
+## No new code in chat-bridge.js
+
+Do not add new code to `examples/chat-bridge/chat-bridge.js`; it is too big already.
+
+- A new feature, or an extension of something that lives there, goes into another file: an existing
+  one if it logically belongs there, otherwise a new file for a new logical subsystem.
+- When a change would extend code inside `chat-bridge.js`, consider factoring that whole subsystem
+  out first and extend it in its new place.
+- What `chat-bridge.js` may gain is only the wiring a module cannot do itself: the import, one call,
+  an option's default and its help text.
+- Write new code reusable and, where possible, pure (arguments in, result out, no page, file or
+  global state), with tests for those parts.
+
 ## Source indexes
 
 In `examples/chat-bridge/` read `INDEX.md` first. Update it when you add, move or remove a file or a
