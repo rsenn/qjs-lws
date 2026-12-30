@@ -16,6 +16,9 @@ without asking.
   documents of mistral and deepai; audio untried (no espeak-ng or flite here to make the test file). kimi's home tabs hold an unsent draft that blocks its upload test (ask the user).
 - [ ] 3, one throwaway chat per site: delete verified live; duck history (its terms dialog needs the user).
 - [ ] 4: quota per login beyond qwen; model choice on other sites; image generation on chatgpt, qwen, mistral.
+  Seen 2026-12-30: mistral (free plan) shows no model picker; deepai's other models are locked (paid); kimi has
+  one (.current-model, "Instant High"), not opened yet. Per-login quota is built (logins.js) and needs a login
+  reader per site; only qwen has one. Image generation needs a design in doc/ first.
 
 ## Open threads (2026-12-28)
 
