@@ -1,6 +1,8 @@
 /* Unit tests of the items read. Usage: qjsm test-items.js */
 import { itemsPage, mergeCopy } from './items.js';
 
+await 0; /* qjsm ends silently with status 0 on a throw before the first await */
+
 let failed = 0;
 const eq = (name, got, want) => {
   const ok = JSON.stringify(got) == JSON.stringify(want);

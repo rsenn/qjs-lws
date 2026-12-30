@@ -9,6 +9,8 @@ import { URL } from '../../../lib/lws/url.js';
 import { TextDecoder } from 'textcode';
 import { exit, err } from 'std';
 
+await 0; /* qjsm ends silently with status 0 on a throw before the first await */
+
 const [cdpPort, sitePort] = [scriptArgs[1], scriptArgs[2]];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 

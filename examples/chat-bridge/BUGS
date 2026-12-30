@@ -18,26 +18,9 @@
 
     chat-bridge --site mistral chats list
 
-- abort-drops-tab-chat (chat-bridge.js:472): when a client without x-chat-bridge-chat aborts a pending request, abandon() empties the tab history and goes to a new chat, so the next request (same conversation, new last message) starts another chat; if it arrives while the tab is still busy it opens a new tab. found by reading the code on 2026-12-28 (phalanx /say on a waiting planner), not reproduced
-
-    abort a second turn of a conversation, then send the same history with another last user message
-
-- test-wait-port-awk-socket (test/bind.sh:52): wait_port falls back to awk socket() and connect(), which gawk does not have (fatal: function socket not defined), so the tests only work where nc is installed. the same code is in browser.sh, chats-run.sh, cli.sh and run.sh.
-
-    awk 'BEGIN { socket(2, 1, 6) }'
-
 - gemini-first-rename-no-item (chat-bridge.js:600): the first rename of a new gemini chat failed with "the menu has no Rename item" and worked after the next reply (bridge.log 2026-12-28 22:39), so a chat with one turn keeps gemini's own title and is not found by name.
 
     one request with a new x-session-name on gemini
-
-- disconnect-does-not-stop-scroll-back (chat-bridge.js:1189): when the client closes the request, olderTurns goes on scrolling the tab, as interrupt() is only looked at while a reply is read.
-
-    close the request while the chat is being scrolled back
-
-- qjsm-silent-throw-before-await (test-log.js:1): in a module with a top level await, a throw before the first await
-  ends qjsm with status 0 and no message, so a failed test looks passed; confirmed with a three line module.
-
-      import assert from 'assert'; assert.equal(1, 2); await Promise.resolve();
 
 - bridge-exits-silently-in-run (test/run.sh:1): once on 2026-12-29 the served bridge was gone after the pick-by-url
   check, with nothing in its log, and every later probe got connection refused; two reruns passed.
@@ -49,19 +32,6 @@
 
     sh test/chats-run.sh (failed twice in five runs on 2026-12-29)
 
-- browser-sh-no-browser-checks-fail (test/browser.sh:74): /health reports a launched browser where the checks expect
-  none before it is needed; fails the same way on a21db77.
-
-    sh test/browser.sh
-
-- bind-test-refused-prompt-flaky (test/bind.sh, group watch): "a refused prompt is the bridge's" fails at times
-  with an empty list, also on the code before 2026-12-29's send fixes.
-
-    bash test/bind.sh watch
-- browser-test-health-shows-browser (test/browser.sh:96): the check "serves without any browser running" fails because /health already reports a launched browser; seen 2026-12-30, also on af80043 without local changes.
-
-        sh test/browser.sh
-
 - lasso-unverified (images.js:162): the region drag in gemini's editor switches the panel to add an edit at the press and no stroke shows, so a region edit may act on a point or on the whole picture. seen 2026-12-30 without sending; the send does not check that the region registered.
 
       chat-bridge images edit ID "make it red" out region=0.1,0.1,0.3,0.3
@@ -69,11 +39,3 @@
 - selftest-fake-flaky (test/run.sh:105, cause unknown): on a loaded machine one selftest check against the fake site fails now and then, seen as tools/json and as chat (second turn replayed in a new chat) on 2026-12-30, two of three runs.
 
       bash test/run.sh
-
-- limit-reset-date-form (chat.js:23): parseReset() does not read a reset with a date, as in resets dec 30 at 6:52 pm, and a limit banner saying so gets the 900 s default. read off the gemini usage page, not seen in a refusal
-
-    parseReset('Resets Dec 30 at 6:52 PM') is undefined
-
-- bind-refused-flaky (test/bind.sh:620, cause unknown): on a loaded machine the check a refused prompt is the bridge's fails, the first watch call answers browser_unreachable, the connection dropped. seen on 2026-12-30 at load 12 to 17, also without that day's changes.
-
-    sh test/bind.sh

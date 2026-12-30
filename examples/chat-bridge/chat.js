@@ -310,9 +310,17 @@ export class Chat {
     this.stopped = true;
   }
 
-  /* abandon an answer the client no longer wants: the site keeps generating until the page is left, so go home */
+  /* abandon an answer the client no longer wants: the site keeps generating until the page is left. A continued
+     chat is loaded again and stays the tab's, with its history; else go home */
   async abandon() {
     this.dirty = true;
+    if(this.history.length && chatId((await this.pageState()).href))
+      try {
+        await this.cdp.send('Page.reload');
+        await sleep(500);
+        await this.waitInput();
+        return;
+      } catch(e) {}
     this.history = [];
     await this.newChat(this.model).catch(() => {});
   }

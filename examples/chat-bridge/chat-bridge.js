@@ -73,6 +73,7 @@ import { getenv, exit, loadFile, open as fopen, err } from 'std';
 import { SiteRefusal, BridgeError, inputBusy, unreachable, failure, json } from './errors.js';
 import { CDP } from './cdp.js';
 import { LOGIN_RE, sleep, Chat } from './chat.js';
+import { olderTurns } from './scrollback.js';
 
 /* selectors verified live (2026-11) for deepseek, qwen, gemini, kimi,
    chatgpt (logged out layout), duck, deepai and openrouter. mistral too (answer part). 
@@ -488,72 +489,6 @@ async function settledTurns(chat, ok, ms = 10000) {
   }
 }
 
-/* how long a chat is scrolled back through before what is there is taken */
-const READ_MS = 240_000;
-
-/* `list` with what an older window `now` adds in front of it: the two are joined where they overlap */
-function joinOlder(now, list) {
-  const same = (a, b) => a.role == b.role && a.content == b.content;
-  const at = (hay, needle, i) => needle.every((t, j) => hay[i + j] && same(hay[i + j], t));
-
-  for(let k = Math.min(now.length, list.length); k > 0; k--) if(at(list, now.slice(-k), 0)) return [...now.slice(0, -k), ...list];
-  if(!now.length || list.some((_, i) => at(list, now, i))) return list; /* nothing new in it */
-  return [...now, ...list];
-}
-
-/* the turns further back than `turns`, scrolled into view until `found` or the start of the chat. A site may drop the
-   newer ones meanwhile (deepseek, which keys its messages, and chatgpt, which does not), so they are collected */
-async function olderTurns(chat, turns, found) {
-  if(!turns.length || found(turns)) return turns;
-  const keyed = turns.every(t => t.key != null);
-  const all = new Map(turns.map(t => [t.key, t]));
-  let list = turns,
-    seen = JSON.stringify(turns);
-  const end = Date.now() + READ_MS;
-
-  for(let idle = 0; idle < 3 && !found(list); ) {
-    if(Date.now() > end) {
-      list.incomplete = true;
-      break;
-    }
-    const moved = await chat.scroll(-0.5);
-    /* a background tab may draw the new window late, and at the top older turns may still be loading. Within one
-       long message nothing changes, so a moved page is not waited for long */
-    let now = [];
-    for(let i = 0; i < 10; i++) {
-      await sleep(250);
-      now = await chat.readTurns();
-      if(JSON.stringify(now) != seen || (moved && i >= 2)) break;
-    }
-    /* keys left out between this window and what is known: it was drawn late, go back */
-    if(keyed && now.length && Math.max(...now.map(t => t.key)) < list[0].key - 1) {
-      await chat.scroll(0.5);
-      await sleep(1500);
-      now = await chat.readTurns();
-    }
-    seen = JSON.stringify(now);
-    const size = list.length;
-    if(keyed) {
-      for(const t of now) all.set(t.key, t);
-      list = [...all.values()].sort((a, b) => a.key - b.key);
-    } else if(chat.site.keeps) {
-      /* every element is still there, those off screen emptied */
-      const had = new Map(list.map(t => [t.el, t.content]));
-      for(const t of now) t.content ||= had.get(t.el) ?? '';
-      if(now.length) list = now;
-    } else list = joinOlder(now, list);
-    const grew = list.length > size;
-    idle = moved || grew ? 0 : idle + 1;
-  }
-  await chat.scroll();
-  if(chat.site.keeps && list.some(t => !t.content)) {
-    list = list.filter(t => t.content);
-    list.incomplete = true;
-  }
-  if(keyed && list.some((t, i) => i && t.key - list[i - 1].key > 1)) list.incomplete = true;
-  return list;
-}
-
 /* a turn as the client wrote it: without the tool instructions the bridge added to it */
 function ownText(role, text) {
   if(role != 'user') return text;
@@ -689,6 +624,7 @@ class Bridge {
   #opening = Promise.resolve();
   #closing = Promise.resolve();
   #gone = new Set(); /* targets closed, Chrome may list one a little longer */
+  #dying = new Set(); /* targets to be closed: out of their pool, not to be attached to again */
 
   constructor(o) {
     this.o = o;
@@ -763,7 +699,7 @@ class Bridge {
   }
 
   async tabs() {
-    return (await this.browserJson('/json')).filter(t => t.type == 'page');
+    return (await this.browserJson('/json')).filter(t => t.type == 'page' && !this.#dying.has(t.id));
   }
 
   locks = new Map(); /* chat URL -> the end of its queue */
@@ -962,6 +898,11 @@ class Bridge {
          a named chat only when no other can be had */
       const plain = free.filter(c => !c.boundUrl);
       let chat = url ? free.find(c => c.boundUrl && chatKey(name, c.boundUrl) == chatKey(name, url)) : (plain.find(c => c.continues(messages, model)) ?? plain.find(c => c.model === model) ?? plain[0]);
+      /* the tab of this history is being abandoned by its client: wait for it, not for another chat */
+      if(!url && !plain.some(c => c.continues(messages, model)) && pool.some(c => c.busy && c.stopped && c.continues(messages, model))) {
+        await new Promise(r => this.waiters.push(r));
+        continue;
+      }
       if(!chat && url) {
         /* a tab already on the chat, before any other: it never gets a second one. The own tab first: only it holds a
            prompt the site refused */
@@ -1063,6 +1004,7 @@ class Bridge {
       chat.cdp.close();
       return Promise.resolve();
     }
+    this.#dying.add(chat.targetId);
     return (this.#closing = this.#closing.then(async () => {
       const others = await this.tabs().then(l => l.some(t => t.id != chat.targetId && !this.#gone.has(t.id)), () => true);
       if(others) {
@@ -1071,11 +1013,13 @@ class Bridge {
       }
       await chat.cdp.send('Page.navigate', { url: 'about:blank' });
       chat.cdp.close();
+      this.#dying.delete(chat.targetId); /* the last tab stays, blank */
     }).catch(() => {}));
   }
 
   release(chat) {
     chat.busy = false;
+    chat.stopped = false; /* an interrupt is of the request that ends here */
     /* the site of the tab is its pool's key, not the site this bridge happens to be on */
     let site = null;
     for(const [name, pool] of this.pool) if(pool.includes(chat)) { site = name; break; }
@@ -1541,12 +1485,15 @@ async function repin(bridge, r, on) {
 }
 
 /* opens the chat at `url` in a tab, types nothing, and runs use(chat) on it */
-async function withChat(bridge, name, url, ref, use) {
+async function withChat(bridge, name, url, ref, use, signal) {
   if(ACTIVE[name].billing == 'metered' && !bridge.o.allowPaid) throw new SiteRefusal('billing', `${name} is pay-as-you-go, the bridge refuses it without --allow-paid`);
   const unlock = await bridge.lock(chatKey(name, url));
   let chat;
+  const stop = () => chat?.interrupt();
+  signal?.addEventListener('abort', stop);
   try {
     chat = await bridge.acquire(name, [], null, url);
+    if(signal?.aborted) stop();
     chat.sent = false;
     chat.phase = 'find';
     const at = await chat.openChat(url, ref);
@@ -1555,6 +1502,7 @@ async function withChat(bridge, name, url, ref, use) {
     if(chat?.cdp.closed && !(e instanceof SiteRefusal)) throw unreachable(e.message);
     throw e;
   } finally {
+    signal?.removeEventListener('abort', stop);
     if(chat) bridge.release(chat);
     unlock();
   }
@@ -1567,7 +1515,7 @@ function adopt(bridge, name, url) {
 
 /* the turns of record `r`'s page. `scroll` false: the page is not moved; null: scrolled back only if what it shows
    does not meet the saved copy; true: scrolled back */
-function readHistory(bridge, r, scroll, meets) {
+function readHistory(bridge, r, scroll, meets, signal) {
   return withChat(bridge, r.site, r.url, recordId(r), async chat => {
     chat.phase = 'verify';
     const shown = scroll === false ? await chat.readTurns() : await settledTurns(chat, t => t.length > 0);
@@ -1575,7 +1523,7 @@ function readHistory(bridge, r, scroll, meets) {
     const turns = enough ? shown : await olderTurns(chat, shown, () => false);
     if(scroll !== false && !turns.length) throw new BridgeError('page_changed', 'the chat shows no turn (not loaded, or the reply selector is outdated)');
     return Object.assign(ownTurns(turns), { all: !enough, incomplete: !!turns.incomplete, generating: (await chat.readReply()).busy });
-  });
+  }, signal);
 }
 
 /* the page's turns as the journal holds them: without what the bridge added to a prompt */
@@ -1603,7 +1551,7 @@ async function syncPage(chat, conv, shown, growing = false, scroll = true) {
 
 /* one look at a watched chat: its complete turns go into the journal. `first` = the call's first look, which may
    scroll. Returns { held, generating, growing, changed } */
-function lookAt(bridge, r, idle, first, scroll) {
+function lookAt(bridge, r, idle, first, scroll, signal) {
   const conv = convId(r);
   return withChat(bridge, r.site, r.url, recordId(r), async chat => {
     const shown = ownTurns(first && scroll ? await settledTurns(chat, t => t.length > 0) : await chat.readTurns());
@@ -1616,7 +1564,7 @@ function lookAt(bridge, r, idle, first, scroll) {
 
     const behind = !(await syncPage(chat, conv, shown, growing, scroll));
     return { held, generating: growing, growing, changed: !!was && was.sig != sig, behind };
-  });
+  }, signal);
 }
 
 /* GET /v1/conversations/{id}/watch?after=c_N&wait=SEC */
@@ -1640,7 +1588,7 @@ async function watch(bridge, req, url, r) {
     if(bridge.locked(chatKey(r.site, r.url))) state = { ...state, generating: true };
     else
       try {
-        state = await lookAt(bridge, r, idle, first, url.searchParams.get('scroll') != '0');
+        state = await lookAt(bridge, r, idle, first, url.searchParams.get('scroll') != '0', req.signal);
         first = false;
       } catch(e) {
         return failed(e);
@@ -1724,7 +1672,7 @@ async function conversations(bridge, req, url) {
         full: !!rec.read,
         url: rec.url,
         busy: !!rec.url && bridge.locked(chatKey(rec.site, rec.url)),
-        read: (scroll, meets) => readHistory(bridge, rec, scroll, meets),
+        read: (scroll, meets) => readHistory(bridge, rec, scroll, meets, req.signal),
         make: (t, i, complete) => item(conv, i, t.role, t.text, complete),
         save: (items, full) => {
           replaceFile(itemsFile(conv), JSON.stringify(items));
@@ -2537,7 +2485,7 @@ async function main() {
       throw new Error(`no browser on CDP ${o.host}:${o.port}, start one with: google-chrome --remote-debugging-port=${o.port} --user-data-dir=$HOME/.chat-bridge-profile`);
     }
     /* an own browser that is not started yet has no version to report */
-    log('tab', 'start', { version: (await bridge.browserJson('/json/version').catch(() => null))?.Browser, port: o.port, profile: o.attach ? undefined : o.profile });
+    log('tab', 'start', { version: o.attach ? (await bridge.browserJson('/json/version').catch(() => null))?.Browser : undefined, port: o.port, profile: o.attach ? undefined : o.profile });
 
     let server;
     /* finishes the replies in flight and replaces the process */

@@ -25,6 +25,7 @@ Task -> files:
 - delete a chat on the site (DELETE /v1/conversations/{id}/chat): chat-delete.js deleteRoute(), chats.js
 - learned limits, GET /v1/limits, notices of too fast/too long/human check/model switch: limits.js Limits, test-limits.js, test/bind.sh limits
 - which login of a site is signed in, its quota: logins.js Logins, judge(), test-logins.js; doc/PLANNER.md "Logins"
+- scrolling back through a chat: scrollback.js olderTurns(), test-scrollback.js
 - past turns (GET items) and reading without scrolling: items.js itemsPage(), mergeCopy(), test-items.js; text and code blocks of a turn, complete: blocks.js blocksOf(), test-blocks.js; doc/PLANNER.md
 - attachments: attachments.js, test-attachments.js
 - image generation and editing (gemini): images.js imageCommand(), generate(), download(), edit(), waitEdit(), newestVersion(); the OpenAI image API: images-api.js imageApi(), test-images-api.js; the durable store and delete guard: image-store.js keep(), claim(), findRecord(), holdsImages(), test-image-store.js; the operation journal, queries and compositing: image-journal.js begin(), image-query.js queryRoute(), image-composite.js blend(), test-image-journal.js; the usage meters and when they reset: image-quota.js quotaMeter(), test-image-quota.js; doc/IMAGES.md, test-images.js; a tab of its own: browser.js openTab(); the images command: image-cli.js parseImages(), imagesCommand(), test-image-cli.js; objects of the editor's Select panel: image-objects.js readObjects(), selectObject(), test-image-objects.js
@@ -60,6 +61,7 @@ image-query.js 69 - GET /v1/images: images, versions, operations, files
 image-quota.js 140 - gemini usage meters, reset times and what a picture costs
 image-composite.js 40 - put an edited region back onto its parent
 history.js 54 - does a tab already hold a request
+scrollback.js 70 - the older turns of a chat, scrolled into view
 chat-name.js 25 - designator of a chat in the sidebar
 tabs.js 84 - which tab has which session\'s chat
 restart.js 32 - restart in place (restart command)

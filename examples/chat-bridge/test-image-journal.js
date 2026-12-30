@@ -8,6 +8,8 @@ import { makeImage, readRecord, reviseImage } from './images.js';
 import { imageDir } from './image-store.js';
 import { SiteRefusal } from './errors.js';
 
+await 0; /* qjsm ends silently with status 0 on a throw before the first await */
+
 let failed = 0;
 const check = (name, ok) => ok || (failed++, console.log('FAIL', name));
 

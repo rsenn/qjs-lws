@@ -1,5 +1,33 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (main): do not ask an own browser for its version at
+	startup, which started it before it was needed.
+
+	* chat.js (Chat.abandon), chat-bridge.js (Bridge.claim),
+	doc/DESIGN.md: an abort without a session keeps a continued chat: the
+	tab reloads it instead of going home, and the request that continues
+	it waits for that tab.
+
+	* scrollback.js: New, olderTurns() and joinOlder() out of
+	chat-bridge.js; an interrupted tab is put back on its newest turn and
+	left. chat-bridge.js (withChat, readHistory, lookAt, Bridge.release):
+	a closed request interrupts the tab of a history read and a watch.
+
+	* chat-bridge.js (Bridge.closeTab, Bridge.tabs): a tab to be closed is
+	no longer listed, so no request attaches to it while Chrome closes it;
+	a watch right after a refusal answered browser_unreachable.
+
+	* test-*.js, test/test-chats.js (top level): await once before the
+	checks, else qjsm ends with status 0 on a failed one.
+
+	* test-scrollback.js: New. test/bind.sh: the abort without a session.
+
+	* test/bind.sh, test/browser.sh, test/chats-run.sh, test/cli.sh,
+	test/instance.sh, test/run.sh (wait_port): probe with curl where nc is
+	missing; gawk has no socket().
+
+2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
+
 	* CMakeLists.txt (install_example chat-bridge): a hook restarts the
 	runsv-supervised chat-bridge after the install swapped the binary, so
 	the service runs the new build.

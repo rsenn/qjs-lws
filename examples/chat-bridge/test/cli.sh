@@ -40,7 +40,8 @@ wait_port() {
     if command -v nc >/dev/null 2>&1 && nc -z 127.0.0.1 "$1" >/dev/null 2>&1; then
       return 0
     fi
-    if awk "BEGIN { s = socket(2, 1, 6); exit (connect(s, \"$1\", \"127.0.0.1\") == 0 ? 0 : 1) }" 2>/dev/null; then
+    # without nc: curl exits 7 only when nothing listens
+    if curl -s -o /dev/null -m 2 "http://127.0.0.1:$1/" || [ $? != 7 ]; then
       return 0
     fi
     sleep 0.2

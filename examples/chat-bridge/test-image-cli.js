@@ -7,6 +7,8 @@ import { json } from './errors.js';
 import { serve } from '../../lib/serve.js';
 import { exit, getenv, open } from 'std';
 
+await 0; /* qjsm ends silently with status 0 on a throw before the first await */
+
 let failed = 0;
 const check = (name, ok) => ok || (failed++, console.log('FAIL', name));
 const throws = async (f, text) => {

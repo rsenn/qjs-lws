@@ -6,6 +6,8 @@ import { imageApi } from './images-api.js';
 import { SiteRefusal } from './errors.js';
 import { imagesCommand, parseImages } from './image-cli.js';
 
+await 0; /* qjsm ends silently with status 0 on a throw before the first await */
+
 let failed = 0;
 const check = (name, ok) => ok || (failed++, console.log('FAIL', name));
 

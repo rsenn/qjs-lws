@@ -77,7 +77,8 @@ wait_port() {
     if command -v nc >/dev/null 2>&1 && nc -z 127.0.0.1 "$1" >/dev/null 2>&1; then
       return 0
     fi
-    if awk "BEGIN { s = socket(2, 1, 6); exit (connect(s, \"$1\", \"127.0.0.1\") == 0 ? 0 : 1) }" 2>/dev/null; then
+    # without nc: curl exits 7 only when nothing listens
+    if curl -s -o /dev/null -m 2 "http://127.0.0.1:$1/" || [ $? != 7 ]; then
       return 0
     fi
     sleep 0.2
@@ -747,6 +748,16 @@ R="\"$(header x-chat-bridge-chat-id)\""; check "in the same chat" ".[0] == \"$PI
 R=$(n_tabs); check "and the same tab" ".[0] == $TABS"
 R=$(n_chats); check "no chat was added" ".[0] == $CHATS"
 R=$(tab_of); check "the tab is tracked with its session and chat" '.[0] | length == 1 and (.[0].url | contains("'"$PID1"'")) and .[0].alive'
+
+# the same without a session: the tab stays in the chat of the history
+b1='{"role":"user","content":"plain one"}'; c1='{"role":"assistant","content":"echo: plain one"}'
+ask "" false "[$b1]"
+CHATS=$(n_chats); TABS=$(n_tabs)
+curl -s -m 2 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -d "{\"model\":\"fakename\",\"messages\":[$b1,$c1,{\"role\":\"user\",\"content\":\"[[slow]] dropped\"}]}" >/dev/null
+ask "" false "[$b1,$c1,{\"role\":\"user\",\"content\":\"plain instead\"}]"
+check "after an abort without a session the next turn is answered" '.[0].choices[0].message.content == "echo: plain instead"'
+R=$(n_chats); check "and adds no chat" ".[0] == $CHATS"
+R=$(n_tabs); check "and no tab" ".[0] == $TABS"
 stop_bridge
 start_bridge
 own "[$u1,$a1,{\"role\":\"user\",\"content\":\"after a restart\"}]"

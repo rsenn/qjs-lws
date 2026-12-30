@@ -182,7 +182,13 @@ it is the chat's title and id (no `cb-` prefix, no hash). This replaces the hist
   one. A tab owned by another live bridge is never taken; the tab of a session is given to nobody else and does not
   count against `--max`. A tab that was navigated elsewhere goes back to the session's chat.
 - `chat-bridge.js tabs` and `GET /v1/tabs` show the table.
-- A request without `x-session-name` is matched by its history as before: an abort there still starts a new chat.
+- A request without `x-session-name` is matched by its history. An abort there keeps a continued chat: the page is
+  loaded again (this stops the site), the history before the aborted request still counts as held, and a request that
+  continues it waits for that tab. An aborted first turn leaves for a new chat. Why: the next request started another
+  chat, or another tab, for the same conversation.
+
+- A client that closes its request stops the scrolling back of its chat, in a completion, a history read and a watch;
+  nothing of the part read is saved. The tab is put back on the newest turn.
 
 ### Binding a chat (decided 2026-12-25)
 

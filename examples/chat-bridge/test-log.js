@@ -6,6 +6,8 @@ import { CDP } from './cdp.js';
 import { serve } from '../../lib/serve.js';
 import { setLog, logging, formatLine, formatTime, block, log } from './log.js';
 
+await 0; /* qjsm ends silently with status 0 on a throw before the first await */
+
 const FILE = 'test-log-tmp.log';
 const time = new Date('2026-12-28T10:15:02.123Z');
 /* the timestamp of the fixed time used below, in local time */

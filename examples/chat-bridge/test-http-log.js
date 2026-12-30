@@ -6,6 +6,8 @@ import { fetch } from '../../lib/fetch.js';
 import { setLog } from './log.js';
 import { httpLogged, logChunk, bodyLines } from './http-log.js';
 
+await 0; /* qjsm ends silently with status 0 on a throw before the first await */
+
 const file = `test-http-log.${Date.now()}.log`;
 let failed = 0;
 
