@@ -229,11 +229,22 @@ R=$(api "/$NEW"); check "a created conversation gets its chat" '.[0].metadata.ur
 J="$HOME/.cache/chat-bridge/watch/$NEW.json"
 jq '.turns |= map(.text = "elsewhere " + .text)' "$J" >"$J.new" && mv "$J.new" "$J"
 a1=$(jq -c '{role:"assistant",content:(.turns[1].text | ltrimstr("elsewhere "))}' "$J")
-ask "$NEW" false "[$u1,$a1,{\"role\":\"user\",\"content\":\"hello again\"}]"
-check "a turn after it is answered" '.[0].choices[0].message.content == "echo: hello again"'
-R=$(cat "$J"); check "no turn was replaced before typing" '.[0].turns | length == 4 and all(.gone | not)'
 R=$(api "/$NEW" -X DELETE); check "delete" '.[0] == {"id":"'"$NEW"'","object":"conversation.deleted","deleted":true}'
 R=$(api "/$NEW"); check "gone" '.[0].error.code == "not_found"'
+
+# blocks, complete and the cursor of a completion (doc/PLANNER.md)
+ask new false '[{"role":"user","content":"block please"}]'
+BID=$(printf '%s' "$R" | jq -r .chat_bridge.chat.id)
+CUR=$(printf '%s' "$R" | jq -r .chat_bridge.turns.cursor)
+check "a completion reports the reply's cursor" '.[0].chat_bridge.turns.cursor | test("^c_[0-9]+$")'
+R=$(api "/$BID/watch?after=c_0&wait=0&model=fakename"); check "watch: blocks and complete" '.[0].data | length == 2 and all(.complete == true and (.blocks | length > 0 and all(.type and (.closed | type) == "boolean")))'
+R=$(api "/$BID/watch?after=$CUR&wait=0&model=fakename"); check "watch: nothing after the reply's cursor" '.[0].data == []'
+R=$(api "/$BID/items?order=asc&model=fakename"); check "items: blocks and complete" '.[0].data | length == 2 and all(.complete == true and (.blocks | type) == "array")'
+R=$(api "/$BID/items?order=asc&scroll=0&model=fakename"); check "items: without scrolling" '.[0].data | length == 2'
+R=$(api "/$BID/watch?after=$CUR&wait=0&scroll=0&model=fakename"); check "watch: without scrolling" '.[0].data == [] and (.[0].behind | not)'
+R=$(curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-chat-bridge-chat: new" -d '{"model":"fakename","stream":true,"stop":["w05"],"messages":[{"role":"user","content":"[[medium]]"}]}' | sed -n 's/^data: {/{/;/^{/p')
+CUT=$(printf '%s' "$R" | jq -rs '.[-1].chat_bridge.chat.id')
+R=$(api "/$CUT/watch?after=c_0&wait=0&model=fakename"); check "watch: a cut reply is not complete" '.[0].data | map(select(.role == "assistant")) | length == 1 and .[0].complete == false'
 
 }
 

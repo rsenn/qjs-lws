@@ -590,6 +590,7 @@ export class Chat {
     const seen = new Set(start.lines);
     const startPath = start.href ? new URL(start.href).pathname : '';
     this.phase = 'reply';
+    this.complete = false; /* true once the reply ended by itself */
 
     /* the request's override, else the site's own expected latency, else the bridge's option */
     const timeout = o.timeout ?? this.site.timeout ?? this.opts.timeout;
@@ -635,7 +636,7 @@ export class Chat {
         last = cur.text;
         changed = Date.now();
         yield last;
-      } else if(last && !cur.busy && Date.now() - changed >= idle * 1000) return log('reply', 'done', { target: this.targetId, chars: last.length, ms: Date.now() - deadline + timeout * 1000 });
+      } else if(last && !cur.busy && Date.now() - changed >= idle * 1000) return (this.complete = true), log('reply', 'done', { target: this.targetId, chars: last.length, ms: Date.now() - deadline + timeout * 1000 });
     }
     log('reply', last === null ? 'timeout' : 'truncated', { target: this.targetId, chars: last?.length, seconds: timeout });
     if(last === null) throw new BridgeError('reply_timeout', 'no reply seen before timeout');

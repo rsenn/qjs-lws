@@ -1,5 +1,18 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* blocks.js: New. Split a turn's text into text and code blocks.
+	* watch.js (add, confirm, since): every turn carries blocks and
+	complete, confirm() returns a cursor.
+	* chat.js (#reply): set complete only when the reply ended on its own.
+	* items.js: New. Answer GET items without scrolling the page where the
+	copy and the turns shown are enough, ?scroll=0 never moves it, and a
+	chat held by a completion is answered from the copy.
+	* chat-bridge.js (item, addItems, readHistory, syncPage, lookAt):
+	wiring of the above, ?scroll= on items and watch, behind in watch.
+	* test-blocks.js, test-items.js: New.
+	* test/bind.sh: blocks, complete, cursor and reading without scrolling.
+	* doc/PLANNER.md: the above.
+
 	* images.js (selectImageTool): try the menu three times and say which
 	step failed, on a loaded page it was not there in time once and the
 	whole generation gave up.

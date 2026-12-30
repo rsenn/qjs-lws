@@ -73,3 +73,7 @@
 - limit-reset-date-form (chat.js:23): parseReset() does not read a reset with a date, as in resets dec 30 at 6:52 pm, and a limit banner saying so gets the 900 s default. read off the gemini usage page, not seen in a refusal
 
     parseReset('Resets Dec 30 at 6:52 PM') is undefined
+
+- bind-refused-flaky (test/bind.sh:620, cause unknown): on a loaded machine the check a refused prompt is the bridge's fails, the first watch call answers browser_unreachable, the connection dropped. seen on 2026-12-30 at load 12 to 17, also without that day's changes.
+
+    sh test/bind.sh

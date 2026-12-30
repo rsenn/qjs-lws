@@ -2,6 +2,10 @@
 
 ## Open threads (2026-12-28)
 
+- [x] history and replay for the phalanx web planner (doc/PLANNER.md "Blocks and complete", "Reading without
+  scrolling"; 2026-12-30, requested by phalanx). Left: qwen's raw markdown is not used (it would list old turns of
+  existing journals again); "delete chat on the site" and "limits and errors" of PLANNER.md are unbuilt, ask the
+  user first.
 - [x] gemini images (doc/IMAGES.md, images.js, images-api.js, image-store.js; 2026-12-30, for paco-paco):
   generation and whole and region edits with reference images verified live, OpenAI Images API, own store,
   chats with images are never deleted.

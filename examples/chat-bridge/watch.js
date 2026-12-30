@@ -2,6 +2,8 @@
    { start, next, turns: [{ id, seq, role, origin, text, key, completed_at, replaces, gone }], typed: [{ id, text }] }
    `typed` holds prompts of the bridge that are not listed yet, `gone` marks a turn that was edited away, `shown` is
    a bridge's prompt as the page renders it, where that differs */
+import { blocksOf } from './blocks.js';
+
 const squash = t => String(t ?? '').replace(/\s+/g, ' ').trim();
 
 const newTurnId = () => 'turn_' + Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')).join('');
@@ -25,7 +27,7 @@ function same(page, entry) {
 function add(j, turn, at) {
   const last = branch(j).pop();
   const origin = turn.role == 'user' ? (turn.origin ?? 'user') : last?.role == 'user' ? last.origin : (turn.origin ?? 'user');
-  const entry = { id: turn.id ?? newTurnId(), seq: j.next++, role: turn.role, origin, text: turn.text, key: turn.key ?? null, completed_at: at, replaces: turn.replaces ?? null };
+  const entry = { id: turn.id ?? newTurnId(), seq: j.next++, role: turn.role, origin, text: turn.text, key: turn.key ?? null, completed_at: at, replaces: turn.replaces ?? null, ...(turn.complete === false ? { complete: false } : {}) };
   j.turns.push(entry);
   return entry;
 }
@@ -89,18 +91,23 @@ export function typed(j, text) {
 }
 
 /* a turn the bridge typed and read: its ids { user, assistant }. `again` = it was asked before, so the journal may
-   hold it, or its prompt alone. `shown` = the prompt as the page renders it */
-export function confirm(j, prompt, reply, again, at, shown = null) {
+   hold it, or its prompt alone. `shown` = the prompt as the page renders it, `complete` false = the reply was cut.
+   `cursor` in the result is that of the reply */
+export function confirm(j, prompt, reply, again, at, shown = null, complete = true) {
+  const ids = (user, a) => ({ user: user.id, assistant: a.id, cursor: `c_${a.seq}` });
   const [u, a] = branch(j).slice(-2);
   const is = (t, role, text) => t?.role == role && squash(t.text) == squash(text);
-  if(again && is(u, 'user', prompt) && is(a, 'assistant', reply)) return { user: u.id, assistant: a.id };
+  if(again && is(u, 'user', prompt) && is(a, 'assistant', reply)) {
+    if(complete) delete a.complete;
+    return ids(u, a);
+  }
   const asked = branch(j).at(-1);
   let user = again && is(asked, 'user', prompt) ? asked : null;
   if(!user) {
     user = add(j, { ...claim(j, { role: 'user', text: prompt }), origin: 'bridge' }, at);
     if(shown != null && squash(shown) != squash(prompt)) user.shown = shown;
   }
-  return { user: user.id, assistant: add(j, { role: 'assistant', text: reply }, at).id };
+  return ids(user, add(j, { role: 'assistant', text: reply, complete }, at));
 }
 
 /* the turns after cursor `after` (null: none, 0: all): { data, cursor, has_more }, null for an unknown cursor */
@@ -109,7 +116,7 @@ export function since(j, after, limit = 100) {
   const list = after == null ? [] : j.turns.filter(t => t.seq > after);
   const data = list.slice(0, limit);
   return {
-    data: data.map(t => ({ id: t.id, seq: t.seq, role: t.role, origin: t.origin, content: [{ type: t.role == 'assistant' ? 'output_text' : 'input_text', text: t.text }], chars: t.text.length, completed_at: t.completed_at, replaces: t.replaces, flags: [] })),
+    data: data.map(t => ({ id: t.id, seq: t.seq, role: t.role, origin: t.origin, content: [{ type: t.role == 'assistant' ? 'output_text' : 'input_text', text: t.text }], chars: t.text.length, completed_at: t.completed_at, replaces: t.replaces, flags: [], blocks: blocksOf(t.text), complete: t.complete !== false })),
     cursor: `c_${data.length ? data.at(-1).seq : (after ?? j.next - 1)}`,
     has_more: list.length > limit,
   };

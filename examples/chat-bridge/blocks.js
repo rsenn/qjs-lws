@@ -1,0 +1,40 @@
+/* a turn's text split at its markdown fences (doc/PLANNER.md, "Blocks and complete"). No imports */
+
+const block = (type, lang, lines, closed) => ({ type, lang, text: lines.join('\n'), closed });
+
+/* `text` -> [{ type: 'text'|'code', lang, text, closed }]; blank stretches between blocks are left out */
+export function blocksOf(text) {
+  const out = [];
+  let lines = [],
+    open = null; /* { fence, lang } while in code */
+
+  const flush = () => {
+    if(lines.join('').trim()) out.push(block('text', '', lines, true));
+    lines = [];
+  };
+
+  for(const line of String(text ?? '').split('\n')) {
+    if(open) {
+      const end = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+      if(end && end[0] == open.fence[0] && end.length >= open.fence.length) {
+        out.push(block('code', open.lang, lines, true));
+        lines = [];
+        open = null;
+      } else lines.push(line);
+      continue;
+    }
+    const start = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})\s*([^\s`]*)/.exec(line);
+    if(start) {
+      flush();
+      open = { fence: start[1], lang: start[2] };
+    } else lines.push(line);
+  }
+
+  if(open) out.push(block('code', open.lang, lines, false));
+  else flush();
+
+  return out;
+}
+
+/* a conversation item as served: its blocks and whether it is whole */
+export const withBlocks = item => ({ ...item, blocks: blocksOf(item.content?.[0]?.text), complete: item.complete !== false });

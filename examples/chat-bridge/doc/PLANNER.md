@@ -45,6 +45,39 @@ The bridge only uses its own browser, USAGE.md, "The browser".
 
 The existing `.../items` stays. Its ids depend on the position, so they are no cursor.
 
+### Blocks and complete (decided 2026-12-30, blocks.js)
+
+Additive: each turn of `watch` and each item of `items` also carries
+
+    "blocks": [ { "type": "text", "lang": "", "text": "...", "closed": true },
+                { "type": "code", "lang": "javascript", "text": "...", "closed": true } ],
+    "complete": true
+
+- `blocks` is the text split at its markdown fences by a pure function; the text itself is unchanged. `closed: false`
+  is a fence that never ended. Where the page renders the code, the bridge puts both fences back itself, so `closed`
+  says nothing about a reply being cut off: `complete` does
+- `complete: false`: the bridge knows the reply was cut (reply timeout, interrupted, a `stop`/`max_tokens` cut of a
+  stream). A reply that the page shows longer later comes again as a new turn with `replaces`
+- a client runs the tool calls of an assistant turn only if `complete` is not false
+- watch treats the last turn as unfinished while the site shows its stop button, not only until the idle time
+- a completion reports `chat_bridge.turns: { user, assistant, cursor }`; `cursor` is that of the assistant turn
+- the id to watch is `chat_bridge.chat.id` (the site's chat id); `GET /v1/conversations/{id}?model=SITE` gives the
+  `conv_` id for a chat the bridge has no record of
+- open: take a Qwen turn's text from the raw markdown in the page's React props. It changes the text of every
+  reply, so journals written before would no longer match and old turns would be listed again
+
+### Reading without scrolling (decided 2026-12-30, items.js)
+
+The user watches the tab, so a read must not scroll through the chat when it need not.
+
+- `GET .../items` scrolls back only when the saved copy does not come from a whole read, or does not meet what the
+  page shows. Otherwise the newer turns of the page are added to the copy
+- `?scroll=0` (items and watch): the page is not moved at all, not even to the newest turn. Items that are then not
+  the whole chat carry `x-chat-bridge-warning`; watch that cannot join the page to its journal adds nothing and
+  says `"behind": true`
+- `?scroll=1` (items): read the whole chat again
+- while a completion holds the chat, items answers at once from the copy, with `x-chat-bridge-warning`
+
 ### Never type over a person
 
 409 `input_busy` (`prompt_sent: false`, `retry_after: 5`) when the prompt box holds text. Request header
