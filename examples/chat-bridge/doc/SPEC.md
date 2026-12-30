@@ -237,8 +237,10 @@ dashboard, `/route`, `/proxy` or sticky sessions.
       timeout, idle, // optional: seconds, this site's own overall and idle time (default: --timeout, --idle)
       models, // optional: model names listed in /v1/models as site/model
       pick,   // optional: how site/model selects a model: { url: 'https://host/chat?model={model}' }
-              // or { open: selector of the model menu button, option: selector of its entries } (clicked by text)
+              // or { open: selector of the model menu button, option: selector of its entries } (clicked by text:
+              // the entry with exactly that text, else the first containing it)
               // and default: the model picked for the plain site name
+              // press: pointer event that opens a menu click() does not, e.g. 'pointerdown'
       ready,  // optional: part of a request's address, waited for before typing
       reset,  // optional: a script run in a fresh chat for a known start state
       sendFailed, // optional: text the page shows when it could not send the prompt

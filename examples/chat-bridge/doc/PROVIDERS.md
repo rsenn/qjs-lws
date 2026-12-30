@@ -137,6 +137,19 @@ preamble says.
   after about 15 test messages. The bridge now reports it as HTTP 429 with
   `Retry-After` and closes the tab.
 
+### zai (`chat.z.ai`, GLM)
+
+Free account, checked 2026-12-30. The entry is in `site-zai.js`.
+
+- **Models**: GLM-5.4, GLM-5.3 (default) and GLM-5.3-Flash, `zai/<name>`. The menu opens on `pointerdown` only.
+- **Quota**: daily and per model. GLM-5.4's was used up after a few messages ("Model quota exhausted", reset
+  01:00), which the bridge reports as HTTP 429. The page keeps the refused message queued ("Resume queue").
+- **Tools are unreliable**: the chat is an agent with a sandbox of its own. A `read_file` call came through on
+  Flash, but GLM-5.3 searched its sandbox instead, and Flash wrote and ran a file there instead of calling
+  `write_file`. So `auto` routing leaves it out (`auto: false`); name it to use it.
+- The thinking is a second `.chat-markdown` (class `chat-markdown-muted`) while the reply is generated.
+- Not checked: attachments, rename and delete, a tool result, the coding task.
+
 ### freellm (`localhost:3001/playground`)
 
 The Playground of a FreeLLMAPI running on this machine; the dashboard login of the bridge's Chrome profile is used.
@@ -242,6 +255,7 @@ Status as of 2026-11. "verified" = a prompt/reply round trip through `serve`.
 | duck | verified (chat only) | needs the terms dialog accepted once by the user; ignores tools |
 | deepai | verified (chat only) | ignores tools; can sit in an image-edit mode |
 | openrouter | verified, **metered** | pay-as-you-go: refused unless `--allow-paid`; very slow stream |
+| zai | verified (plain, streaming, model pick) | free daily quota per model; tool calls unreliable; not in `auto` |
 | mistral | verified (plain, multi-turn, streaming, tools) | free tier has a message limit; concurrency and a long stream untested because the limit was hit |
 | venice | skipped | no reply read in a test (anonymous use is rate-limited and gated) |
 | aistudio | skipped | free Gemini API key exists, and gemini is already covered |

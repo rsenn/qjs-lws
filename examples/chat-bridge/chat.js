@@ -39,6 +39,15 @@ export const OUTERMOST = `sel => { const n = [...document.querySelectorAll(sel)]
    null where all of it is there */
 export const KEY = `e => { const k = e.closest('[data-virtual-list-item-key]')?.getAttribute('data-virtual-list-item-key'); return k == null || +k < 0 ? null : +k; }`;
 
+/* index of the menu entry meaning `model`, -1 none: the one with that text, else the first containing it
+   (glm-5.3 must not take GLM-5.3-Flash). Runs in the page too: no outside names */
+export function menuEntry(labels, model) {
+  const want = model.toLowerCase();
+  const names = labels.map(l => l.trim().toLowerCase());
+  const exact = names.indexOf(want);
+  return exact >= 0 ? exact : names.findIndex(n => n.includes(want));
+}
+
 /* false if the user message `shown` cannot be `prompt`. Starts are compared, letters and digits only, as a site
    renders markdown away and folds long messages */
 function ownTurn(shown, prompt) {
@@ -287,15 +296,19 @@ export class Chat {
     return null;
   }
 
-  /* open the site's model menu and click the entry whose text contains the model (case-insensitive) */
+  /* open the site's model menu and click the entry menuEntry() chooses. pick.press names a pointer event
+     for a menu that does not open on click() */
   async pickUi(model) {
-    const { open, option } = this.site.pick;
+    const { open, option, press } = this.site.pick;
+    const openMenu = press
+      ? `dispatchEvent(new PointerEvent(${JSON.stringify(press)}, { bubbles: true, button: 0, pointerType: 'mouse' }))`
+      : 'click()';
     for(let i = 0; i < 40; i++) {
       /* (again) while no entry shows: the button can come late, and a second click would close the menu */
-      await this.cdp.eval(`[...document.querySelectorAll(${JSON.stringify(option)})].some(e => e.offsetParent) || document.querySelector(${JSON.stringify(open)})?.click()`).catch(() => {});
+      await this.cdp.eval(`[...document.querySelectorAll(${JSON.stringify(option)})].some(e => e.offsetParent) || document.querySelector(${JSON.stringify(open)})?.${openMenu}`).catch(() => {});
       await sleep(250);
-      const hit = await this.cdp.eval(`(() => { const want = ${JSON.stringify(model.toLowerCase())};
-        const e = [...document.querySelectorAll(${JSON.stringify(option)})].find(e => e.offsetParent && e.innerText.toLowerCase().includes(want));
+      const hit = await this.cdp.eval(`(() => { const n = [...document.querySelectorAll(${JSON.stringify(option)})].filter(e => e.offsetParent);
+        const e = n[(${menuEntry})(n.map(e => e.innerText), ${JSON.stringify(model)})];
         if(!e) return false; e.click(); return true; })()`).catch(() => false);
       if(hit) {
         await sleep(300);

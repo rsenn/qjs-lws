@@ -15,7 +15,7 @@ Jump targets in chat-bridge.js, chat.js, cdp.js and errors.js (grep the name, do
 - HTTP routes, commands, options: `main()`, `parseArgs()`
 
 Task -> files:
-- add or repair a site: chat-bridge.js (`SITES`), doc/SPEC.md "Site table entry", doc/PROVIDERS.md, selftest.js
+- add or repair a site: chat-bridge.js (`SITES`; z.ai: site-zai.js, test-site-zai.js), doc/SPEC.md "Site table entry", doc/PROVIDERS.md, selftest.js
 - tool calls not recognised: tool-calls.js, test-tool-calls.js, doc/DEEPSEEK-TOOLCALL.md
 - wrong tab or replay: history.js, test-history.js
 - which tab holds which session's chat: tabs.js, test-tabs.js, doc/DESIGN.md "Sessions, chats and tabs"

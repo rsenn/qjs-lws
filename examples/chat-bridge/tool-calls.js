@@ -136,7 +136,7 @@ export const PAGE_TEXT = `(el, drop) => { const hidden = drop ? [...el.querySele
       const t = f.memoizedProps?.token;
       if(t?.type == 'code' && typeof t.text == 'string') token = t;
     }
-    const lang = token ? (token.lang ?? '').split(' ')[0] : (((code ?? pre).className.match(/language-([\\w+-]+)/) ?? [])[1] ?? '');
+    const lang = token ? (token.lang ?? '').split(' ')[0] : (([code ?? pre, pre.parentElement?.parentElement].map(n => n?.className?.match?.(/language-([\\w+-]+)/)).find(m => m) ?? [])[1] ?? '');
     const body = (token ? token.text : (code ?? pre).innerText).replace(/\\n$/, '');
     const fence = '\\x60'.repeat(Math.max(3, ...(body.match(/^\\x60{3,}/gm) ?? []).map(f => f.length + 1)));
     const block = fence + lang + '\\n' + body + '\\n' + fence;

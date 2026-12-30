@@ -4,7 +4,7 @@
 Chrome DevTools Protocol (CDP) and exposes it either on the command line or
 as an **OpenAI-compatible HTTP endpoint**. Any OpenAI client, ollama-repl
 included, can then use the free web tiers of DeepSeek, Qwen, Gemini, Kimi,
-ChatGPT, Duck.ai, DeepAI, OpenRouter and Mistral as if they were an API.
+ChatGPT, Duck.ai, DeepAI, OpenRouter, Mistral and Z.ai as if they were an API.
 
 It exists because those sites have no (free) API, only a chat page that is
 logged in once in a browser. The bridge types into that page and reads the

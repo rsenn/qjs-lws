@@ -1,5 +1,15 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* site-zai.js (ZAI), test-site-zai.js: New, chat.z.ai (GLM) as site zai,
+	left out of auto routing.  chat-bridge.js (SITES): add it.
+
+	* chat.js (menuEntry): New, an exact model name wins over a longer one
+	that contains it.  (Chat.pickUi): use it, and open the menu with
+	pick.press where click() does not.  doc/SPEC.md: both.
+
+	* tool-calls.js (PAGE_TEXT): take a fence's language from two levels
+	above the pre too, where z.ai has it.
+
 	* chat-bridge.js (SITES.kimi): takes images and documents, their upload
 	selftest passed.
 
