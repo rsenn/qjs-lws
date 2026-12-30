@@ -16,7 +16,7 @@ export function parseDataUrl(u) {
   return m ? { mime: m[1] || 'application/octet-stream', b64: m[3] } : null;
 }
 
-function toBase64(buf) {
+export function toBase64(buf) {
   const a = new Uint8Array(buf);
   let s = '';
   for(let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000));

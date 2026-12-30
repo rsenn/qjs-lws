@@ -1,0 +1,151 @@
+/** tests of images-api.js through serve(), with the page faked: no browser, nothing sent */
+import { BadRequest, alphaBox, chatParams, imageApi, imageParams } from './images-api.js';
+import { imageType } from './images.js';
+import { findRecord, keep, readBytes } from './image-store.js';
+import { toBase64 } from './attachments.js';
+import { SiteRefusal, json } from './errors.js';
+import { httpLogged } from './http-log.js';
+import { setLog } from './log.js';
+import { fetch } from '../../lib/fetch.js';
+import { serve } from '../../lib/serve.js';
+import { exit, getenv, open } from 'std';
+import { mkdir, readdir, remove } from 'os';
+
+let failed = 0;
+const check = (name, ok) => ok || (failed++, console.log('FAIL', name));
+const throws = (f, code) => {
+  try {
+    f();
+  } catch(e) {
+    return e instanceof BadRequest && (!code || e.code == code);
+  }
+  return false;
+};
+
+/* a "picture": the PNG magic and a tag, only the magic is looked at */
+const png = tag => Uint8Array.from('\x89PNG\r\n\x1a\n' + tag, c => c.charCodeAt(0)).buffer;
+const url = tag => 'data:image/png;base64,' + toBase64(png(tag));
+const image = tag => ({ mime: 'image/png', b64: toBase64(png(tag)) });
+const put = (path, data) => {
+  const f = open(path, 'wb');
+  if(typeof data == 'string') f.puts(data);
+  else f.write(data, 0, data.byteLength);
+  f.close();
+};
+
+/* pure parts */
+const alpha = new Uint8Array(4 * 4 * 4).fill(255);
+check('no hole', alphaBox(alpha, 4, 4) === null);
+for(const [x, y] of [[1, 2], [2, 3]]) alpha[(y * 4 + x) * 4 + 3] = 0;
+check('hole box', alphaBox(alpha, 4, 4).join() == '0.25,0.5,0.5,0.5');
+check('type', imageType(png('a')).ext == '.png' && imageType(Uint8Array.from([1, 2, 3, 4]).buffer) === null);
+check('generations', imageParams('generations', { prompt: ' p ' }).format == 'b64_json');
+check('edits', imageParams('edits', { prompt: 'p', images: [image('a'), image('b')] }).refs.length == 1);
+check('other model', throws(() => imageParams('generations', { prompt: 'p', model: 'dall-e-3' }), 'model_not_found'));
+for(const [name, kind, fields] of [['no prompt', 'generations', {}], ['two', 'generations', { prompt: 'p', n: 2 }], ['mask', 'generations', { prompt: 'p', mask: image('m') }], ['no image', 'edits', { prompt: 'p' }], ['not a picture', 'edits', { prompt: 'p', images: [{ mime: 'image/png', b64: btoa('text') }] }], ['format', 'generations', { prompt: 'p', response_format: 'x' }]])
+  check(name, throws(() => imageParams(kind, fields)));
+const said = chatParams([{ role: 'user', content: 'a' }, { role: 'assistant', content: '![image](http://h/v1/images/files/img-1-1.png)' }, { role: 'user', content: [{ type: 'text', text: 'bluer' }] }]);
+check('chat', said.prompt == 'bluer' && said.previous == 'img-1-1.png');
+
+/* the routes */
+const dir = `${getenv('TMPDIR') ?? '/tmp'}/images-api-test-${Date.now()}`;
+mkdir(dir);
+const calls = [];
+let serial = 0,
+  refuse = null;
+const picture = base => {
+  const file = `${base}.png`;
+  put(file, png(`made ${++serial}`));
+  return file;
+};
+const api = imageApi(null, {}, {
+  dir,
+  open: async () => ({ chat: { waitInput: async () => {}, cdp: { closed: false, eval: async () => [0, 0, 0.5, 0.5] } }, close: async () => {} }),
+  make: async (chat, { base, prompt, refs }) => {
+    calls.push({ cmd: 'make', prompt, refs: refs.length });
+    if(refuse) throw refuse;
+    const file = picture(base);
+    put(base + '.json', JSON.stringify({ url: `http://chat/${serial}`, versions: [{ file }] }));
+    keep({ site: 'gemini', url: `http://chat/${serial}`, sidecar: base + '.json', file, prompt }, dir);
+    return { file };
+  },
+  revise: async (chat, { path, record, base, prompt, region, refs }) => {
+    calls.push({ cmd: 'revise', prompt, region, refs: refs.length, url: record.url });
+    const file = picture(base);
+    record.versions.push({ file });
+    put(path, JSON.stringify(record));
+    keep({ site: 'gemini', url: record.url, sidecar: path, file, prompt, region }, dir);
+    return { file };
+  },
+});
+
+/* `logged` as the argument: behind the request log, as serve runs it */
+const logged = handler => (scriptArgs[1] == 'logged' ? (setLog({ file: dir + '.log' }), httpLogged(handler)) : handler);
+
+(async () => {
+  const server = serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: logged(async req => {
+      const path = new URL(req.url).pathname.replace(/^\/v1/, '');
+      return (await api.route(req, path)) ?? json({ passed: await req.text() });
+    }),
+  });
+  const base = `http://127.0.0.1:${server.port}/v1`;
+  const post = (path, body) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const last = () => calls.at(-1);
+
+  let r = await post('/images/generations', { prompt: 'a cat', image: url('style') });
+  const made = (await r.json()).data[0].b64_json;
+  check('generate', r.status == 200 && last().cmd == 'make' && last().refs == 1 && atob(made).endsWith('made 1'));
+  check('known again', findRecord(png('made 1'), dir)?.record.url == 'http://chat/1');
+
+  r = await post('/images/edits', { prompt: 'bluer', image: ['data:image/png;base64,' + made, url('style')], response_format: 'url' });
+  const link = (await r.json()).data[0].url;
+  check('edit in its chat', last().cmd == 'revise' && last().url == 'http://chat/1' && last().refs == 1 && last().region === null);
+  const file = await fetch(link);
+  check('file served', file.headers.get('content-type') == 'image/png' && new Uint8Array(await file.arrayBuffer()).join() == new Uint8Array(png('made 2')).join());
+  check('no such file', (await fetch(`${base}/images/files/owned`)).status == 404);
+
+  /* built by hand: fetch() does not encode a FormData (BUGS body-formdata-not-encoded) */
+  const bytes = t => [...t].map(c => c.charCodeAt(0));
+  const part = (name, file, data) => bytes(`--XX\r\nContent-Disposition: form-data; name="${name}"${file ? `; filename="${file}"\r\nContent-Type: image/png` : ''}\r\n\r\n${data}\r\n`);
+  const text = tag => String.fromCharCode(...new Uint8Array(png(tag)));
+  const form = Uint8Array.from([...part('prompt', null, 'part only'), ...part('image', 'a.png', text('made 2')), ...part('mask', 'm.png', text('mask')), ...bytes('--XX--\r\n')]);
+  r = await fetch(base + '/images/edits', { method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=XX' }, body: form });
+  await r.text();
+  check('multipart mask edit', r.status == 200 && last().cmd == 'revise' && last().region.join() == '0,0,0.5,0.5');
+
+  r = await post('/images/edits', { prompt: 'x', image: url('foreign'), response_format: 'url' });
+  await r.text();
+  check('foreign image attached', last().cmd == 'make' && last().refs == 1);
+  r = await post('/images/edits', { prompt: 'x', image: url('foreign'), mask: url('mask') });
+  check('foreign mask refused', r.status == 400 && (await r.json()).error.code == 'mask_not_supported');
+
+  const history = [{ role: 'user', content: 'a dog' }];
+  r = await post('/chat/completions', { model: 'gemini-image', messages: history });
+  const reply = (await r.json()).choices[0].message;
+  check('chat image', reply.content.startsWith('![image](' + base + '/images/files/img-') && last().cmd == 'make');
+
+  r = await post('/chat/completions', { model: 'gemini-image', stream: true, messages: [...history, reply, { role: 'user', content: [{ type: 'text', text: 'redder' }, { type: 'image_url', image_url: { url: url('style') } }] }] });
+  const stream = await r.text();
+  check('chat follow up edits', last().cmd == 'revise' && last().prompt == 'redder' && last().refs == 1);
+  check('stream', stream.includes('![image](') && stream.trim().endsWith('data: [DONE]'));
+
+  r = await post('/chat/completions', { model: 'gemini', messages: history });
+  check('other models pass, body unread', JSON.parse((await r.json()).passed).model == 'gemini');
+
+  refuse = new SiteRefusal('rate_limit', 'daily limit', 3600);
+  r = await post('/images/generations', { prompt: 'x' });
+  check('quota', r.status == 429 && r.headers.get('retry-after') == '3600' && (await r.json()).error.code == 'rate_limit_exceeded');
+
+  check('models', api.models[0].id == 'gemini-image' && imageApi(null, undefined, { dir }).models.length == 0);
+})()
+  .catch(e => check(`${e.message}\n${e.stack}`, false))
+  .finally(() => {
+    for(const n of readdir(dir)[0]) if(n[0] != '.') remove(`${dir}/${n}`);
+    remove(dir);
+    remove(dir + '.log');
+    console.log(failed ? `${failed} failed` : 'ok');
+    exit(failed ? 1 : 0);
+  });

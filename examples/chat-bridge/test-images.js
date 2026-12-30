@@ -1,5 +1,5 @@
 /** tests of images.js that need no browser: names, region, record */
-import { freeName, imageRequest, parseRegion, readRecord } from './images.js';
+import { freeName, imageRequest, parseRegion, readRecord, newestVersion, waitEdit } from './images.js';
 import { exit } from 'std';
 
 let failed = 0;
@@ -21,7 +21,37 @@ const edit = imageRequest(['image-edit', 'p.txt', 'o'], '0,0,1,1');
 check('edit request', edit.promptFile == 'p.txt' && edit.out == 'o' && edit.region.length == 4);
 check('get request', imageRequest(['image-get', 'o']).promptFile === null);
 for(const [words, region] of [[['image', 'o']], [['image-get', 'p', 'o']], [['imagine', 'o']], [['image', 'p', 'o'], '0,0,1,1']]) check(`request ${words}`, throws(() => imageRequest(words, region)));
+const styled = imageRequest(['image', 'p', 'o'], null, 'a.png,b.jpg');
+check('references', styled.refs.join() == 'a.png,b.jpg' && imageRequest(['image', 'p', 'o']).refs.length == 0);
+check('references of get', throws(() => imageRequest(['image-get', 'o'], null, 'a.png')));
 check('no record', throws(() => readRecord('/nonexistent/x.jpeg')));
+
+
+/* a page whose editor picture goes through `sources`, the last one stays */
+const page = (...sources) => ({ limitNotice: async () => null, cdp: { eval: async () => (sources.length > 1 ? sources.shift() : sources[0]) } });
+const waited = chat => waitEdit(chat, 'old', { timeout: 0.2, interval: 5 }).then(() => 'new', e => e.code);
+check('edit done', (await waited(page('old', '', 'new'))) == 'new');
+check('edit not shown', (await waited(page('old'))) == 'reply_timeout');
+check('edit still loading', (await waited(page(''))) == 'reply_timeout');
+
+
+/* an editor with `ahead` versions in its redo history */
+const history = ahead => {
+  const editor = { at: 0, limitNotice: async () => null };
+  editor.cdp = {
+    eval: async e => {
+      if(e.includes('name=redo]') && e.endsWith('=== false')) return editor.at < ahead;
+      if(e.includes('name=redo]')) return void editor.at++;
+      return `picture ${editor.at}`;
+    }
+  };
+  return editor;
+};
+for(const ahead of [0, 2]) {
+  const editor = history(ahead);
+  await newestVersion(editor, { wait: 20, interval: 5 });
+  check(`redo ${ahead}`, editor.at == ahead);
+}
 
 console.log(failed ? `${failed} failed` : 'ok');
 exit(failed ? 1 : 0);

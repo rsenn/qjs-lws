@@ -5,6 +5,8 @@ import { sleep } from './chat.js';
 import { BridgeError, SiteRefusal, inputBusy } from './errors.js';
 import { log } from './log.js';
 import { openTab } from './browser.js';
+import { MAX_BYTES, MAX_FILES, toBase64 } from './attachments.js';
+import { claim, keep, readBytes } from './image-store.js';
 import { loadFile, open } from 'std';
 import { mkdir, readdir, realpath, remove, rename, stat } from 'os';
 
@@ -39,13 +41,14 @@ export function lastResult(chat) {
       images: [...r.querySelectorAll('img')].filter(i => i.complete && i.naturalWidth >= 400).map(i => ({ src: i.src, width: i.naturalWidth, height: i.naturalHeight })) }; })()`);
 }
 
-/* types `prompt` into a fresh chat with the image tool and sends it once. `onChat(url)` as soon as the chat has
-   an address, so a later failure does not lose it */
-export async function generate(chat, prompt, { timeout = 600, onChat } = {}) {
+/* types `prompt` into a fresh chat with the image tool and sends it once, with the pictures `refs`
+   ({ name, mime, b64 }) attached. `onChat(url)` as soon as the chat has an address, so a later failure does not lose it */
+export async function generate(chat, prompt, { refs = [], timeout = 600, onChat } = {}) {
   const squash = t => t.replace(/\s+/g, '');
   await chat.waitInput();
   await selectImageTool(chat);
   if(await chat.hasDraft()) throw inputBusy();
+  if(refs.length) await chat.attach(refs);
   const input = JSON.stringify(chat.site.input);
   await chat.cdp.eval(`[...document.querySelectorAll(${input})].find(e => e.offsetParent).focus()`);
   await chat.cdp.send('Input.insertText', { text: prompt });
@@ -75,7 +78,7 @@ export async function waitImage(chat, before, { timeout = 600, onChat } = {}) {
     if(limit) throw limit;
     if(r.text != text) (text = r.text), (since = Date.now());
     /* words and no picture for this long: a refusal, or a used up quota */
-    else if(text && r.replies > before && Date.now() - since > 60000) throw new SiteRefusal('not_accepted', `no image, the site answered: ${text.slice(0, 500)}`);
+    else if(text && r.replies > before && Date.now() - since > 60000) throw new SiteRefusal(/limit|quota|kontingent/i.test(text) ? 'rate_limit' : 'not_accepted', `no image, the site answered: ${text.slice(0, 500)}`, 3600);
   }
   throw new BridgeError('reply_timeout', `no image within ${timeout} s${url ? `, chat ${url}` : ''}`);
 }
@@ -99,6 +102,19 @@ export async function openEditor(chat) {
   await until(chat, button, 'the picture of the chat', 60);
   await press(chat, button);
   await until(chat, MORE, 'the image editor');
+  await newestVersion(chat);
+}
+
+/* a reopened editor shows the picture as the chat has it, edits made in it are its redo history which
+   loads a moment later. Goes to the last one */
+export async function newestVersion(chat, { wait = 5000, interval = 500 } = {}) {
+  const redo = () => chat.cdp.eval(`${tool('redo')}?.disabled === false`);
+  for(const end = Date.now() + wait; !(await redo()); await sleep(interval)) if(Date.now() >= end) return;
+  do {
+    const before = await chat.cdp.eval(PICTURE);
+    await press(chat, tool('redo'));
+    await waitEdit(chat, before, { timeout: 60, interval });
+  } while(await redo());
 }
 
 /* saves the editor's picture through the page's own download button into `dir`, returns the file name */
@@ -138,29 +154,57 @@ async function lasso(chat, [x, y, w, h]) {
   await drag('mouseReleased', corners[4]);
 }
 
-/* re-prompts the picture open in the editor, all of it or `region`, and waits for the new one */
-export async function edit(chat, prompt, { region = null, timeout = 600 } = {}) {
+/* puts reference pictures beside the editor's prompt, each one shows as a chip there */
+async function attachEditor(chat, refs) {
+  const chips = `document.querySelectorAll('mat-dialog-container .input-bar-reference-image-chip').length`;
+  const had = await chat.cdp.eval(chips);
+  const put = await chat.cdp.eval(`(() => { const i = document.querySelector('mat-dialog-container input[type=file]'); if(!i) return false;
+    const dt = new DataTransfer();
+    for(const f of ${JSON.stringify(refs)}) dt.items.add(new File([Uint8Array.from(atob(f.b64), c => c.charCodeAt(0))], f.name, { type: f.mime }));
+    i.files = dt.files;
+    for(const t of ['input', 'change']) i.dispatchEvent(new Event(t, { bubbles: true }));
+    return true; })()`);
+  if(!put) throw new BridgeError('page_changed', 'the editor has no file input for reference images');
+  await until(chat, `${chips} >= ${had + refs.length}`, 'the reference images in the editor', 90);
+}
+
+/* the source of the editor's picture once it is loaded, else empty */
+const PICTURE = `[...document.querySelectorAll('mat-dialog-container img.generated-image')].filter(i => i.complete && i.naturalWidth).map(i => i.src).join()`;
+
+/* waits until the editor shows another picture than `before` and keeps it, its loading-overlay elements
+   stay in the page after an edit and say nothing */
+export async function waitEdit(chat, before, { timeout = 600, interval = 3000 } = {}) {
+  let last = before;
+  for(const end = Date.now() + timeout * 1000; Date.now() < end; ) {
+    await sleep(interval);
+    const limit = await chat.limitNotice();
+    if(limit) throw limit;
+    const now = await chat.cdp.eval(PICTURE);
+    if(now && now != before && now == last) return;
+    last = now;
+  }
+  throw new BridgeError('reply_timeout', `no edited image within ${timeout} s`);
+}
+
+/* re-prompts the picture open in the editor, all of it or `region`, with the pictures `refs` beside the prompt,
+   and waits for the new one */
+export async function edit(chat, prompt, { region = null, refs = [], timeout = 600 } = {}) {
   await openEditor(chat);
   if(region) await lasso(chat, region);
   const field = `[...document.querySelectorAll('mat-dialog-container textarea[data-test-id=input-bar-text-input]')].find(e => e.getClientRects().length)`;
   await until(chat, field, 'the prompt field of the editor');
-  await chat.cdp.eval(`(${field}).focus()`);
+  if(refs.length) await attachEditor(chat, refs);
+  /* selected, so that a left over draft of this tab is replaced */
+  await chat.cdp.eval(`(e => { e.focus(); e.select(); })(${field})`);
   await chat.cdp.send('Input.insertText', { text: prompt });
   await sleep(1000);
   if((await chat.cdp.eval(`(${field}).value`)).replace(/\s+/g, '') != prompt.replace(/\s+/g, '')) throw new SiteRefusal('not_accepted', 'the editor does not hold the whole prompt, nothing sent');
-  const state = `(() => [[...document.querySelectorAll('mat-dialog-container img')].map(i => i.src).join(), ${tool('undo')}?.disabled === false, document.querySelectorAll('model-response').length].join(' '))()`;
-  const before = await chat.cdp.eval(state);
+  const before = await chat.cdp.eval(PICTURE);
   const send = `(() => { let e = ${field}; for(let i = 0; i < 6 && e; i++, e = e.parentElement) { const b = e.querySelector('mat-icon[data-mat-icon-name=arrow_upward]')?.closest('button'); if(b) return b; } })()`;
   await until(chat, `${send}?.disabled === false`, 'the send button of the editor', 10);
   await chat.cdp.eval(`${send}.click()`);
-  log('image', 'edit sent', { chars: prompt.length, region: region?.join() });
-  for(const end = Date.now() + timeout * 1000; Date.now() < end; ) {
-    await sleep(3000);
-    const limit = await chat.limitNotice();
-    if(limit) throw limit;
-    if((await chat.cdp.eval(state)) != before && !(await chat.cdp.eval(`!!document.querySelector('loading-overlay')?.getClientRects().length`))) return sleep(3000);
-  }
-  throw new BridgeError('reply_timeout', `no edited image within ${timeout} s`);
+  log('image', 'edit sent', { chars: prompt.length, region: region?.join(), refs: refs.length });
+  return waitEdit(chat, before, { timeout });
 }
 
 /* OUT without its image extension */
@@ -182,6 +226,34 @@ export function readRecord(out) {
   return { path, record: JSON.parse(text) };
 }
 
+/* { mime, ext } by the first bytes, null if it is not a picture the page takes */
+export function imageType(buf) {
+  const b = new Uint8Array(buf, 0, Math.min(12, buf.byteLength));
+  const at = (i, s) => [...s].every((c, n) => b[i + n] == c.charCodeAt(0));
+  if(b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff) return { mime: 'image/jpeg', ext: '.jpeg' };
+  if(at(1, 'PNG') && b[0] == 0x89) return { mime: 'image/png', ext: '.png' };
+  if(at(0, 'RIFF') && at(8, 'WEBP')) return { mime: 'image/webp', ext: '.webp' };
+  return null;
+}
+
+/* reference files as { name, mime, b64 }, within the attachment limits */
+export function loadRefs(paths) {
+  if(paths.length > MAX_FILES) throw new Error(`${paths.length} reference images, at most ${MAX_FILES}`);
+  let bytes = 0;
+  return paths.map(path => {
+    const buf = readBytes(path),
+      type = buf && imageType(buf);
+    if(!type) throw new Error(`${path}: cannot read it as a jpeg, png or webp image`);
+    if((bytes += buf.byteLength) > MAX_BYTES) throw new Error(`reference images exceed ${MAX_BYTES >> 20} MB`);
+    return { name: path.slice(path.lastIndexOf('/') + 1), mime: type.mime, b64: toBase64(buf) };
+  });
+}
+
+/* a version's file as written; a relative one that is not there lies beside its record */
+export function versionFile(recordPath, file) {
+  return file[0] == '/' || exists(file) ? file : recordPath.slice(0, recordPath.lastIndexOf('/') + 1) + file.slice(file.lastIndexOf('/') + 1);
+}
+
 function writeRecord(path, record) {
   const f = open(path, 'w');
   if(!f) throw new Error(`cannot write ${path}`);
@@ -198,7 +270,7 @@ async function save(chat, base) {
   const file = freeName(base, b => exists(b + ext)) + ext;
   if(rename(`${dir}/${name}`, file)) throw new Error(`cannot move the download to ${file}`);
   remove(dir);
-  return file;
+  return realpath(file)[0];
 }
 
 async function goTo(chat, url) {
@@ -207,25 +279,44 @@ async function goTo(chat, url) {
   await chat.waitInput();
 }
 
+/* a new picture as BASE.<ext> with its record BASE.json. Returns { file, url } */
+export async function makeImage(chat, { base, prompt, refs = [], timeout }) {
+  const path = base + '.json',
+    record = { site: 'gemini', url: null, versions: [] };
+  /* claimed as soon as the chat has an address: a picture that fails to download is still known */
+  const onChat = url => {
+    writeRecord(path, Object.assign(record, { url, prompt }));
+    if(url) claim({ site: record.site, url, prompt, sidecar: path });
+  };
+  const made = await generate(chat, prompt, { refs, timeout, onChat });
+  onChat(made.url);
+  const file = await save(chat, base);
+  record.versions.push({ file, prompt, ...(refs.length ? { refs: refs.map(r => r.name) } : {}), date: new Date().toISOString() });
+  writeRecord(path, record);
+  keep({ site: record.site, url: made.url, sidecar: path, file, prompt, refs });
+  return { file, url: made.url };
+}
+
+/* the newest picture of a record's chat, re-prompted first when there is a `prompt`, saved as BASE.<ext> or the
+   next free name. Returns { file, url } */
+export async function reviseImage(chat, { path, record, base, prompt = null, region = null, refs = [], timeout }) {
+  claim({ site: record.site, url: record.url, prompt: record.prompt, sidecar: exists(path) ? path : null });
+  await goTo(chat, record.url);
+  if(prompt !== null) await edit(chat, prompt, { region, refs, timeout });
+  const file = await save(chat, base);
+  record.versions.push({ file, date: new Date().toISOString(), ...(prompt !== null ? { prompt, region, ...(refs.length ? { refs: refs.map(r => r.name) } : {}) } : {}) });
+  writeRecord(path, record);
+  keep({ site: record.site, url: record.url, sidecar: path, file, prompt, region, refs: prompt !== null ? refs : [] });
+  return { file, url: record.url };
+}
+
 /* the three commands: `chat` is a fresh tab on the site. Each returns the file written */
-export async function imageCommand(chat, cmd, { prompt, out, region, timeout }) {
+export async function imageCommand(chat, cmd, { prompt, out, region, refs, timeout }) {
   if(cmd == 'image') {
     const base = freeName(stem(out), b => taken(b) || exists(b + '.json'));
-    const record = { site: 'gemini', url: null, versions: [] };
-    const made = await generate(chat, prompt, { timeout, onChat: url => writeRecord(base + '.json', Object.assign(record, { url, prompt })) });
-    writeRecord(base + '.json', Object.assign(record, { url: made.url, prompt }));
-    const file = await save(chat, base);
-    record.versions.push({ file, prompt, date: new Date().toISOString() });
-    writeRecord(base + '.json', record);
-    return file;
+    return (await makeImage(chat, { base, prompt, refs, timeout })).file;
   }
-  const { path, record } = readRecord(out);
-  await goTo(chat, record.url);
-  if(cmd == 'image-edit') await edit(chat, prompt, { region, timeout });
-  const file = await save(chat, stem(out));
-  record.versions.push({ file, date: new Date().toISOString(), ...(cmd == 'image-edit' ? { prompt, region } : {}) });
-  writeRecord(path, record);
-  return file;
+  return (await reviseImage(chat, { ...readRecord(out), base: stem(out), prompt: cmd == 'image-edit' ? prompt : null, region, refs, timeout })).file;
 }
 
 /* "X,Y,W,H" in fractions of the picture */
@@ -235,22 +326,25 @@ export function parseRegion(text) {
   return r;
 }
 
-/* what a command line asks for: { cmd, promptFile, out, region }, `words` without the options */
-export function imageRequest([cmd, ...args], region = null) {
+/* what a command line asks for: { cmd, promptFile, out, region, refs }, `words` without the options,
+   `ref` a comma list of files */
+export function imageRequest([cmd, ...args], region = null, ref = null) {
   const takes = { image: 2, 'image-get': 1, 'image-edit': 2 }[cmd];
   if(!takes) throw new Error(`unknown command ${cmd}`);
   if(args.length != takes) throw new Error(`usage: ${cmd} ${takes == 2 ? 'PROMPT-FILE ' : ''}OUT`);
   if(region && cmd != 'image-edit') throw new Error('--region is for image-edit');
-  return { cmd, promptFile: takes == 2 ? args[0] : null, out: args[takes - 1], region: region ? parseRegion(region) : null };
+  if(ref && takes < 2) throw new Error('--ref is for image and image-edit');
+  return { cmd, promptFile: takes == 2 ? args[0] : null, out: args[takes - 1], region: region ? parseRegion(region) : null, refs: ref ? ref.split(',').filter(Boolean) : [] };
 }
 
 /* the command line's image commands, in this process and a tab of its own: a running serve has no part in them.
    Prints the file written; the tab stays open after a failure, to be looked at */
 export async function runImageCommand(o, bridge, site) {
-  const { cmd, promptFile, out, region } = imageRequest(o.rest, o.region);
+  const { cmd, promptFile, out, region, refs } = imageRequest(o.rest, o.region, o.ref);
   const prompt = promptFile === null ? null : loadFile(promptFile)?.trim();
   if(promptFile !== null && !prompt) throw new Error(`cannot read a prompt from ${promptFile}`);
+  const loaded = loadRefs(refs);
   const tab = await openTab(bridge, site);
-  console.log(await imageCommand(tab.chat, cmd, { prompt, out, region, timeout: o.given.has('timeout') ? o.timeout : 600 }));
+  console.log(await imageCommand(tab.chat, cmd, { prompt, out, region, refs: loaded, timeout: o.given.has('timeout') ? o.timeout : 600 }));
   await tab.close();
 }

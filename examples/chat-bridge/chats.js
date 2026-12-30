@@ -3,6 +3,7 @@
  * chats". Imports only chat-name.js; takes any CDP session with send(method, params) and eval(expression).
  */
 import { chatId, idIn, newId } from './chat-name.js';
+import { holdsImages } from './image-store.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -268,11 +269,14 @@ export class Chats {
     return r.ok ? { ok: true, id, title } : r;
   }
 
-  /** delete chat `ref`; only a chat with a designator in its title unless `force` */
+  /** delete chat `ref`; only a chat with a designator in its title unless `force`, and never one that holds
+      a generated image */
   async delete(ref, { force = false } = {}) {
     const c = await this.#poll(() => this.find(ref), 40);
     if(!c) return { ok: false, why: `no chat "${ref}" in the sidebar` };
     if(!c.designator && !force) return { ok: false, why: 'the chat has no designator (not made by the bridge); pass { force: true } to delete it' };
+
+    if(holdsImages(c.id)) return { ok: false, why: 'the chat holds images the bridge made, it is never deleted' };
 
     const m = await this.#menu(c, this.item.delete);
     if(!m.ok) return m;

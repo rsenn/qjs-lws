@@ -23,7 +23,7 @@ Task -> files:
 - rename, delete, pin chats: chats.js, chat-name.js, test/test-chats.js
 - watching a chat (conversations API): watch.js, test-watch.js, doc/PLANNER.md
 - attachments: attachments.js, test-attachments.js
-- image generation and editing (gemini): images.js imageCommand(), generate(), download(), edit(); doc/IMAGES.md, test-images.js; a tab of its own: browser.js openTab()
+- image generation and editing (gemini): images.js imageCommand(), generate(), download(), edit(), waitEdit(), newestVersion(); the OpenAI image API: images-api.js imageApi(), test-images-api.js; the durable store and delete guard: image-store.js keep(), claim(), findRecord(), holdsImages(), test-image-store.js; doc/IMAGES.md, test-images.js; a tab of its own: browser.js openTab()
 - the bridge's browser: browser.js, test/browser.sh
 - logging: log.js, one line per event, off until --verbose/--log: doc/LOGGING.md
 - the client's HTTP traffic in the log: http-log.js httpLogged(), logChunk() (called in chat-bridge.js completions, emit)
@@ -42,6 +42,8 @@ watch.js 116 - journal of a watched chat, turns with ids
 browser.js 85 - start or reuse the own Chrome
 attachments.js 67 - file parts of OpenAI messages
 images.js 260 - image tool and image editor of the gemini page, the image commands
+images-api.js 180 - /v1/images and the gemini-image chat model
+image-store.js 150 - own copies and records of every generated image
 history.js 54 - does a tab already hold a request
 chat-name.js 25 - designator of a chat in the sidebar
 tabs.js 84 - which tab has which session\'s chat

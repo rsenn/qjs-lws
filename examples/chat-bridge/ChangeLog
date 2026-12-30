@@ -1,5 +1,24 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* images.js (generate, edit, attachEditor): reference images for a new
+	picture and for a whole or region edit; option --ref.
+	* images.js (waitEdit): an edit is done when the editor shows another
+	picture that stays, its loading-overlay elements never leave.
+	* images.js (newestVersion): a reopened editor has the edits in its redo
+	history, go to the last one before downloading or editing.
+	* images-api.js: New. /v1/images/generations, /v1/images/edits and the
+	chat model gemini-image.
+	* image-store.js: New. Own copy and record of every generated image
+	under ~/.local/share/chat-bridge/images, replaces the list in ~/.cache.
+	* chats.js (Chats.delete): never delete a chat that holds an image.
+	* http-log.js (httpLogged): the handler can read a body in any form,
+	image data is not logged.
+	* errors.js (json): moved here from chat-bridge.js.
+	* attachments.js (toBase64): exported.
+	* chat-bridge.js: only the wiring of the image API and --ref.
+	* test-images.js, doc/IMAGES.md: the above.
+	* test-images-api.js, test-image-store.js: New.
+
 	* images.js: New. The gemini image tool: generate, download through the
 	page's own button, re-prompt the whole image or a lassoed region.
 	* images.js (imageRequest, runImageCommand): commands image, image-get

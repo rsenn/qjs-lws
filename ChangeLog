@@ -1,5 +1,7 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS: body-formdata-not-encoded, headers-copy-empty.
+
 	* CLAUDE.md: code is moved out of chat-bridge.js into existing files
 	when that is cheap, with the phalanx tools named for it.
 

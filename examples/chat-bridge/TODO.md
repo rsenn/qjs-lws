@@ -2,10 +2,10 @@
 
 ## Open threads (2026-12-28)
 
-- [ ] gemini images (doc/IMAGES.md, images.js; 2026-12-30, for paco-paco). Done: image, image-get, image-edit;
-  generate and download run live. Open: send a real edit (whole and --region; only dry-run up to the send
-  button, how the new version shows up is a guess); attach a style reference to `image` (--ref FILE, through
-  Chat.attach(), needed for the other cockpit prompts).
+- [x] gemini images (doc/IMAGES.md, images.js, images-api.js, image-store.js; 2026-12-30, for paco-paco):
+  generation and whole and region edits with reference images verified live, OpenAI Images API, own store,
+  chats with images are never deleted. Left: the prompt of an edit whose download failed is not recorded;
+  phalanx does not yet show or save the linked picture.
 - [x] one running bridge (doc/DESIGN.md "One running bridge"): test/instance.sh.
 - [x] chat=new starts a session over (requested by phalanx-y): d5d7609, live.
 

@@ -1,0 +1,238 @@
+/**
+ * images-api: gemini's image tool behind the OpenAI API - /v1/images/generations, /v1/images/edits and the chat
+ * model "gemini-image". See doc/IMAGES.md, "OpenAI API (serve)".
+ */
+import { MAX_BYTES, MAX_FILES, loadAttachments, parseDataUrl, toBase64 } from './attachments.js';
+import { BridgeError, SiteRefusal, failure, json } from './errors.js';
+import { imageType, makeImage, reviseImage } from './images.js';
+import { findRecord, imageDir, makeDirs, readBytes } from './image-store.js';
+import { openTab } from './browser.js';
+import { log } from './log.js';
+import { setTimeout } from 'os';
+
+export const IMAGE_MODEL = 'gemini-image';
+
+const FILE_PATH = '/images/files/';
+const FILE_NAME = /^img-[\w-]+\.(jpeg|jpg|png|webp)$/;
+/* a file url of an earlier answer, as a conversation carries it */
+const FILE_LINK = /\/v1\/images\/files\/(img-[\w-]+\.(?:jpeg|jpg|png|webp))/;
+
+/* a request this bridge does not do */
+export class BadRequest extends Error {
+  constructor(message, code = 'invalid_request') {
+    super(message);
+    this.code = code;
+  }
+}
+
+export const bytesOf = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+
+/* the box of the see-through pixels of RGBA `data` as [x, y, w, h] fractions, null if there is none. Runs in the
+   page as well, so it stands for itself */
+export function alphaBox(data, width, height) {
+  let x0 = width,
+    y0 = height,
+    x1 = -1,
+    y1 = -1;
+  for(let y = 0; y < height; y++)
+    for(let x = 0; x < width; x++)
+      if(data[(y * width + x) * 4 + 3] < 128) {
+        if(x < x0) x0 = x;
+        if(x > x1) x1 = x;
+        if(y < y0) y0 = y;
+        if(y > y1) y1 = y;
+      }
+  if(x1 < 0) return null;
+  return [x0 / width, y0 / height, (x1 + 1 - x0) / width, (y1 + 1 - y0) / height];
+}
+
+/* one input picture, a data URL (also as { url } or { image_url }) */
+function picture(v, n) {
+  const d = parseDataUrl(typeof v == 'string' ? v : (v?.url ?? v?.image_url?.url ?? v?.image_url));
+  if(!d) throw new BadRequest(`image ${n}: want a base64 data: URL`);
+  return d;
+}
+
+/* checks one input picture by its content and names it */
+function checked({ b64 }, n) {
+  const type = imageType(bytesOf(b64));
+  if(!type) throw new BadRequest(`image ${n}: not a jpeg, png or webp image`);
+  return { name: `image${n}${type.ext}`, mime: type.mime, b64 };
+}
+
+/* the fields of a generations or edits request -> { prompt, format, image (to edit), refs, mask } */
+export function imageParams(kind, { model, prompt, n, response_format, images = [], mask = null }) {
+  if(model && model != IMAGE_MODEL) throw new BadRequest(`unknown image model "${model}", this bridge has ${IMAGE_MODEL}`, 'model_not_found');
+  if(typeof prompt != 'string' || !prompt.trim()) throw new BadRequest('prompt is missing');
+  if(n != null && Number(n) != 1) throw new BadRequest('n: one image per request');
+  const format = response_format ?? 'b64_json';
+  if(format != 'b64_json' && format != 'url') throw new BadRequest('response_format: b64_json or url');
+  if(images.length > MAX_FILES) throw new BadRequest(`at most ${MAX_FILES} images`);
+  if(images.reduce((sum, i) => sum + (i.b64.length * 3) / 4, 0) > MAX_BYTES) throw new BadRequest(`images exceed ${MAX_BYTES >> 20} MB`);
+  const all = images.map((i, k) => checked(i, k + 1));
+  if(kind == 'generations') {
+    if(mask) throw new BadRequest('mask is for /images/edits');
+    return { prompt: prompt.trim(), format, image: null, refs: all, mask: null };
+  }
+  if(!all.length) throw new BadRequest('image is missing');
+  return { prompt: prompt.trim(), format, image: all[0], refs: all.slice(1), mask: mask ? mask.b64 : null };
+}
+
+async function readFields(req) {
+  if(!/^multipart\/form-data/i.test(req.headers.get('content-type') ?? '')) {
+    const body = await req.json().catch(() => null);
+    if(!body) throw new BadRequest('the body is neither JSON nor multipart/form-data');
+    const images = [body.image ?? body.images ?? []].flat().map((v, k) => picture(v, k + 1));
+    return { ...body, images, mask: body.mask ? picture(body.mask, 'mask') : null };
+  }
+  const form = await req.formData();
+  const file = async v => (typeof v == 'string' ? picture(v, 'field') : { b64: toBase64(await v.arrayBuffer()) });
+  const images = [];
+  for(const v of [...form.getAll('image'), ...form.getAll('image[]')]) images.push(await file(v));
+  const mask = form.get('mask');
+  const text = name => form.get(name) ?? undefined;
+  return { model: text('model'), prompt: text('prompt'), n: text('n'), response_format: text('response_format'), images, mask: mask ? await file(mask) : null };
+}
+
+/* what a conversation asks: the last user message is the prompt, its pictures are references, `previous` names
+   the picture of the last answer that had one */
+export function chatParams(messages) {
+  const user = messages.filter(m => m.role == 'user').at(-1);
+  const prompt = (Array.isArray(user?.content) ? user.content.filter(p => p.type == 'text').map(p => p.text).join('\n') : (user?.content ?? '')).trim();
+  if(!prompt) throw new BadRequest('the last user message has no text to use as prompt');
+  let previous = null;
+  for(const m of messages)
+    if(m.role == 'assistant') previous = FILE_LINK.exec(typeof m.content == 'string' ? m.content : JSON.stringify(m.content ?? ''))?.[1] ?? previous;
+  return { prompt, user, previous };
+}
+
+/* the region a mask PNG marks, decoded by the page */
+async function maskRegion(chat, b64) {
+  await chat.waitInput();
+  const box = await chat.cdp.eval(`(async () => { const bytes = Uint8Array.from(atob(${JSON.stringify(b64)}), c => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bytes]));
+    const g = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
+    g.drawImage(bmp, 0, 0);
+    return (${alphaBox})(g.getImageData(0, 0, bmp.width, bmp.height).data, bmp.width, bmp.height); })()`);
+  if(!box) throw new BadRequest('mask has no transparent pixel, nothing marks the region to edit');
+  return box;
+}
+
+/* the error as a response of the OpenAI shape */
+export function errorResponse(e) {
+  if(e instanceof BadRequest) return json({ error: { message: e.message, type: 'invalid_request_error', code: e.code } }, 400);
+  const f = failure(e, { chat: e.tab, ref: e.ref });
+  return json(f.body, f.status, f.retry ? { 'retry-after': String(Math.ceil(f.retry)) } : {});
+}
+
+/* the routes for serve: `site` is the gemini entry, null when it is switched off. `deps` is for tests */
+export function imageApi(bridge, site, deps = {}) {
+  const { open = () => openTab(bridge, site), make = makeImage, revise = reviseImage, dir = imageDir(), timeout = 600 } = deps;
+  let queue = Promise.resolve(),
+    count = 0;
+
+  /* one image job at a time, the page has one quota and one editor per chat */
+  const exclusive = job => {
+    const done = queue.then(job);
+    queue = done.catch(() => {});
+    return done;
+  };
+
+  /* runs one request on the page, returns the name of the file in `dir` */
+  const run = ({ prompt, image = null, refs = [], mask = null }) =>
+    exclusive(async () => {
+      const known = image ? findRecord(bytesOf(image.b64), dir) : null;
+      if(mask && !known) throw new BadRequest('a mask needs the newest version of an image this bridge made, the page can mark a region only in the chat that made the image', 'mask_not_supported');
+      const pictures = image && !known ? [image, ...refs] : refs;
+      if(pictures.length > MAX_FILES) throw new BadRequest(`at most ${MAX_FILES} images`);
+      makeDirs(dir);
+      const base = `${dir}/img-${Date.now()}-${++count}`;
+      const tab = await open();
+      try {
+        const region = mask ? await maskRegion(tab.chat, mask) : null;
+        const { file } = known ? await revise(tab.chat, { ...known, base, prompt, region, refs: pictures, timeout }) : await make(tab.chat, { base, prompt, refs: pictures, timeout });
+        return file.slice(file.lastIndexOf('/') + 1);
+      } catch(e) {
+        if(!(e instanceof BadRequest)) Object.assign(e, { tab: tab.chat, ref: known ? { url: known.record.url } : undefined });
+        log('image', 'failed', { error: e.message });
+        throw e;
+      } finally {
+        await tab.close().catch(() => {});
+      }
+    });
+
+  const link = (req, name) => `${new URL(req.url).origin}/v1${FILE_PATH}${name}`;
+
+  async function images(req, kind) {
+    const p = imageParams(kind, await readFields(req));
+    const name = await run(p);
+    const data = p.format == 'url' ? { url: link(req, name) } : { b64_json: toBase64(readBytes(`${dir}/${name}`)) };
+    return json({ created: Math.floor(Date.now() / 1000), data: [data] });
+  }
+
+  async function completion(req, body) {
+    const { prompt, user, previous } = chatParams(body.messages ?? []);
+    const refs = (await loadAttachments([user]).catch(e => Promise.reject(new BadRequest(e.message, e.code)))).map(checked);
+    const before = previous && readBytes(`${dir}/${previous}`);
+    const image = before ? checked({ b64: toBase64(before) }, 0) : null;
+    const answer = async () => `![image](${link(req, await run({ prompt, image, refs }))})`;
+    const head = { id: `chatcmpl-img-${Date.now()}`, created: Math.floor(Date.now() / 1000), model: IMAGE_MODEL };
+    const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+
+    if(!body.stream) return json({ ...head, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: await answer() }, finish_reason: 'stop' }], usage });
+
+    const chunk = (delta, finish_reason = null) => `data: ${JSON.stringify({ ...head, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+    return new Response(
+      new ReadableStream({
+        async start(c) {
+          let open = true;
+          const emit = text => {
+            try {
+              c.enqueue(text);
+            } catch(e) {
+              open = false;
+            }
+          };
+          /* a picture takes minutes: comment lines keep the connection from looking dead */
+          const ping = () => open && (emit(': wait\n\n'), setTimeout(ping, 15000));
+          emit(chunk({ role: 'assistant' }));
+          setTimeout(ping, 15000);
+          try {
+            emit(chunk({ content: await answer() }) + chunk({}, 'stop') + 'data: [DONE]\n\n');
+          } catch(e) {
+            emit(`data: ${await errorResponse(e).text()}\n\n`);
+          }
+          open = false;
+          try {
+            c.close();
+          } catch(e) {}
+        },
+      }),
+      { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } },
+    );
+  }
+
+  function file(name) {
+    const buf = FILE_NAME.test(name) ? readBytes(`${dir}/${name}`) : null;
+    if(!buf) return json({ error: { message: 'not found' } }, 404);
+    return new Response(buf, { headers: { 'content-type': imageType(buf)?.mime ?? 'application/octet-stream' } });
+  }
+
+  /* the response if the request is for images, else null and its body is still unread */
+  async function route(req, path) {
+    if(!site) return null;
+    try {
+      if(path.startsWith(FILE_PATH) && req.method == 'GET') return file(path.slice(FILE_PATH.length));
+      if(req.method != 'POST') return null;
+      if(path == '/images/generations') return await images(req, 'generations');
+      if(path == '/images/edits') return await images(req, 'edits');
+      if(path != '/chat/completions') return null;
+      const body = await req.clone().json().catch(() => null);
+      return body?.model == IMAGE_MODEL ? await completion(req, body) : null;
+    } catch(e) {
+      return errorResponse(e);
+    }
+  }
+
+  return { route, models: site ? [{ id: IMAGE_MODEL, object: 'model', owned_by: 'chat-bridge', capabilities: { vision: true, tools: false } }] : [] };
+}

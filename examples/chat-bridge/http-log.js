@@ -7,6 +7,21 @@ const BORING = /^(accept|accept-encoding|authorization|cache-control|connection|
 
 let requests = 0;
 
+/* pictures sent as base64 are not text to read */
+const short = text => text.replace(/(data:[^;"]*;base64,|"b64_json":\s*")[A-Za-z0-9+/=]{200,}/g, '$1...');
+
+/* the body of a request can be read once: read here as bytes, and every reader of the handler parses those */
+async function replayBody(req) {
+  const bytes = await req.arrayBuffer(),
+    { method, url } = req,
+    /* a plain object: Headers copies nothing from these (BUGS headers-copy-empty) */
+    headers = Object.fromEntries(req.headers);
+  const copy = () => new Request(url, { method, headers, body: bytes });
+  for(const name of ['arrayBuffer', 'bytes', 'text', 'json', 'formData', 'blob']) req[name] = () => copy()[name]();
+  req.clone = copy;
+  return bytes;
+}
+
 const parse = text => {
   try {
     return JSON.parse(text);
@@ -70,30 +85,29 @@ export function httpLogged(handler) {
     const id = (req.logId = ++requests),
       t0 = Date.now(),
       url = new URL(req.url);
-    let body;
+    let body, length;
 
     if(req.method != 'GET' && req.method != 'HEAD') {
       try {
-        body = await req.text();
+        length = (await replayBody(req)).byteLength;
+        /* a form carries files as they are: only its size is logged */
+        if(!/^multipart\//i.test(req.headers.get('content-type') ?? '')) body = short(await req.text());
       } catch(e) {
         body = undefined;
       }
-
-      /* the body can be read once, the handler parses this copy */
-      req.text = async () => body;
-      req.json = async () => JSON.parse(body);
     }
 
     const fields = {};
     for(const [k, v] of req.headers) if(!BORING.test(k)) fields[k == 'x-session-name' ? 'session' : k] = SECRET.test(k) ? '***' : v;
-    const size = body ? ` ${req.headers.get('content-length') ?? body.length}B` : '';
+    const size = length ? ` ${length}B` : '';
 
     log('http', `#${id} > ${req.method} ${url.pathname + url.search}${size}`, fields, bodyLines(body));
 
     const res = await handler(req),
-      stream = /event-stream/.test(res.headers.get('content-type') ?? '');
+      /* a stream is logged by its writer, a picture not at all */
+      skip = /event-stream|^image\//.test(res.headers.get('content-type') ?? '');
 
-    log('http', `#${id} < ${res.status} ${Date.now() - t0}ms`, {}, stream ? [] : bodyLines(await res.clone().text()));
+    log('http', `#${id} < ${res.status} ${Date.now() - t0}ms`, {}, skip ? [] : bodyLines(short(await res.clone().text())));
     return res;
   };
 }

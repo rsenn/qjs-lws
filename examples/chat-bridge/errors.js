@@ -63,3 +63,6 @@ export function failure(e, ctx = {}) {
   const error = { message: e.message, type: d.type ?? 'api_error', code, param: null, phase, prompt_sent: sent, ...(e.retry ? { retry_after: Math.ceil(e.retry) } : {}), chat: ctx.ref ?? null, ...(e.turns ? { turns: e.turns } : {}) };
   return { status: d.status, retry: e.retry, body: { error } };
 }
+
+/* a JSON response */
+export const json = (o, status = 200, headers = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...headers } });

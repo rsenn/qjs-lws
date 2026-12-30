@@ -51,6 +51,7 @@ import { ReadableStream } from '../../lib/lws/streams.js';
 import { URL } from '../../lib/lws/url.js';
 import { ownBrowser, profilePid } from './browser.js';
 import { runImageCommand } from './images.js';
+import { imageApi } from './images-api.js';
 import { extractCalls, fileTools } from './tool-calls.js';
 import { formatCall, line, strip } from './history.js';
 import { accountOf, chatId, newId, titleFor } from './chat-name.js';
@@ -63,7 +64,7 @@ import { restart } from './restart.js';
 import { buildTime, saveServe, savedPort, call, running, sameBrowser } from './instance.js';
 import { setTimeout, signal, SIGINT, SIGTERM, SIGUSR1, mkdir, remove, rename } from 'os';
 import { getenv, exit, loadFile, open as fopen, err } from 'std';
-import { SiteRefusal, BridgeError, inputBusy, unreachable, failure } from './errors.js';
+import { SiteRefusal, BridgeError, inputBusy, unreachable, failure, json } from './errors.js';
 import { CDP } from './cdp.js';
 import { LOGIN_RE, sleep, Chat } from './chat.js';
 
@@ -1391,7 +1392,6 @@ class Bridge {
   }
 }
 
-const json = (o, status = 200, headers = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...headers } });
 
 /* the OpenAI error shape for a refusing site; clients read the status, `code` and Retry-After */
 function refusalResponse(err, retry = err.retry, extra = {}) {
@@ -2300,6 +2300,7 @@ Commands:
   image-get OUT            save the newest picture of the chat recorded in OUT.json again
   image-edit PROMPT-FILE OUT
                            re-prompt that picture, with --region X,Y,W,H (0..1) only a part of it
+                           --ref FILE[,FILE] puts style reference pictures beside the prompt (image, image-edit)
   status                   state of the running serve, as JSON
   restart                  the running serve starts again (same PID and port) once the replies in flight are done
   list                     list the browser's tabs: site, url, title
@@ -2346,7 +2347,7 @@ Environment:
 `;
 
 function parseArgs(argv) {
-  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, id: null, url: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, ndjson: false, clock: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, region: null, rest: [], given: new Set() };
+  const o = { maxReplay: 60000, port: 9222, host: '127.0.0.1', listen: 8089, max: 3, idle: 2.5, timeout: 180, site: null, id: null, url: null, allowPaid: getenv('CHAT_BRIDGE_ALLOW_PAID') == '1', newTabs: false, ndjson: false, clock: null, attach: false, profile: getenv('CHAT_BRIDGE_PROFILE') || `${getenv('HOME')}/.chat-bridge-profile`, region: null, ref: null, rest: [], given: new Set() };
   const num = new Set(['port', 'listen', 'max', 'idle', 'timeout', 'maxReplay']);
   for(let i = 0; i < argv.length; i++) {
     if(argv[i] == '--help' || argv[i] == '-h') {
@@ -2468,6 +2469,7 @@ async function main() {
       console.log(`chat-bridge: no log: ${e.message}`);
     }
     const handle = completions(bridge);
+    const images = imageApi(bridge, ACTIVE.gemini);
     const started = new Date().toISOString();
     let restarting = false,
       pending = 0;
@@ -2510,7 +2512,7 @@ async function main() {
         fetch: httpLogged(async req => {
           const url = new URL(req.url);
           const path = url.pathname.replace(/^\/v1/, '');
-          if(path == '/models') return json({ object: 'list', data: bridge.models() });
+          if(path == '/models') return json({ object: 'list', data: [...bridge.models(), ...images.models] });
           if(path == '/chats') return listChats(bridge, url.searchParams.get('model'));
           if(path == '/conversations' || path.startsWith('/conversations/')) return conversations(bridge, req, url);
           if(path == '/usage') return json(bridge.usage());
@@ -2518,11 +2520,11 @@ async function main() {
           if(path == '/quota-forecast') return json(bridge.forecast());
           if(path == '/tabs') return json({ object: 'list', data: tabTable(loadTabs(TABS_DIR)) });
           if(path == '/health') return json({ status: 'ok', source: 'chat-bridge', ready: bridge.providers().providers.filter(p => p.status == 'healthy').length, browser: bridge.browserStatus() });
-          if(path == '/chat/completions' && req.method == 'POST') {
+          if((path == '/chat/completions' && req.method == 'POST') || path.startsWith('/images/')) {
             if(restarting) return new Response(JSON.stringify({ error: { message: 'chat-bridge is restarting', type: 'api_error', code: 'restarting', retry_after: 2 } }), { status: 503, headers: { 'content-type': 'application/json', 'retry-after': '2' } });
             pending++;
             try {
-              return await handle(req);
+              return (await images.route(req, path)) ?? (path == '/chat/completions' ? await handle(req) : json({ error: { message: 'not found' } }, 404));
             } finally {
               pending--;
             }
