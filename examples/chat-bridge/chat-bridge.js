@@ -2520,7 +2520,7 @@ async function main() {
           if(path == '/quota-forecast') return json(bridge.forecast());
           if(path == '/tabs') return json({ object: 'list', data: tabTable(loadTabs(TABS_DIR)) });
           if(path == '/health') return json({ status: 'ok', source: 'chat-bridge', ready: bridge.providers().providers.filter(p => p.status == 'healthy').length, browser: bridge.browserStatus() });
-          if((path == '/chat/completions' && req.method == 'POST') || path.startsWith('/images/')) {
+          if((path == '/chat/completions' && req.method == 'POST') || path == '/images' || path.startsWith('/images/')) {
             if(restarting) return new Response(JSON.stringify({ error: { message: 'chat-bridge is restarting', type: 'api_error', code: 'restarting', retry_after: 2 } }), { status: 503, headers: { 'content-type': 'application/json', 'retry-after': '2' } });
             pending++;
             try {

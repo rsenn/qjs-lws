@@ -4,8 +4,12 @@
 
 - [x] gemini images (doc/IMAGES.md, images.js, images-api.js, image-store.js; 2026-12-30, for paco-paco):
   generation and whole and region edits with reference images verified live, OpenAI Images API, own store,
-  chats with images are never deleted. Left: the prompt of an edit whose download failed is not recorded;
-  phalanx does not yet show or save the linked picture.
+  chats with images are never deleted.
+- [x] image journal, query API and surgical edits (doc/IMAGES.md "Journal, queries and surgical edits";
+  2026-12-30): tested against mocks, compositing checked in the browser on stored pictures. Left: no live
+  surgical or composite edit yet (quota, ask the user first); whether the editor can edit an older version
+  after undo is unverified, a region edit of it is refused; phalanx commands for list, download and refine
+  were requested from the phalanx session.
 - [x] one running bridge (doc/DESIGN.md "One running bridge"): test/instance.sh.
 - [x] chat=new starts a session over (requested by phalanx-y): d5d7609, live.
 

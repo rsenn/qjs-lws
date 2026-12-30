@@ -73,3 +73,34 @@ The model is `gemini-image`. It follows the OpenAI Images API, so any client of 
   edits the picture of the last answer that had one. System messages and tools are ignored.
 - One image job at a time; the quota is the site's, a refusal is a 429 as for chats. A request is never
   sent to the page twice.
+
+## Journal, queries and surgical edits (decided 2026-12-30)
+
+An image is its chat (id = chat id); its versions are numbered from 1, each with its parent.
+
+Journal: one `ops/<op>.json` in the store per operation (`generate`, `edit`, `region-edit`, `refetch`),
+written before anything is done on the page, so a refusal or a failed download keeps its prompt: image,
+parent, prompt, region asked for, box lassoed (page pixels), mask and reference copies, status (`pending`,
+`sent` = quota spent, `done`, `failed`), error, version made, times. A version has parent, operation,
+width, height, sha256. Records from before the journal get parent, size and hash when read.
+
+Queries (serve), all GET under /v1:
+
+- `/images` (filters `since`, `until` ISO dates, `chat`, `q` in a prompt)
+- `/images/{id}`: versions and operations; `/images/{id}/versions/{n}`
+- `/images/{id}/versions/{n}/file` (`?composite=1`), `/images/{id}/versions/{n}/refs/{i}`
+- `/images/operations` (filter `status`), with those that never got a chat
+
+Surgical edits, `POST /v1/images/edits`:
+
+- `image_id` and optional `version` (default newest) name the image instead of its bytes; `image` entries
+  are then references. `region` "x,y,w,h" in fractions, or `mask`.
+- The page's editor starts from the newest version only. A whole edit of an older one attaches it to a new
+  chat (parent recorded). A region edit of an older one is refused, `version_not_editable`: whether the
+  editor takes an edit after undo is unverified.
+- `composite: true` (needs a region): the model may repaint outside the region, so the region of the result
+  is put onto the parent in the page and returned as PNG; every other pixel is the parent's. The raw result
+  is kept too. `changed_outside` is the fraction of outside pixels the model changed by more than 24 in a
+  channel. The next composite uses the parent's composite as its base. The editor itself keeps working on the
+  raw result.
+- Answers carry `id` and `version` beside `b64_json` or `url`.

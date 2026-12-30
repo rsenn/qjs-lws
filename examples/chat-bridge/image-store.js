@@ -4,6 +4,7 @@
  */
 import { getenv, loadFile, open, SEEK_END, SEEK_SET } from 'std';
 import { mkdir, readdir, realpath, stat } from 'os';
+import { imageSize, sha256 } from './image-journal.js';
 
 export const imageDir = () => `${getenv('XDG_DATA_HOME') || `${getenv('HOME') ?? '.'}/.local/share`}/chat-bridge/images`;
 
@@ -26,7 +27,7 @@ export function readBytes(path) {
   return buf;
 }
 
-function writeBytes(path, buf) {
+export function writeBytes(path, buf) {
   const f = open(path, 'wb');
   if(!f || f.write(buf, 0, buf.byteLength) != buf.byteLength) throw new Error(`cannot write ${path}`);
   f.close();
@@ -48,7 +49,7 @@ export const chatKey = ref =>
     .pop()
     .replace(/[^\w-]/g, '_');
 
-const entryDir = (key, dir) => `${dir}/owned/${key}`;
+export const entryDir = (key, dir) => `${dir}/owned/${key}`;
 
 export function loadEntry(ref, dir = imageDir()) {
   const text = chatKey(ref) && loadFile(`${entryDir(chatKey(ref), dir)}/record.json`);
@@ -76,8 +77,8 @@ export function claim({ site, url, prompt = null, sidecar = null }, dir = imageD
 }
 
 /* copies the picture `file` and its references [{ name, b64 }] into the chat's entry as its newest version.
-   The bytes of the newest one add nothing */
-export function keep({ site, url, sidecar, file, prompt = null, region = null, refs = [], date = new Date().toISOString() }, dir = imageDir()) {
+   The bytes of the newest one add nothing. `op` is the operation that made it */
+export function keep({ site, url, sidecar, file, prompt = null, region = null, refs = [], op = null, date = new Date().toISOString() }, dir = imageDir()) {
   const entry = claim({ site, url, prompt, sidecar }, dir),
     own = entryDir(chatKey(url), dir),
     buf = readBytes(file),
@@ -93,24 +94,44 @@ export function keep({ site, url, sidecar, file, prompt = null, region = null, r
     writeBytes(`${own}/${ref}`, Uint8Array.from(atob(r.b64), c => c.charCodeAt(0)).buffer);
     return ref;
   });
-  entry.versions.push({ file: name, ...(prompt !== null ? { prompt, region } : {}), ...(kept.length ? { refs: kept } : {}), date });
+  const kind = n == 1 ? 'generate' : prompt === null ? 'refetch' : region ? 'region-edit' : 'edit';
+  entry.versions.push({ file: name, parent: n - 1 || null, op: kind, ...(op ? { operation: op } : {}), ...(prompt !== null ? { prompt, region } : {}), ...(kept.length ? { refs: kept } : {}), sha256: sha256(buf), ...imageSize(buf), date });
   storeEntry(entry, dir);
   return entry;
 }
 
-/* the chat whose newest version holds these bytes, as { path, record } of the record to revise it by. The
-   record beside the caller's image if it is still there, else one inside the store */
+/* notes the composite of the newest version beside it, `png` its bytes */
+export function keepComposite(url, png, about, dir = imageDir()) {
+  const entry = loadEntry(url, dir),
+    n = entry.versions.length,
+    file = `v${n}.composite.png`;
+  writeBytes(`${entryDir(chatKey(url), dir)}/${file}`, png);
+  entry.versions[n - 1].composite = { file, ...about };
+  storeEntry(entry, dir);
+  return file;
+}
+
+/* the record to revise the entry's chat by: the one beside the caller's image if it is still there, else one
+   inside the store */
+export function recordOf(entry, dir = imageDir()) {
+  const own = entryDir(chatKey(entry.url), dir),
+    beside = entry.sidecar && loadFile(entry.sidecar);
+  if(beside) return { path: entry.sidecar, record: JSON.parse(beside) };
+  const versions = entry.versions.map(v => ({ ...v, file: `${own}/${v.file}` }));
+  return { path: `${own}/sidecar.json`, record: { site: entry.site, url: entry.url, prompt: entry.prompt, versions } };
+}
+
+/* the chat whose newest version, or its composite, holds these bytes, as { path, record } */
 export function findRecord(buf, dir = imageDir()) {
   for(const key of readdir(`${dir}/owned`)[0]) {
     if(key[0] == '.') continue;
     const entry = loadEntry(key, dir),
-      last = entry?.versions.at(-1),
-      newest = last && readBytes(`${entryDir(key, dir)}/${last.file}`);
-    if(!newest || !sameBytes(buf, newest)) continue;
-    const beside = entry.sidecar && loadFile(entry.sidecar);
-    if(beside) return { path: entry.sidecar, record: JSON.parse(beside) };
-    const versions = entry.versions.map(v => ({ ...v, file: `${entryDir(key, dir)}/${v.file}` }));
-    return { path: `${entryDir(key, dir)}/sidecar.json`, record: { site: entry.site, url: entry.url, prompt: entry.prompt, versions } };
+      last = entry?.versions.at(-1);
+    const same = name => {
+      const own = name && readBytes(`${entryDir(key, dir)}/${name}`);
+      return !!own && sameBytes(buf, own);
+    };
+    if(same(last?.file) || same(last?.composite?.file)) return recordOf(entry, dir);
   }
   return null;
 }

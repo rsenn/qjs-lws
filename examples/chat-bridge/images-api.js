@@ -5,7 +5,10 @@
 import { MAX_BYTES, MAX_FILES, loadAttachments, parseDataUrl, toBase64 } from './attachments.js';
 import { BridgeError, SiteRefusal, failure, json } from './errors.js';
 import { imageType, makeImage, reviseImage } from './images.js';
-import { findRecord, imageDir, makeDirs, readBytes } from './image-store.js';
+import { entryDir, findRecord, imageDir, keepComposite, loadEntry, makeDirs, readBytes, recordOf, writeBytes, chatKey } from './image-store.js';
+import { queryRoute } from './image-query.js';
+import { composite } from './image-composite.js';
+import { parseRegion } from './images.js';
 import { openTab } from './browser.js';
 import { log } from './log.js';
 import { setTimeout } from 'os';
@@ -13,9 +16,9 @@ import { setTimeout } from 'os';
 export const IMAGE_MODEL = 'gemini-image';
 
 const FILE_PATH = '/images/files/';
-const FILE_NAME = /^img-[\w-]+\.(jpeg|jpg|png|webp)$/;
+const FILE_NAME = /^img-[\w-]+(\.composite)?\.(jpeg|jpg|png|webp)$/;
 /* a file url of an earlier answer, as a conversation carries it */
-const FILE_LINK = /\/v1\/images\/files\/(img-[\w-]+\.(?:jpeg|jpg|png|webp))/;
+const FILE_LINK = /\/v1\/images\/files\/(img-[\w-]+(?:\.composite)?\.(?:jpeg|jpg|png|webp))/;
 
 /* a request this bridge does not do */
 export class BadRequest extends Error {
@@ -61,7 +64,7 @@ function checked({ b64 }, n) {
 }
 
 /* the fields of a generations or edits request -> { prompt, format, image (to edit), refs, mask } */
-export function imageParams(kind, { model, prompt, n, response_format, images = [], mask = null }) {
+export function imageParams(kind, { model, prompt, n, response_format, images = [], mask = null, image_id = null, version = null, region = null, composite = false }) {
   if(model && model != IMAGE_MODEL) throw new BadRequest(`unknown image model "${model}", this bridge has ${IMAGE_MODEL}`, 'model_not_found');
   if(typeof prompt != 'string' || !prompt.trim()) throw new BadRequest('prompt is missing');
   if(n != null && Number(n) != 1) throw new BadRequest('n: one image per request');
@@ -72,10 +75,23 @@ export function imageParams(kind, { model, prompt, n, response_format, images = 
   const all = images.map((i, k) => checked(i, k + 1));
   if(kind == 'generations') {
     if(mask) throw new BadRequest('mask is for /images/edits');
+    if(image_id || region) throw new BadRequest('image_id and region are for /images/edits');
     return { prompt: prompt.trim(), format, image: null, refs: all, mask: null };
   }
-  if(!all.length) throw new BadRequest('image is missing');
-  return { prompt: prompt.trim(), format, image: all[0], refs: all.slice(1), mask: mask ? mask.b64 : null };
+  if(!image_id && !all.length) throw new BadRequest('image is missing');
+  if(version != null && !(image_id && /^[1-9]\d*$/.test(String(version)))) throw new BadRequest('version: a number from 1, with image_id');
+  let box = null;
+  if(region != null) {
+    if(mask) throw new BadRequest('region or mask, not both');
+    try {
+      box = parseRegion(String(region));
+    } catch(e) {
+      throw new BadRequest('region: x,y,w,h in fractions 0..1 of the image');
+    }
+  }
+  const combine = composite === true || composite == 'true' || composite == '1';
+  if(combine && !box && !mask) throw new BadRequest('composite needs a region or a mask');
+  return { prompt: prompt.trim(), format, image: image_id ? null : all[0], refs: image_id ? all : all.slice(1), mask: mask ? mask.b64 : null, id: image_id, version: version == null ? null : Number(version), region: box, composite: combine };
 }
 
 async function readFields(req) {
@@ -91,7 +107,7 @@ async function readFields(req) {
   for(const v of [...form.getAll('image'), ...form.getAll('image[]')]) images.push(await file(v));
   const mask = form.get('mask');
   const text = name => form.get(name) ?? undefined;
-  return { model: text('model'), prompt: text('prompt'), n: text('n'), response_format: text('response_format'), images, mask: mask ? await file(mask) : null };
+  return { model: text('model'), prompt: text('prompt'), n: text('n'), response_format: text('response_format'), image_id: text('image_id'), version: text('version'), region: text('region'), composite: text('composite'), images, mask: mask ? await file(mask) : null };
 }
 
 /* what a conversation asks: the last user message is the prompt, its pictures are references, `previous` names
@@ -138,20 +154,57 @@ export function imageApi(bridge, site, deps = {}) {
     return done;
   };
 
-  /* runs one request on the page, returns the name of the file in `dir` */
-  const run = ({ prompt, image = null, refs = [], mask = null }) =>
-    exclusive(async () => {
+  /* what the request edits: { known } to revise in its chat, else { attach, from } for a new chat */
+  function target({ id, version, image, region, mask }) {
+    if(!id) {
       const known = image ? findRecord(bytesOf(image.b64), dir) : null;
-      if(mask && !known) throw new BadRequest('a mask needs the newest version of an image this bridge made, the page can mark a region only in the chat that made the image', 'mask_not_supported');
-      const pictures = image && !known ? [image, ...refs] : refs;
+      if((mask || region) && !known) throw new BadRequest('a region needs the newest version of an image this bridge made, the page can mark one only in the chat that made the image', 'mask_not_supported');
+      return { known, attach: known ? null : image };
+    }
+    const entry = loadEntry(id, dir);
+    const n = version ?? entry?.versions.length;
+    if(!entry || !entry.versions[n - 1]) throw new BadRequest(`no image ${id}${version ? ` version ${version}` : ''}`, 'image_not_found');
+    if(n == entry.versions.length) return { known: recordOf(entry, dir) };
+    if(mask || region) throw new BadRequest(`version ${n} is not the newest (${entry.versions.length}), the page's editor marks a region only in the newest one`, 'version_not_editable');
+    const b64 = toBase64(readBytes(`${entryDir(chatKey(id), dir)}/${entry.versions[n - 1].file}`));
+    return { known: null, attach: checked({ b64 }, 0), from: { image: chatKey(id), version: n } };
+  }
+
+  /* the region of the newest result put onto its parent, saved beside it and as `base`.composite.png */
+  async function combine(chat, url, region, base) {
+    const entry = loadEntry(url, dir),
+      [parent, made] = entry.versions.slice(-2),
+      read = name => toBase64(readBytes(`${entryDir(chatKey(url), dir)}/${name}`));
+    const r = await composite(chat, read(parent.composite?.file ?? parent.file), read(made.file), region);
+    const png = bytesOf(r.b64),
+      about = { region, changed_outside: r.changed_outside, scaled: r.scaled };
+    keepComposite(url, png, about, dir);
+    writeBytes(`${base}.composite.png`, png);
+    return { file: `${base}.composite.png`, about };
+  }
+
+  /* runs one request on the page, returns { name (file in `dir`), id, version, composite } */
+  const run = p =>
+    exclusive(async () => {
+      const { prompt, mask = null } = p;
+      let { refs = [], region = null } = p;
+      const { known = null, attach = null, from = null } = target(p);
+      const pictures = attach ? [attach, ...refs] : refs;
       if(pictures.length > MAX_FILES) throw new BadRequest(`at most ${MAX_FILES} images`);
       makeDirs(dir);
       const base = `${dir}/img-${Date.now()}-${++count}`;
       const tab = await open();
       try {
-        const region = mask ? await maskRegion(tab.chat, mask) : null;
-        const { file } = known ? await revise(tab.chat, { ...known, base, prompt, region, refs: pictures, timeout }) : await make(tab.chat, { base, prompt, refs: pictures, timeout });
-        return file.slice(file.lastIndexOf('/') + 1);
+        if(mask) region = await maskRegion(tab.chat, mask);
+        const made = known ? await revise(tab.chat, { ...known, base, prompt, region, refs: pictures, timeout, mask }) : await make(tab.chat, { base, prompt, refs: pictures, timeout, from });
+        const url = made.url ?? known?.record.url;
+        const done = { name: made.file, id: url ? chatKey(url) : undefined, version: url ? loadEntry(url, dir)?.versions.length : undefined };
+        if(p.composite) {
+          const c = await combine(tab.chat, url, region, base);
+          Object.assign(done, { name: c.file, composite: c.about });
+        }
+        done.name = done.name.slice(done.name.lastIndexOf('/') + 1);
+        return done;
       } catch(e) {
         if(!(e instanceof BadRequest)) Object.assign(e, { tab: tab.chat, ref: known ? { url: known.record.url } : undefined });
         log('image', 'failed', { error: e.message });
@@ -165,9 +218,9 @@ export function imageApi(bridge, site, deps = {}) {
 
   async function images(req, kind) {
     const p = imageParams(kind, await readFields(req));
-    const name = await run(p);
+    const { name, id, version, composite: about } = await run(p);
     const data = p.format == 'url' ? { url: link(req, name) } : { b64_json: toBase64(readBytes(`${dir}/${name}`)) };
-    return json({ created: Math.floor(Date.now() / 1000), data: [data] });
+    return json({ created: Math.floor(Date.now() / 1000), data: [{ ...data, id, version, composite: about }] });
   }
 
   async function completion(req, body) {
@@ -175,7 +228,7 @@ export function imageApi(bridge, site, deps = {}) {
     const refs = (await loadAttachments([user]).catch(e => Promise.reject(new BadRequest(e.message, e.code)))).map(checked);
     const before = previous && readBytes(`${dir}/${previous}`);
     const image = before ? checked({ b64: toBase64(before) }, 0) : null;
-    const answer = async () => `![image](${link(req, await run({ prompt, image, refs }))})`;
+    const answer = async () => `![image](${link(req, (await run({ prompt, image, refs })).name)})`;
     const head = { id: `chatcmpl-img-${Date.now()}`, created: Math.floor(Date.now() / 1000), model: IMAGE_MODEL };
     const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
 
@@ -223,6 +276,7 @@ export function imageApi(bridge, site, deps = {}) {
     if(!site) return null;
     try {
       if(path.startsWith(FILE_PATH) && req.method == 'GET') return file(path.slice(FILE_PATH.length));
+      if(req.method == 'GET') return queryRoute(req, path, dir);
       if(req.method != 'POST') return null;
       if(path == '/images/generations') return await images(req, 'generations');
       if(path == '/images/edits') return await images(req, 'edits');

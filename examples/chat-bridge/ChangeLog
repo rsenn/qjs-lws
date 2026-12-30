@@ -1,5 +1,20 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* image-journal.js: New. Journal of every image operation, written
+	before the prompt is sent, so a failed or refused job keeps it.
+	* image-query.js: New. GET /v1/images lists the stored images, their
+	versions, files, references and operations.
+	* image-composite.js: New. Put the edited region back onto the parent,
+	so that all other pixels stay as they were.
+	* images-api.js (imageApi): address an image by image_id and version,
+	region as numbers, composite; answers carry id and version.
+	* images.js (makeImage, reviseImage): journal each operation.
+	* image-store.js (keep): versions have parent, kind, hash and size.
+	(keepComposite, recordOf): New.
+	* chat-bridge.js: route GET /v1/images to the image API.
+	* test-image-journal.js: New. test-images-api.js: surgical edits.
+	doc/IMAGES.md: the above.
+
 	* images.js (generate, edit, attachEditor): reference images for a new
 	picture and for a whole or region edit; option --ref.
 	* images.js (waitEdit): an edit is done when the editor shows another

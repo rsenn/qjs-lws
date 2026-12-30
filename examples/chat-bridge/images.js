@@ -6,7 +6,8 @@ import { BridgeError, SiteRefusal, inputBusy } from './errors.js';
 import { log } from './log.js';
 import { openTab } from './browser.js';
 import { MAX_BYTES, MAX_FILES, toBase64 } from './attachments.js';
-import { claim, keep, readBytes } from './image-store.js';
+import { chatKey, claim, keep, readBytes } from './image-store.js';
+import { begin, note } from './image-journal.js';
 import { loadFile, open } from 'std';
 import { mkdir, readdir, realpath, remove, rename, stat } from 'os';
 
@@ -43,7 +44,7 @@ export function lastResult(chat) {
 
 /* types `prompt` into a fresh chat with the image tool and sends it once, with the pictures `refs`
    ({ name, mime, b64 }) attached. `onChat(url)` as soon as the chat has an address, so a later failure does not lose it */
-export async function generate(chat, prompt, { refs = [], timeout = 600, onChat } = {}) {
+export async function generate(chat, prompt, { refs = [], timeout = 600, onChat, onSent } = {}) {
   const squash = t => t.replace(/\s+/g, '');
   await chat.waitInput();
   await selectImageTool(chat);
@@ -61,6 +62,7 @@ export async function generate(chat, prompt, { refs = [], timeout = 600, onChat 
   for(const type of ['keyDown', 'keyUp'])
     await chat.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
   log('image', 'sent', { chars: prompt.length });
+  onSent?.();
   return waitImage(chat, 0, { timeout, onChat });
 }
 
@@ -152,6 +154,7 @@ async function lasso(chat, [x, y, w, h]) {
   for(let i = 1; i < corners.length; i++)
     for(let step = 1; step <= 8; step++) await drag('mouseMoved', corners[i - 1].map((v, k) => v + ((corners[i][k] - v) * step) / 8));
   await drag('mouseReleased', corners[4]);
+  return { x: x * r[2], y: y * r[3], width: w * r[2], height: h * r[3], canvas: [r[2], r[3]] };
 }
 
 /* puts reference pictures beside the editor's prompt, each one shows as a chip there */
@@ -188,9 +191,9 @@ export async function waitEdit(chat, before, { timeout = 600, interval = 3000 } 
 
 /* re-prompts the picture open in the editor, all of it or `region`, with the pictures `refs` beside the prompt,
    and waits for the new one */
-export async function edit(chat, prompt, { region = null, refs = [], timeout = 600 } = {}) {
+export async function edit(chat, prompt, { region = null, refs = [], timeout = 600, onSent } = {}) {
   await openEditor(chat);
-  if(region) await lasso(chat, region);
+  const lassoed = region ? await lasso(chat, region) : null;
   const field = `[...document.querySelectorAll('mat-dialog-container textarea[data-test-id=input-bar-text-input]')].find(e => e.getClientRects().length)`;
   await until(chat, field, 'the prompt field of the editor');
   if(refs.length) await attachEditor(chat, refs);
@@ -204,6 +207,7 @@ export async function edit(chat, prompt, { region = null, refs = [], timeout = 6
   await until(chat, `${send}?.disabled === false`, 'the send button of the editor', 10);
   await chat.cdp.eval(`${send}.click()`);
   log('image', 'edit sent', { chars: prompt.length, region: region?.join(), refs: refs.length });
+  onSent?.({ lassoed });
   return waitEdit(chat, before, { timeout });
 }
 
@@ -279,35 +283,54 @@ async function goTo(chat, url) {
   await chat.waitInput();
 }
 
-/* a new picture as BASE.<ext> with its record BASE.json. Returns { file, url } */
-export async function makeImage(chat, { base, prompt, refs = [], timeout }) {
-  const path = base + '.json',
-    record = { site: 'gemini', url: null, versions: [] };
-  /* claimed as soon as the chat has an address: a picture that fails to download is still known */
-  const onChat = url => {
-    writeRecord(path, Object.assign(record, { url, prompt }));
-    if(url) claim({ site: record.site, url, prompt, sidecar: path });
-  };
-  const made = await generate(chat, prompt, { refs, timeout, onChat });
-  onChat(made.url);
-  const file = await save(chat, base);
-  record.versions.push({ file, prompt, ...(refs.length ? { refs: refs.map(r => r.name) } : {}), date: new Date().toISOString() });
-  writeRecord(path, record);
-  keep({ site: record.site, url: made.url, sidecar: path, file, prompt, refs });
-  return { file, url: made.url };
+/* runs `job(op)` as a journalled operation, a failure is noted with its message */
+async function journalled(fields, job) {
+  const op = begin(fields);
+  try {
+    return await job(op);
+  } catch(e) {
+    note(op.id, { status: 'failed', error: e.message, code: e.code ?? e.kind ?? null });
+    throw e;
+  }
+}
+
+/* a new picture as BASE.<ext> with its record BASE.json. Returns { file, url }. `from` { image, version } and
+   `mask` go into the journal */
+export function makeImage(chat, { base, prompt, refs = [], timeout, from = null, mask = null }) {
+  return journalled({ op: 'generate', image: null, parent: from, prompt, region: null, refs, mask }, async op => {
+    const path = base + '.json',
+      record = { site: 'gemini', url: null, versions: [] };
+    /* claimed as soon as the chat has an address: a picture that fails to download is still known */
+    const onChat = url => {
+      writeRecord(path, Object.assign(record, { url, prompt }));
+      if(url) (claim({ site: record.site, url, prompt, sidecar: path }), note(op.id, { image: chatKey(url) }));
+    };
+    const made = await generate(chat, prompt, { refs, timeout, onChat, onSent: () => note(op.id, { status: 'sent' }) });
+    onChat(made.url);
+    const file = await save(chat, base);
+    record.versions.push({ file, prompt, ...(refs.length ? { refs: refs.map(r => r.name) } : {}), date: new Date().toISOString() });
+    writeRecord(path, record);
+    const entry = keep({ site: record.site, url: made.url, sidecar: path, file, prompt, refs, op: op.id });
+    note(op.id, { status: 'done', version: entry.versions.length });
+    return { file, url: made.url };
+  });
 }
 
 /* the newest picture of a record's chat, re-prompted first when there is a `prompt`, saved as BASE.<ext> or the
    next free name. Returns { file, url } */
-export async function reviseImage(chat, { path, record, base, prompt = null, region = null, refs = [], timeout }) {
-  claim({ site: record.site, url: record.url, prompt: record.prompt, sidecar: exists(path) ? path : null });
-  await goTo(chat, record.url);
-  if(prompt !== null) await edit(chat, prompt, { region, refs, timeout });
-  const file = await save(chat, base);
-  record.versions.push({ file, date: new Date().toISOString(), ...(prompt !== null ? { prompt, region, ...(refs.length ? { refs: refs.map(r => r.name) } : {}) } : {}) });
-  writeRecord(path, record);
-  keep({ site: record.site, url: record.url, sidecar: path, file, prompt, region, refs: prompt !== null ? refs : [] });
-  return { file, url: record.url };
+export function reviseImage(chat, { path, record, base, prompt = null, region = null, refs = [], timeout, mask = null }) {
+  const entry = claim({ site: record.site, url: record.url, prompt: record.prompt, sidecar: exists(path) ? path : null });
+  const kind = prompt === null ? 'refetch' : region ? 'region-edit' : 'edit';
+  return journalled({ op: kind, image: chatKey(record.url), parent: entry.versions.length || null, prompt, region, refs: prompt !== null ? refs : [], mask }, async op => {
+    await goTo(chat, record.url);
+    if(prompt !== null) await edit(chat, prompt, { region, refs, timeout, onSent: info => note(op.id, { status: 'sent', ...info }) });
+    const file = await save(chat, base);
+    record.versions.push({ file, date: new Date().toISOString(), ...(prompt !== null ? { prompt, region, ...(refs.length ? { refs: refs.map(r => r.name) } : {}) } : {}) });
+    writeRecord(path, record);
+    const now = keep({ site: record.site, url: record.url, sidecar: path, file, prompt, region, refs: prompt !== null ? refs : [], op: op.id });
+    note(op.id, { status: 'done', version: now.versions.length });
+    return { file, url: record.url };
+  });
 }
 
 /* the three commands: `chat` is a fresh tab on the site. Each returns the file written */

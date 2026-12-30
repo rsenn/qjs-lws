@@ -60,14 +60,14 @@ const picture = base => {
 };
 const api = imageApi(null, {}, {
   dir,
-  open: async () => ({ chat: { waitInput: async () => {}, cdp: { closed: false, eval: async () => [0, 0, 0.5, 0.5] } }, close: async () => {} }),
+  open: async () => ({ chat: { waitInput: async () => {}, cdp: { closed: false, eval: async e => (e.includes('convertToBlob') ? { b64: btoa(String.fromCharCode(...new Uint8Array(png(`composite ${serial}`)))), changed_outside: 0.25, scaled: false } : [0, 0, 0.5, 0.5]) } }, close: async () => {} }),
   make: async (chat, { base, prompt, refs }) => {
     calls.push({ cmd: 'make', prompt, refs: refs.length });
     if(refuse) throw refuse;
     const file = picture(base);
     put(base + '.json', JSON.stringify({ url: `http://chat/${serial}`, versions: [{ file }] }));
     keep({ site: 'gemini', url: `http://chat/${serial}`, sidecar: base + '.json', file, prompt }, dir);
-    return { file };
+    return { file, url: `http://chat/${serial}` };
   },
   revise: async (chat, { path, record, base, prompt, region, refs }) => {
     calls.push({ cmd: 'revise', prompt, region, refs: refs.length, url: record.url });
@@ -75,7 +75,7 @@ const api = imageApi(null, {}, {
     record.versions.push({ file });
     put(path, JSON.stringify(record));
     keep({ site: 'gemini', url: record.url, sidecar: path, file, prompt, region }, dir);
-    return { file };
+    return { file, url: record.url };
   },
 });
 
@@ -134,6 +134,31 @@ const logged = handler => (scriptArgs[1] == 'logged' ? (setLog({ file: dir + '.l
 
   r = await post('/chat/completions', { model: 'gemini', messages: history });
   check('other models pass, body unread', JSON.parse((await r.json()).passed).model == 'gemini');
+
+  /* surgical edits: the image is named, not sent */
+  r = await post('/images/generations', { prompt: 'a fox' });
+  const fox = (await r.json()).data[0];
+  check('answer names the image', /^\d+$/.test(fox.id) && fox.version == 1);
+  r = await post('/images/edits', { prompt: 'red tail', image_id: fox.id, region: '0,0,0.5,0.5', composite: true });
+  const surgical = (await r.json()).data[0];
+  check('region by numbers', r.status == 200 && last().region.join() == '0,0,0.5,0.5' && surgical.version == 2);
+  check('composite answered', atob(surgical.b64_json).includes('composite') && surgical.composite.changed_outside == 0.25);
+  r = await fetch(`${base}/images/${fox.id}/versions/2`);
+  const two = await r.json();
+  check('composite recorded', r.status == 200 && two.composite.file.endsWith('?composite=1'));
+  r = await fetch(two.composite.file);
+  check('composite served', r.status == 200 && new TextDecoder().decode(await r.arrayBuffer()).includes('composite'));
+  r = await post('/images/edits', { prompt: 'x', image_id: fox.id, version: 1, region: '0,0,1,1' });
+  check('old version has no region edit', r.status == 400 && (await r.json()).error.code == 'version_not_editable');
+  r = await post('/images/edits', { prompt: 'x', image_id: fox.id, version: 1 });
+  await r.text();
+  check('old version branches', last().cmd == 'make' && last().refs == 1);
+  r = await post('/images/edits', { prompt: 'x', image_id: 'nothing' });
+  check('unknown image', r.status == 400 && (await r.json()).error.code == 'image_not_found');
+  r = await post('/images/edits', { prompt: 'x', image_id: fox.id, composite: true });
+  check('composite needs a region', r.status == 400);
+  r = await fetch(`${base}/images`);
+  check('list route', (await r.json()).data.length >= 2);
 
   refuse = new SiteRefusal('rate_limit', 'daily limit', 3600);
   r = await post('/images/generations', { prompt: 'x' });
