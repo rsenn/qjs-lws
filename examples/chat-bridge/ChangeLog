@@ -1,5 +1,18 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* logins.js: New. Keep the quota of a site per signed-in login, read
+	from the page (qwen): a refusal blocks that login only, another login
+	drops the cooldown, GET /v1/limits lists the logins, the 429 names one.
+	* limits.js (Limits): keep learned limits per login.
+	* errors.js (failure): login in the error body.
+	* chat.js (parseReset): read "Quota resets: Dec 31, 4:25 AM".
+	* chat-bridge.js: wiring of the above, a session does not continue a chat
+	of another login, tabs stay at a limit that hit a known login.
+	* test-logins.js: New.
+	* test/bind.sh (group_limits): two logins.
+	* doc/PLANNER.md, doc/DESIGN.md, doc/SPEC.md, TODO.md, INDEX.md: the
+	above.
+
 	* blocks.js (replyCut): New.
 	* chat-bridge.js (completions): a reply still growing at the timeout is
 	reported as cut, finish_reason "length" and chat_bridge.complete false,

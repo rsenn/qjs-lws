@@ -6,6 +6,7 @@ import { URL } from '../../lib/lws/url.js';
 import { PAGE_TEXT } from './tool-calls.js';
 import { heldPrefix } from './history.js';
 import { chatId, idIn, inAccount } from './chat-name.js';
+import { parseResetAt } from './image-quota.js';
 import { log } from './log.js';
 import { BridgeError, SiteRefusal, inputBusy, unreachable } from './errors.js';
 import { CHALLENGE, notice, switched } from './limits.js';
@@ -19,16 +20,10 @@ const LIMIT_RE = /(message|nachrichten|usage|request|anfrage|daily|tages|free)[\
 export const LOGIN_RE = /\/(log[-_]?in|sign[-_]?in|sign[-_]?up|auth|authenticate|authorize)\b/i;
 
 /* "in 3 Stunden", "in 45 minutes", "after 2 days" -> seconds, else undefined */
-function parseReset(text) {
-  /* "Resets 3:27 AM": the next time the local clock shows it */
-  const at = /resets?\s*(?:at\s*)?(\d{1,2}):(\d{2})\s*([ap])?/i.exec(text);
-  if(at) {
-    const t = new Date(),
-      hour = at[3] ? (+at[1] % 12) + (at[3].toLowerCase() == 'p' ? 12 : 0) : +at[1];
-    t.setHours(hour, +at[2], 0, 0);
-    if(t.getTime() <= Date.now()) t.setDate(t.getDate() + 1);
-    return Math.ceil((t.getTime() - Date.now()) / 1000);
-  }
+export function parseReset(text) {
+  /* "Resets 3:27 AM", "resets: Dec 31, 4:25 AM": the next time the local clock shows it */
+  const at = /resets?\b.{0,40}?\d{1,2}:\d\d(\s*[ap]\.?m)?/i.exec(text);
+  if(at) return Math.max(1, parseResetAt(at[0]) - Math.floor(Date.now() / 1000));
   const m = /(\d+)\s*(hours?|stunden?|std|h|minutes?|minuten?|min|days?|tage?n?)\b/i.exec(text);
   if(!m) return undefined;
   const unit = m[2].toLowerCase();

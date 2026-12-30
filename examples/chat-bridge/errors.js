@@ -68,7 +68,7 @@ export function failure(e, ctx = {}) {
   const d = refusal ?? ERRORS[code];
   const sent = !!ctx.chat?.sent;
   const phase = e.phase ?? (refusal ? (e.kind == 'login' ? 'login' : sent ? 'reply' : 'send') : (ERRORS[code].phase ?? ctx.chat?.phase ?? 'send'));
-  const error = { message: e.message, type: d.type ?? 'api_error', code, param: null, phase, prompt_sent: sent, ...(e.retry ? { retry_after: Math.ceil(e.retry) } : {}), chat: ctx.ref ?? null, ...(e.turns ? { turns: e.turns } : {}), ...(e.max_chars ? { max_chars: e.max_chars } : {}), ...(e.reset_at ? { reset_at: e.reset_at } : {}) };
+  const error = { message: e.message, type: d.type ?? 'api_error', code, param: null, phase, prompt_sent: sent, ...(e.retry ? { retry_after: Math.ceil(e.retry) } : {}), chat: ctx.ref ?? null, ...(e.turns ? { turns: e.turns } : {}), ...(e.max_chars ? { max_chars: e.max_chars } : {}), ...(e.reset_at ? { reset_at: e.reset_at } : {}), ...(e.login ? { login: e.login } : {}) };
   return { status: d.status, retry: e.retry, body: { error } };
 }
 

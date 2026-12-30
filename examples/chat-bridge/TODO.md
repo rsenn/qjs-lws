@@ -2,6 +2,9 @@
 
 ## Open threads (2026-12-28)
 
+- [x] quota per login of a site (doc/PLANNER.md "Logins", logins.js; 2026-12-30, requested by phalanx). Left:
+  probes for other sites than qwen (gemini still goes by `/u/N`), a limit that names one model blocks the whole
+  login, the switch is not seen live yet.
 - [x] history and replay for the phalanx web planner (doc/PLANNER.md "Blocks and complete", "Reading without
   scrolling"; 2026-12-30, requested by phalanx). Left: qwen's raw markdown is not used (it would list old turns of
   existing journals again).

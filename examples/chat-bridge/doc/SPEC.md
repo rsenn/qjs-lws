@@ -209,7 +209,9 @@ fresh install knows no budget until a site has refused once.
 Counters, learned budgets and the running cooldowns are written to
 `$CHAT_BRIDGE_STATE` (default `~/.cache/chat-bridge/state.json`) after every
 request, so a restart forgets neither the limits nor a cooldown. A new month
-resets the counters and keeps the learned budgets. The ollama-repl harness
+resets the counters and keeps the learned budgets. `GET /v1/limits` lists
+the learned limits and, for a site that tells who is signed in, `login` and `logins`; a quota 429 then carries
+`login` and `reset_at` (PLANNER.md, "Logins"). The ollama-repl harness
 recognizes a bridge by `source: "chat-bridge"` in `/v1/usage` and reads these
 endpoints like a gateway's: `/gateway usage|providers|forecast|limits|limited|models`,
 `/model list` (sites with their cooldowns and return times), `/standby` and

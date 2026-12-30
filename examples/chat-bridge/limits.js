@@ -126,16 +126,21 @@ export function view(s, site, account, maxPrompt, now) {
 
 /* the limits of the sites of one bridge, kept in `stats.data.limits` */
 export class Limits {
-  constructor(stats, { account = 'default', clock = () => Date.now() } = {}) {
-    Object.assign(this, { stats, account, clock });
+  constructor(stats, { account = 'default', login = () => null, clock = () => Date.now() } = {}) {
+    Object.assign(this, { stats, account, login, clock });
   }
 
   now() {
     return Math.floor(this.clock() / 1000);
   }
 
+  /* the login limits are kept under: the one signed in, else --account */
+  key(name) {
+    return this.login(name) ?? this.account;
+  }
+
   state(name) {
-    return ((this.stats.data.limits ??= {})[`${name} ${this.account}`] ??= newState());
+    return ((this.stats.data.limits ??= {})[`${name} ${this.key(name)}`] ??= newState());
   }
 
   max(name, maxPrompt) {
@@ -167,6 +172,6 @@ export class Limits {
   }
 
   list(sites) {
-    return sites.map(([name, site]) => view(this.state(name), name, this.account, site.maxPrompt, this.now()));
+    return sites.map(([name, site]) => view(this.state(name), name, this.key(name), site.maxPrompt, this.now()));
   }
 }

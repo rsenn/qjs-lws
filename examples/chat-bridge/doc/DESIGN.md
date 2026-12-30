@@ -359,6 +359,9 @@ ollama-repl uses this to fail over to another model.
 
 ### Two logins of one site
 
+A login replaced in the browser (signing out and in, as on qwen) is PLANNER.md, "Logins"; this is about two
+logins open side by side.
+
 Gemini is often open twice, once per Google login (`/app/...` and `/u/1/app/...`), each tab titled after the session.
 A limit is one login's, not the site's:
 

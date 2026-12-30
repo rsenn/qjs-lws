@@ -62,7 +62,7 @@ URL="http://127.0.0.4:$SITE"
 cat > "$W/sites.json" <<JSON
 { "\$replace": true,
   "fakenouser": { "host": "127.0.0.5:$SITE", "home": "http://127.0.0.5:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "rename": true, "chat": "http://127.0.0.5:$SITE/c/{id}" },
-  "fakename": { "host": "127.0.0.4:$SITE", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "echoWait": 3, "rename": true, "chat": "$URL/c/{id}" },
+  "fakename": { "host": "127.0.0.4:$SITE", "login": "localStorage.getItem('fakeuser') && { id: localStorage.getItem('fakeuser'), name: localStorage.getItem('fakeuser') }", "home": "$URL/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "echoWait": 3, "rename": true, "chat": "$URL/c/{id}" },
   "fakeupload": { "host": "127.0.0.7:$SITE", "home": "http://127.0.0.7:$SITE/?gate=1&boot=1&drop=1", "sendFailed": "Send failed. Try again later", "ready": "?started=1", "input": "textarea", "reply": ".reply, .answer", "attach": "#up", "attachOpen": ["#menu", "#pick"], "attached": { "card": "#cards > *", "busy": ".uploading", "remove": "button", "seconds": 12 }, "capabilities": { "vision": true } },
   "fakekeeps": { "host": "127.0.0.10:$SITE", "home": "http://127.0.0.10:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "keeps": true, "chat": "http://127.0.0.10:$SITE/c/{id}" },
   "fakedialog": { "host": "127.0.0.6:$SITE", "home": "http://127.0.0.6:$SITE/?names=1", "input": "textarea", "reply": ".reply, .answer", "user": ".user", "rename": { "entry": ".chat-item-drag-active", "more": "button[aria-label=\\"Chat Menu\\"]", "field": ".qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])", "confirm": ".qwen-chat-comp-item-rename-modal .qwen-chat-v2-btn-black" }, "chat": "http://127.0.0.6:$SITE/c/{id}" } }
@@ -879,6 +879,26 @@ control '{"notice":null}'
 sleep 3
 say "after the challenge"
 check "goes on after the challenge" '.[0].choices[0].message.content == "echo: after the challenge"'
+
+# two logins of one site: a used up one does not close the site for the other
+login() { page "localStorage.setItem('fakeuser', '$1')" >/dev/null; }
+control '{"clock":4000010000}'
+login one
+say "[[limit]] as one"
+check "a quota refusal names the login" '.[0].error | .code == "rate_limit_exceeded" and (.login | test("^[0-9a-f]{8}$")) and .reset_at > 4000010000'
+ONE=$(printf '%s' "$R" | jq -r .error.login)
+say "one again"
+check "the used up login is refused" ".[0].error | .code == \"rate_limit_exceeded\" and .login == \"$ONE\" and .prompt_sent == false"
+login two
+limits; check "limits: the switch is seen" ".[0].data[0] | .login != \"$ONE\" and (.logins | map(select(.limited)) | map(.login) == [\"$ONE\"]) and (.logins | map(select(.current)) | map(.name) == [\"two\"])"
+say "as two"
+check "the other login goes on" '.[0].choices[0].message.content == "echo: as two"'
+login one
+say "back as one"
+check "switched back: refused again" ".[0].error | .login == \"$ONE\" and .prompt_sent == false"
+login two
+say "two again"
+check "and on again" '.[0].choices[0].message.content == "echo: two again"'
 }
 
 "group_$1"

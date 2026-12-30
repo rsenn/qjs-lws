@@ -46,6 +46,7 @@
  * back into tool_calls (see toolPreamble).
  */
 import { replyCut } from './blocks.js';
+import { Logins, QWEN_LOGIN } from './logins.js';
 import { fetch } from '../../lib/fetch.js';
 import { serve, Response } from '../../lib/serve.js';
 import { ReadableStream } from '../../lib/lws/streams.js';
@@ -82,7 +83,7 @@ import { LOGIN_RE, sleep, Chat } from './chat.js';
    while the site still answers */
 const SITES = {
   deepseek: { name: 'DeepSeek', rank: 1, rename: true, fileBlocks: true, chat: 'https://chat.deepseek.com/a/chat/s/{id}', host: 'chat.deepseek.com', home: 'https://chat.deepseek.com/', sendFailed: 'Send failed. Try again later', input: 'textarea', reply: '.ds-markdown', user: '.ds-message:not(:has(.ds-markdown))', context: null, capabilities: { tools: true, vision: false, reasoning: false, stream: true } },
-  qwen: { name: 'Qwen', rank: 2, rename: {
+  qwen: { name: 'Qwen', rank: 2, login: QWEN_LOGIN, rename: {
       entry: '.chat-item-drag-active',
       more: 'button[aria-label="Chat Menu"]',
       field: '.qwen-chat-comp-item-rename-modal textarea:not([aria-hidden=true])',
@@ -658,7 +659,7 @@ class Stats {
   }
 
   setCooldown(name, c) {
-    if(c) this.data.cooldowns[name] = { until: c.until, kind: c.err.kind, message: c.err.message, retry: c.err.retry };
+    if(c) this.data.cooldowns[name] = { until: c.until, kind: c.err.kind, message: c.err.message, retry: c.err.retry, login: c.err.login };
     else delete this.data.cooldowns[name];
     this.save();
   }
@@ -692,11 +693,12 @@ class Bridge {
   constructor(o) {
     this.o = o;
     this.stats = new Stats();
-    this.limiter = new Limits(this.stats, { account: o.account || 'default', clock: now });
+    this.logins = new Logins(this.stats, { sites: ACTIVE, clock: now });
+    this.limiter = new Limits(this.stats, { account: o.account || 'default', login: name => this.logins.current(name), clock: now });
 
     /* a limit that was still running when the bridge stopped */
     for(const [name, c] of Object.entries(this.stats.data.cooldowns))
-      if(c.until > now() && ACTIVE[name]) this.cooldown.set(name, { until: c.until, err: new SiteRefusal(c.kind, c.message, c.retry) });
+      if(c.until > now() && ACTIVE[name]) this.cooldown.set(name, { until: c.until, err: Object.assign(new SiteRefusal(c.kind, c.message, c.retry), c.login ? { login: c.login, reset_at: Math.floor(c.until / 1000) } : {}) });
       else this.stats.setCooldown(name, null);
   }
 
@@ -1085,6 +1087,18 @@ class Bridge {
     for(const r of this.waiters.splice(0)) r();
   }
 
+  uncool(name) {
+    this.cooldown.delete(name);
+    this.stats.setCooldown(name, null);
+  }
+
+  /* `block` of the signed-in `login` as the site's cooldown */
+  cool(name, { until, message }, login) {
+    const err = Object.assign(new SiteRefusal('rate_limit', message, Math.ceil((until - now()) / 1000)), { login, reset_at: Math.floor(until / 1000) });
+    this.cooldown.set(name, { until, err });
+    this.stats.setCooldown(name, { until, err });
+  }
+
   /* a site that refused, until it is worth asking again */
   cooling(name) {
     const c = this.cooldown.get(name);
@@ -1095,6 +1109,7 @@ class Bridge {
 
   /* true if only the login of `chat` is out: the next request takes the other one */
   refused(name, err, chat = null) {
+    this.logins.refused(name, err, chat?.login);
     log('route', 'refused', { site: name, kind: err.kind, retry: err.retry, account: chat?.account });
     if(err.kind == 'rate_limit' && chat?.spare) {
       this.limit(name, chat.account, err.retry);
@@ -1106,7 +1121,7 @@ class Bridge {
       this.stats.setCooldown(name, c);
     }
     if(err.kind == 'rate_limit') this.stats.limited(name, err.retry);
-    if(err.kind == 'rate_limit') this.retire(name);
+    if(err.kind == 'rate_limit' && !chat?.login) this.retire(name);
   }
 
   limit(name, account, seconds) {
@@ -1813,6 +1828,7 @@ function completions(bridge) {
       return refusalResponse(new SiteRefusal('billing', `${name} is pay-as-you-go and can cost money, so the bridge refuses it; start the bridge with --allow-paid to use it anyway`));
     }
 
+    await bridge.logins.recheck(name, bridge);
     const cool = bridge.cooling(name);
     if(cool) {
       fail(cool.err.kind, cool.err.message);
@@ -1820,7 +1836,7 @@ function completions(bridge) {
       return refusalResponse(cool.err, (cool.until - now()) / 1000, { 'x-routed-via': via });
     }
 
-    let chat, gen, full, fresh, bound, turn, plan, unlock;
+    let chat, gen, full, fresh, bound, turn, plan, unlock, last;
     /* the session of a request that names no chat: it has one chat and one tab */
     /* "new" with a session name starts the session over: the new chat is its chat from then on */
     const chatArg = req.headers.get('x-chat-bridge-chat');
@@ -1840,6 +1856,7 @@ function completions(bridge) {
     };
     /* the response of a failure that happened before any reply text */
     const failed = (e, headers = {}) => {
+      if(e instanceof SiteRefusal) bridge.logins.mark(e, chat?.login);
       const f = failure(e, { chat, ref });
       log('error', f.body.error.code, { site: name, phase: f.body.error.phase, session, target: chat?.targetId, message: e.message });
       if(e instanceof SiteRefusal && bridge.refused(name, e, chat)) ctx.switch = true;
@@ -1849,7 +1866,7 @@ function completions(bridge) {
     /* what is remembered of the chat after a turn; msg is the assistant message the client got (null: it got none).
        Returns { warning } */
     const record = async (reply, msg) => {
-      const patch = { model: pick ? `${name}/${pick}` : name };
+      const patch = { model: pick ? `${name}/${pick}` : name, ...(chat.login ? { login: chat.login } : {}) };
       /* the first turn of a new chat has nothing before it */
       if(bound?.fresh) Object.assign(patch, { prev: '', before: '', count: 0 });
       if(bound?.adopted) patch.adopted = true;
@@ -1908,7 +1925,7 @@ function completions(bridge) {
       } else if(session) {
         const own = await bridge.lock(`${name} session ${session}`);
         unlock = own;
-        const last = named ? null : loadChats().filter(c => c.site == name && c.id == session && c.url).pop();
+        last = named ? null : loadChats().filter(c => c.site == name && c.id == session && c.url).pop();
         bound = last ? { url: last.url, ref: last.url, conv: convId(last) } : { fresh: true, url: null };
         if(last) {
           ref = chatRef(ACTIVE[name], last.url);
@@ -1928,8 +1945,9 @@ function completions(bridge) {
       chat.sent = false;
       chat.phase = 'find';
       current = chat;
+      chat.login = await bridge.logins.identify(name, chat.cdp);
       /* the recorded chat is another login's: this one has its own of the same name */
-      if(session && ACTIVE[name].accounts && bound?.url && accountOf(bound.url) != chat.account) {
+      if(session && bound?.url && ((ACTIVE[name].accounts && accountOf(bound.url) != chat.account) || bridge.logins.other(last?.login, chat.login))) {
         bound = { fresh: true, url: null };
         ref = null;
       }
@@ -2287,6 +2305,8 @@ function completions(bridge) {
        there as one transcript); a streamed answer that already began cannot move */
     const ctx = { attempts: [], session, label: req.headers.get('x-session-name') };
 
+    for(const name of [...bridge.cooldown.keys()]) await bridge.logins.recheck(name, bridge);
+
     for(const name of bridge.route(auto[1] ?? 'balanced', { tools: !!tools, session, vision: !!files.length })) {
       ctx.failed = null;
       const res = await attempt(name, ctx);
@@ -2550,7 +2570,7 @@ async function main() {
           if(path == '/usage') return json(bridge.usage());
           if(path == '/providers') return json(bridge.providers());
           if(path == '/quota-forecast') return json(bridge.forecast());
-          if(path == '/limits') return json({ object: 'list', data: bridge.limiter.list(Object.entries(ACTIVE).filter(([n]) => !url.searchParams.get('model') || n == url.searchParams.get('model').split('/')[0])) });
+          if(path == '/limits') return json({ object: 'list', data: await bridge.logins.report(bridge, bridge.limiter, Object.entries(ACTIVE).filter(([n]) => !url.searchParams.get('model') || n == url.searchParams.get('model').split('/')[0])) });
           if(path == '/tabs') return json({ object: 'list', data: tabTable(loadTabs(TABS_DIR)) });
           if(path == '/health') return json({ status: 'ok', source: 'chat-bridge', ready: bridge.providers().providers.filter(p => p.status == 'healthy').length, browser: bridge.browserStatus() });
           if((path == '/chat/completions' && req.method == 'POST') || path == '/images' || path.startsWith('/images/')) {

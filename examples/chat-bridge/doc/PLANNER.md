@@ -143,6 +143,24 @@ The user watches the tab, so a read must not scroll through the chat when it nee
   lets it wait up to that long
 - exists: `/v1/quota-forecast`, `/v1/providers`, `/v1/models` `max_prompt_chars`, `x-ratelimit-*`, cooldowns
 
+## Logins (decided 2026-12-30, logins.js)
+
+A site can have several logins; a used up one must not close the site for the others.
+
+- a site with a `login` probe (page-side JS returning `{ id, name }`; qwen so far) has its login read from the
+  page. Outside the page it goes by `login`, a hash of that id, and the display name; no e-mail address is read
+- a quota refusal blocks the login that was signed in. The 429 carries `login` and `reset_at`, and the site's
+  cooldown remembers the login
+- before refusing for a cooldown, and on `GET /v1/limits`, the bridge reads who is signed in: another login drops
+  the cooldown, a login that is itself blocked is refused at once. Nothing is polled between requests
+- `GET /v1/limits` entries carry `login` (current) and `logins: [ { login, name, current, limited, reset_at } ]`;
+  learned limits are kept per login
+- a session's chat belongs to the login that made it: under another one the session starts a new chat. A named
+  chat of another login fails with `chat_not_found`
+- the tabs stay at a limit that hit a known login, a tab is what shows the switch
+- open: gemini keeps its `/u/N` rule (DESIGN.md, "Two logins of one site"), other sites have no probe yet; a
+  limit that names one model blocks the login for all of them
+
 ## 4. Errors
 
 | code | status | extra | state |
