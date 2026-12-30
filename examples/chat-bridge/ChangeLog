@@ -1,5 +1,8 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js (SITES.kimi): takes images and documents, their upload
+	selftest passed.
+
 	* chat-bridge.js (SITES.mistral, SITES.deepai): take documents, their
 	upload selftest passed.
 

@@ -271,7 +271,7 @@ journal is in `~/.cache/chat-bridge/watch/`, plain text. Tried against the fake 
 | chatgpt | tested | tested | no menu button found | refused | no |
 | mistral | tested | tested | tested (2026-12-30) | tested (2026-12-30) | no |
 | qwen | tested | none | tested (2026-12-28) | refused | tested (2026-12-28) |
-| kimi | tested | tested | worked once, failed once (no text field) | not verified | not tested |
+| kimi | tested | tested | tested (2026-12-30) | flaky (BUGS) | not tested |
 | deepai | tested | tested | tested (2026-12-30) | tested (2026-12-30) | no |
 | duck | not tested | none | not tested | not tested | not tested |
 

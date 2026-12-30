@@ -47,3 +47,15 @@
 - suspended-account-not-recognized (chat-bridge.js SITES.deepseek and the login check): a suspended account shows its notice in place of the prompt box and the request fails with input field not found, selector outdated; seen on deepseek on 2026-12-30.
 
     any request to a site whose account is suspended
+
+- kimi-delete-flaky (chats.js #menu, chat-delete.js drive): on 2026-12-30 deleting kimi chats worked for some and failed for one test chat on every try, through the route and through chats.js, also after a reload: the ... click or the confirm click has no effect.
+
+    curl -X DELETE 'http://127.0.0.1:8089/v1/conversations/ID/chat?confirm=CHATID'
+
+- kimi-second-turn-replayed (chat-bridge.js, continuing a session): the chat stage of selftest.js on kimi made two new chats; the second turn was replayed instead of typed into the first chat.
+
+    qjsm selftest.js --force --stages chat kimi
+
+- failed-send-leaves-draft (chat.js send and attach): a request that fails after filling the prompt box leaves the text and the attachment chips there, and a later request on that tab is then blocked. seen on kimi with an audio upload.
+
+    send an audio attachment to kimi, then look at the tab

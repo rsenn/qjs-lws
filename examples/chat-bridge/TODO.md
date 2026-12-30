@@ -7,13 +7,15 @@ result goes into doc/DESIGN.md "What works per site"; commit per finished item. 
 without asking.
 
 - [ ] 1, no messages (in progress): done: rename and delete of mistral and deepai, table in doc/DESIGN.md,
-  stray text in chat.js. Left: menus of chatgpt (human check and login by the user) and duck (terms dialog by
-  the user), kimi's flaky rename, long chat history of mistral, qwen, chatgpt.
+  stray text in chat.js, kimi's rename (3 of 3). Left: kimi's flaky delete, menus of chatgpt (human check and login by the user) and duck (terms dialog by
+  the user), long chat history of mistral, qwen, chatgpt.
 - [ ] 2, one message per site and kind: capabilities.vision split into images, files and audio; image selftest
   on qwen, kimi, mistral, chatgpt, deepai, duck and switch on what passes; upload check of deepseek (needs a
   login in the bridge browser). openrouter and freellm stay as they are.
   deepseek: the account is suspended until 2026-12-31 15:38 (site notice), send nothing there before that. Done: the split, images and
-  documents of mistral and deepai; audio untried (no espeak-ng or flite here to make the test file). kimi's home tabs hold an unsent draft that blocks its upload test (ask the user).
+  documents of mistral, deepai and kimi, images of kimi. Audio tried with espeak-ng (2026-12-30): mistral, deepai and
+  kimi fail it; qwen takes the upload, not yet asked about it (run it with a login that has quota); gemini's page
+  said it is not offered in this country, so not run.
 - [ ] 3, one throwaway chat per site: delete verified live; duck history (its terms dialog needs the user).
 - [ ] 4: quota per login beyond qwen; model choice on other sites; image generation on chatgpt, qwen, mistral.
   Seen 2026-12-30: mistral (free plan) shows no model picker; deepai's other models are locked (paid); kimi has
