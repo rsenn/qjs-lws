@@ -1,5 +1,15 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CMakeLists.txt (install_example chat-bridge): a hook restarts the
+	runsv-supervised chat-bridge after the install swapped the binary, so
+	the service runs the new build.
+	* cmake/restart-chat-bridge.sh: New. Run on install only when
+	DESTDIR is empty, it terms the processes at the installed path whose
+	direct parent is runsv; manual instances are never touched, and a
+	permission-denied kill prints the sv hint instead of failing the
+	install.
+2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
+
 	* chat-bridge.js (acquire): pool input_busy only when the pool is not empty
 	and every tab in it is a draft, and the stale drafts marks are cleared at
 	the throw so the next request does not re-block; the input boxes are never

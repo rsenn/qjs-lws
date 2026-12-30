@@ -988,6 +988,14 @@ list(FILTER CHAT_BRIDGE_LIBS EXCLUDE REGEX "/test-[^/]*\\.js$")
 list(REMOVE_ITEM CHAT_BRIDGE_LIBS examples/chat-bridge/chat-bridge.js)
 install_example(chat-bridge examples/chat-bridge/chat-bridge.js chat-bridge ${CHAT_BRIDGE_LIBS})
 
+# the installed chat-bridge is supervised by runsv (runit): after the install has swapped the
+# binary, restart that service so it runs the new build. Manual instances are never touched,
+# and a permission-denied kill prints the sv hint instead of failing the install.
+install(CODE "
+  if(\"$ENV{DESTDIR}\" STREQUAL \"\")
+    execute_process(COMMAND sh \"${CMAKE_CURRENT_SOURCE_DIR}/cmake/restart-chat-bridge.sh\" \"${CMAKE_INSTALL_PREFIX}/bin/chat-bridge\")
+  endif()")
+
 file(GLOB TESTS tests/unittests/test-*.js)
 relative_path(TESTS "${CMAKE_CURRENT_SOURCE_DIR}" ${TESTS})
 
