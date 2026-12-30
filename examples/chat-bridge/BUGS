@@ -65,3 +65,9 @@
   request ended with browser_unreachable. seen once, 2026-12-30, with two bridges on one browser.
 
       two requests for zai with different tool sets in a row
+
+- image-quota-ignores-login (image-quota.js:103): the saved gemini usage
+  reading is one file for all profiles, and a refused image job does not move
+  gemini to the next profile. found by reading the code.
+
+    not practically reproducible without two used up logins.

@@ -85,14 +85,15 @@ export async function ownBrowser({ profile, first, isPid }) {
   throw new Error(`${exe} did not come up on port ${port} with the profile ${profile}`);
 }
 
-/* a new tab on the home of `site` that no request of a server was given: { chat, close() }. `bridge` gives the
-   browser's address and attaches to the tab */
-export async function openTab(bridge, site) {
-  const version = await bridge.browserJson('/json/version');
-  const browser = new CDP();
-  await browser.open(bridge.ws(version.webSocketDebuggerUrl));
+/* a new tab on the home of `site` that no request of a server was given: { chat, close() }. It opens in the browser
+   the site `key` is in (the image commands are gemini's). `bridge` gives that browser and attaches to the tab */
+export async function openTab(bridge, site, key = 'gemini', connect = () => new CDP()) {
+  const at = bridge.browser(key);
+  const version = await at.json('/json/version');
+  const browser = connect();
+  await browser.open(at.ws(version.webSocketDebuggerUrl));
   const { targetId } = await browser.send('Target.createTarget', { url: site.home, newWindow: false, background: true });
-  const chat = await bridge.attach((await bridge.tabs()).find(t => t.id == targetId), site);
+  const chat = await bridge.attach((await at.tabs()).find(t => t.id == targetId), site);
   chat.targetId = targetId;
   return {
     chat,

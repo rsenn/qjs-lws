@@ -67,14 +67,20 @@ its own, never the person's browser, whatever answers on a CDP port. Log in to t
 Each login gets a browser profile of its own; in each, sign in to every site you want to use. The bridge uses one
 profile per site and moves that site to the next one when its login is used up, then back once the limit resets.
 
-Sign in to the extra profiles once, then close their windows (or leave them: the port flag lets the bridge use them):
+Sign in to each extra profile once, in a browser started **without** a debugging port (Google refuses a sign-in
+with "This browser or app may not be secure" in a browser that has one). Then close all its windows: the bridge
+starts that profile itself, and cannot use one that is open without the port.
 
-    google-chrome --user-data-dir=$HOME/.chat-bridge-profile-2 --remote-debugging-port=0 https://chat.qwen.ai/
-    google-chrome --user-data-dir=$HOME/.chat-bridge-profile-3 --remote-debugging-port=0 https://chat.qwen.ai/
+    google-chrome --user-data-dir=$HOME/.chat-bridge-profile-2 https://gemini.google.com/app
+    google-chrome --user-data-dir=$HOME/.chat-bridge-profile-3 https://chat.qwen.ai/
 
 Then start the bridge with them, in the order they are to be used:
 
     chat-bridge serve --also-profile ~/.chat-bridge-profile-2 --also-profile ~/.chat-bridge-profile-3
+
+Image jobs run in the profile gemini is in. To use one profile for a command regardless of that:
+
+    chat-bridge --profile ~/.chat-bridge-profile-2 --port 9224 images quota refresh=1
 
 `GET /v1/limits` shows which profile each site is in. Rules: [PLANNER.md](PLANNER.md), "Rotating logins".
 

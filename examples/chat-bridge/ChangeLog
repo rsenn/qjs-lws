@@ -1,5 +1,11 @@
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
+	* browser.js (openTab): open the tab in the browser the site is in, not
+	the first one: image jobs and the usage page ignored the rotated profile.
+	* test-browser.js: New.
+	* doc/USAGE.md: sign in to an extra profile without a debugging port,
+	Google refuses the sign-in otherwise.
+
 	* browsers.js: New, one driven browser, moved out of chat-bridge.js so
 	that a bridge can have several.
 

@@ -180,6 +180,9 @@ drives a sign-out.
 - all used up: the site sits in the profile whose login resets first, so the 429 carries that time
 - a request refused at the send is tried once more, on the next free profile
 - `GET /v1/limits` `logins` entries also carry `profile`
+- image jobs and the usage page open in the profile gemini is in
+- open: a refused image job does not move gemini to another profile, and the saved usage reading (quota.json) does
+  not say which login it is of
 - open: a named chat of another login fails with `chat_not_found` although its profile is at hand
 
 ## 4. Errors
