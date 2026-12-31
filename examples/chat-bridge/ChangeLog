@@ -1,5 +1,8 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* TODO.md: close the restart and the sessions, chats and tabs entries;
+	splitting chat-bridge.js is an entry of its own.
+
 	* chat.js (Chat.rename, Chat.renameOnce): a failed rename is tried once
 	more 5 s later, so a new chat of one request is not left with the
 	site's own title.

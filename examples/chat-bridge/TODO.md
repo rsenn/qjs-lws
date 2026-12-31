@@ -50,23 +50,19 @@ without asking.
 - [x] one running bridge (doc/DESIGN.md "One running bridge"): test/instance.sh.
 - [x] chat=new starts a session over (requested by phalanx-y): d5d7609, live.
 
-- [ ] IN PROGRESS: restart (now the restart command, doc/DESIGN.md "Restart and status"): restart.js, test-restart.js,
-  test/bind.sh; then install. After it: the input_held failure of b5a21b2 in test/bind.sh
-  (addressed: acquire() clears the stale drafts marks when every tab of the pool is a draft, test-tabs.js),
-  then split chat-bridge.js
-  (errors.js, chat.js, stats.js, bridge.js, conversations.js, completions.js with move-function.js).
+- [x] restart and status commands (doc/DESIGN.md "Restart and status"): restart.js, test-restart.js. Checked
+  2026-12-31: test-restart.js and test/bind.sh pass.
+- [ ] split chat-bridge.js (errors.js and chat.js are out): stats.js, bridge.js, conversations.js, completions.js
+  with move-function.js.
 - [x] tracking by (session, site) (doc/DESIGN.md "Tracking by session and model"): sidebar search by title, taking
   over unused tabs. Verbose logging below no longer waits: the sessions work is committed (b5a21b2).
 
 - [ ] verbose logging in serve mode: default file and the events of LOGGING.md T3-T8 done; CDP traffic done (--verbose only); still open: state traffic. (doc/DESIGN.md "Verbose logging in serve mode"): new log.js, --verbose and
-  --log FILE, categories route, tab, chat, send, reply, cdp, state, error; test-log.js and test/bind.sh. Waits for
-  the sessions work below to be committed. Undecided: a separate HTTP protocol dumper (examples/http-dump/).
+  --log FILE, categories route, tab, chat, send, reply, cdp, state, error; test-log.js and test/bind.sh. Undecided: a separate HTTP protocol dumper (examples/http-dump/).
 
-- [ ] IN PROGRESS: sessions, chats and tabs (doc/DESIGN.md "Sessions, chats and tabs"): plain-name titles, one chat
-  per session, tab registry, `tabs` command and /v1/tabs, the TDZ in the streaming error path (BUGS
-  stream-error-leaves-tab-busy, abort-drops-tab-chat), tests in test/bind.sh, install, commit, push.
-  Committed with test/bind.sh not run to the end (test/run.sh passed on 2026-12-29): run it, then drop the two BUGS entries. phalanx (session
-  phalanx-y) forbids two agents on the same bridge:MODEL.
+- [x] sessions, chats and tabs (doc/DESIGN.md "Sessions, chats and tabs"): plain-name titles, one chat per
+  session, tab registry, `tabs` and /v1/tabs. Checked 2026-12-31: test/bind.sh passes to the end, both BUGS
+  entries are gone. phalanx (session phalanx-y) forbids two agents on the same bridge:MODEL.
 
 ## Chat binding for the phalanx web planner (2026-12-25, requested by the session phalanx-x)
 
