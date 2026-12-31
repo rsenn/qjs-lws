@@ -298,7 +298,8 @@ A client posts:
      tool call, see `holdIndex()`), and at the end the tool calls as one
      `tool_calls` delta plus a final chunk with `usage` and `[DONE]`.
 6. **Housekeeping.** `recordChat()` notes the chat URL in `chats.json` and
-   renames it in the sidebar; `bridge.release(chat)` frees the tab and wakes
+   renames it in the sidebar (the tab is marked `closing` meanwhile);
+   `bridge.release(chat)` frees the tab and wakes
    anyone waiting; `Stats.record()` counts the request. Headers `x-routed-via`,
    `x-request-id`, `x-response-ms`, `x-chat-bridge-context`, and the learned
    rate limit are attached to the answer.
@@ -466,6 +467,10 @@ It loops:
    opened), open one;
 4. if there is one, mark it `busy` and return it; otherwise wait on `waiters`
    until a `release()` wakes everybody, and loop again.
+
+Before step 2 takes another tab, `comingFree()` (tabs.js) is asked: a busy tab
+that holds this conversation and is about to be free (its client left, or it is
+answered and still being recorded, `closing`) is waited for.
 
 `release(chat)` clears `busy`, closes the tab if it was `retired` meanwhile
 (`dispose()`: a borrowed tab goes back to `about:blank`, a created one is
@@ -684,7 +689,8 @@ findable, `recordChat()` runs after each reply: once the chat has its own URL
 (`newId()`, sent back as `x-chat-bridge-chat-name`), and, for sites with a `rename` entry (and unless `--no-rename`),
 renamed in the sidebar to `titleFor(id, label)` (label: `x-session-name`, else
 `x-session-id`; the plain name, without the designator). The id of a session's record is the session name. A rename that did not stick
-is retried after later replies, three times at most.
+is tried once more 5 s later (`Chat.rename()`), and after later replies, three
+times at most.
 
 `chats.js` (`Chats`) is the module for working on those chats independently of
 a request: `list()`, `current()`, `create()`, `select(ref)`, `rename(ref,

@@ -188,6 +188,8 @@ it is the chat's title and id (no `cb-` prefix, no hash). This replaces the hist
   loaded again (this stops the site), the history before the aborted request still counts as held, and a request that
   continues it waits for that tab. An aborted first turn leaves for a new chat. Why: the next request started another
   chat, or another tab, for the same conversation.
+- The same wait holds after a reply, while the tab is still being recorded and renamed (2026-12-31): a follow-up
+  turn that arrives then waits for that tab. A tab that is busy answering is not waited for.
 
 - A client that closes its request stops the scrolling back of its chat, in a completion, a history read and a watch;
   nothing of the part read is saved. The tab is put back on the newest turn.

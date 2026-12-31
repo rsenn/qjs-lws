@@ -22,6 +22,18 @@ without asking.
   one (.current-model, "Instant High"), not opened yet. Rotating logins over browser profiles is built (--also-profile);
   a login reader that names the login exists only for qwen. Not yet run live with real logins. Image generation needs a design in doc/ first.
 
+## Follow-ups not checked live (2026-12-31)
+
+Fixed and tested against mocks that day, not seen on the real site yet.
+
+- [ ] image editing after a profile switch and with a signed-out Gemini: the login error is confirmed live, the
+  fallback to the original picture and the login switch are not. Needs the user to sign in to Gemini in the
+  bridge's Chrome, and an OK for one picture (quota).
+- [ ] a named chat of another login moves to its profile (logins.js `Logins.follow`): the bridge runs one profile.
+- [ ] the second rename try (chat.js `rename`): not seen on gemini or deepai (BUGS gemini-first-rename-no-item,
+  deepai-auto-rename-lost).
+- [ ] two test chats are left on Kimi (cb-c1df89, cb-bcd07f): deleting on kimi is flaky.
+
 ## Open threads (2026-12-28)
 
 - [x] quota per login of a site (doc/PLANNER.md "Logins", logins.js; 2026-12-30, requested by phalanx). Left:

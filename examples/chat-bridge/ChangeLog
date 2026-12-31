@@ -1,5 +1,9 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* doc/DESIGN.md, doc/HACKING.md: a follow-up turn waits for a tab
+	that is still being recorded; a failed rename is tried once more.
+	* TODO.md: list the fixes of the day not yet checked on a real site.
+
 	* TODO.md: close the restart and the sessions, chats and tabs entries;
 	splitting chat-bridge.js is an entry of its own.
 
