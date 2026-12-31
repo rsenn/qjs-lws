@@ -1,5 +1,10 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* images.js (goTo): a chat that does not open with its picture, as after a
+	change of the Google account, is chat_not_found before anything is sent.
+	* images-api.js (imageApi): an edit of such an image without region, mask
+	or object attaches the stored picture to a new chat.
+
 	* image-cli.js (remoteApi, runImagesCli): with --listen the images command
 	asks the serve on that port and no longer drives a browser of its own.
 

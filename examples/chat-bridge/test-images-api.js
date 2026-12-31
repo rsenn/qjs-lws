@@ -4,7 +4,7 @@ import { imageType } from './images.js';
 import { findRecord, keep, loadEntry, readBytes } from './image-store.js';
 import { Logins } from './logins.js';
 import { toBase64 } from './attachments.js';
-import { SiteRefusal, json } from './errors.js';
+import { BridgeError, SiteRefusal, json } from './errors.js';
 import { httpLogged } from './http-log.js';
 import { setLog } from './log.js';
 import { fetch } from '../../lib/fetch.js';
@@ -92,7 +92,9 @@ const dir = `${getenv('TMPDIR') ?? '/tmp'}/images-api-test-${Date.now()}`;
 mkdir(dir);
 const calls = [];
 let serial = 0,
-  refuse = null;
+  refuse = null,
+  lost = false,
+  shown = '';
 const picture = base => {
   const file = `${base}.png`;
   put(file, png(`made ${++serial}`));
@@ -102,7 +104,7 @@ const api = imageApi(null, {}, {
   dir,
   read: async () => (calls.push({ cmd: 'read' }), [{ page_id: 'aaaa1111-x', label: 'Port', focus: [0.3, 0.5, 0.2, 0.3], point: [0.4, 0.6], thumbnail: btoa('thumb') }]),
   select: async (chat, o) => calls.push({ cmd: 'select', label: o.label }),
-  open: async () => ({ chat: { waitInput: async () => {}, cdp: { closed: false, send: async () => ({}), eval: async e => (e.includes('convertToBlob') ? { b64: btoa(String.fromCharCode(...new Uint8Array(png(`composite ${serial}`)))), changed_outside: 0.25, scaled: false } : [0, 0, 0.5, 0.5]) } }, close: async () => {} }),
+  open: async () => ({ chat: { waitInput: async () => {}, cdp: { closed: false, send: async (m, p) => (m == 'Page.navigate' && (shown = p.url), {}), eval: async e => (e.includes('image-button') ? { href: shown, picture: true } : e.includes('convertToBlob') ? { b64: btoa(String.fromCharCode(...new Uint8Array(png(`composite ${serial}`)))), changed_outside: 0.25, scaled: false } : [0, 0, 0.5, 0.5]) } }, close: async () => {} }),
   make: async (chat, { base, prompt, refs }) => {
     calls.push({ cmd: 'make', prompt, refs: refs.length });
     if(refuse) throw refuse;
@@ -113,6 +115,7 @@ const api = imageApi(null, {}, {
   },
   revise: async (chat, { path, record, base, prompt, region, refs, select, object }) => {
     if(select) await select(chat);
+    if(lost) throw new BridgeError('chat_not_found', 'gone');
     calls.push({ cmd: 'revise', prompt, region, object: object?.id, refs: refs.length, url: record.url });
     const file = picture(base);
     record.versions.push({ file });
@@ -221,6 +224,15 @@ const logged = handler => (scriptArgs[1] == 'logged' ? (setLog({ file: dir + '.l
   check('unknown object', r.status == 400 && (await r.json()).error.code == 'object_not_found');
   r = await post('/images/edits', { prompt: 'x', image_id: item.id, object: 'aaaa1111', region: '0,0,1,1' });
   check('object or region', r.status == 400);
+
+  /* the chat is not there any more: the stored picture goes into a new one */
+  lost = true;
+  r = await post('/images/edits', { prompt: 'again', image_id: item.id });
+  await r.text();
+  check('lost chat', r.status == 200 && last().cmd == 'make' && last().refs == 1);
+  r = await post('/images/edits', { prompt: 'x', image_id: item.id, region: '0,0,1,1' });
+  check('lost chat, region', r.status == 404 && (await r.json()).error.code == 'chat_not_found');
+  lost = false;
 
   refuse = new SiteRefusal('rate_limit', 'daily limit', 3600);
   r = await post('/images/generations', { prompt: 'x' });

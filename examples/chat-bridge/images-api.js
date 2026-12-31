@@ -220,18 +220,32 @@ export function imageApi(bridge, site, deps = {}) {
       const before = await quota.read();
       const tab = await open();
       let login = null;
+      /* the newest picture of the unreachable chat goes into a new one */
+      const anew = () => {
+        from = { image: chatKey(own.url), version: own.versions.length };
+        pictures = [checked({ b64: toBase64(readBytes(`${entryDir(chatKey(own.url), dir)}/${own.versions.at(-1).file}`)) }, 0), ...refs];
+        if(pictures.length > MAX_FILES) throw new BadRequest(`at most ${MAX_FILES} images`);
+        known = null;
+      };
       try {
         login = await logins()?.identify('gemini', tab.chat.cdp, profile());
         /* its chat is out of reach: the newest picture goes into a new one */
         if(login && logins()?.other(own?.login, login)) {
           if(region || mask || found) throw new BadRequest(`the login that made image ${chatKey(own.url)} has no quota or is not signed in, a region or object can only be edited in its chat`, 'image_other_login');
-          from = { image: chatKey(own.url), version: own.versions.length };
-          pictures = [checked({ b64: toBase64(readBytes(`${entryDir(chatKey(own.url), dir)}/${own.versions.at(-1).file}`)) }, 0), ...refs];
-          if(pictures.length > MAX_FILES) throw new BadRequest(`at most ${MAX_FILES} images`);
-          known = null;
+          anew();
         }
         if(mask) region = await maskRegion(tab.chat, mask);
-        const made = known ? await revise(tab.chat, { ...known, ...chosen, base, prompt, region, refs: pictures, timeout, mask }) : await make(tab.chat, { base, prompt, refs: pictures, timeout, from });
+        let made;
+        if(known)
+          try {
+            made = await revise(tab.chat, { ...known, ...chosen, base, prompt, region, refs: pictures, timeout, mask });
+          } catch(e) {
+            /* thrown before anything is sent */
+            if(e.code != 'chat_not_found' || !own || region || mask || found) throw e;
+            anew();
+            await tab.chat.cdp.send('Page.navigate', { url: site.home });
+          }
+        made ??= await make(tab.chat, { base, prompt, refs: pictures, timeout, from });
         const url = made.url ?? known?.record.url;
         if(login && url) setLogin(url, login, dir);
         const done = { name: made.file, id: url ? chatKey(url) : undefined, version: url ? loadEntry(url, dir)?.versions.length : undefined };

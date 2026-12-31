@@ -54,6 +54,7 @@ const chat = {
     },
     async eval(e) {
       if(e == 'location.href') return URL_;
+      if(e.includes('picture: !!')) return { href: URL_, picture: true };
       if(e.includes('message-content')) return { replies: 1, text: '', images: [{}] };
       if(e.includes('name=redo]')) return false;
       if(e.startsWith('[...document.querySelectorAll(\'mat-dialog-container img.generated-image')) return `picture ${mock.shown}`;

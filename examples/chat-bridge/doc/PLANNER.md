@@ -188,6 +188,9 @@ drives a sign-out.
   login's profile while it has quota. Otherwise the newest version is attached to a new chat of the current login;
   a region, mask or object needs the old chat and is refused (`image_other_login`). Reading objects moves there
   too, it costs no quota. Images made before this have no login and are tried in the current profile
+- whatever hid the chat (another Google account in the same profile, a chat deleted by the person, an image
+  without a recorded login): a chat that does not open with its picture is `chat_not_found` before anything is
+  sent, and an edit without region, mask or object attaches the stored newest version to a new chat (2026-12-31)
 - open: a named chat of another login fails with `chat_not_found` although its profile is at hand
 
 ## 4. Errors

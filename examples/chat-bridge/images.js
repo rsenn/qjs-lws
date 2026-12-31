@@ -96,6 +96,9 @@ const MORE = `document.querySelector('mat-dialog-container top-action-menu butto
 const DOWNLOAD = `[...document.querySelectorAll('.mat-mdc-menu-item')].find(e => e.querySelector('mat-icon[data-mat-icon-name=download]'))`;
 export const tool = icon => `document.querySelector('mat-dialog-container mat-icon[data-mat-icon-name=${icon}]')?.closest('button')`;
 
+/* what a reopened chat shows */
+const SHOWN = `({ href: location.href, picture: !!document.querySelector('model-response button.image-button') })`;
+
 /* waits up to `seconds` for a page expression to be true */
 export async function until(chat, expression, what, seconds = 30) {
   for(const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(500)) if(await chat.cdp.eval(`!!(${expression})`).catch(() => false)) return;
@@ -306,10 +309,18 @@ async function save(chat, base) {
   return realpath(file)[0];
 }
 
-export async function goTo(chat, url) {
+export async function goTo(chat, url, { wait = 60000, interval = 500 } = {}) {
   await chat.cdp.send('Page.navigate', { url });
-  await sleep(500);
+  await sleep(interval);
   await chat.waitInput();
+  /* an account that does not have the chat gets the home page, without saying so */
+  for(const end = Date.now() + wait; ; await sleep(interval)) {
+    const r = await chat.cdp.eval(SHOWN);
+    if(chatKey(r.href) != chatKey(url)) break;
+    if(r.picture) return;
+    if(Date.now() >= end) break;
+  }
+  throw new BridgeError('chat_not_found', `${url} does not open with its picture on the signed-in Google account, nothing sent`);
 }
 
 /* runs `job(op)` as a journalled operation, a failure is noted with its message */

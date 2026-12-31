@@ -1,5 +1,5 @@
 /** tests of images.js that need no browser: names, region, record */
-import { freeName, imageRequest, parseRegion, project, readRecord, newestVersion, waitEdit, selectImageTool } from './images.js';
+import { freeName, imageRequest, parseRegion, project, readRecord, newestVersion, waitEdit, selectImageTool, goTo } from './images.js';
 import { exit } from 'std';
 import { setTimeout as later } from 'os';
 
@@ -84,6 +84,13 @@ check('tool on the third press', slow.tag && slow.presses == 3);
 let why = '';
 await selectImageTool(toolPage(9)).catch(e => (why = e.message));
 check('tool never', why.includes('no menu entry') && why.includes('nothing sent'));
+
+/* a chat that does not open with its picture, checked before anything is sent */
+const shownPage = shown => ({ waitInput: async () => {}, cdp: { send: async () => ({}), eval: async () => shown } });
+const openCode = (shown, wait = 20) => goTo(shownPage(shown), 'https://gemini.google.com/app/abc123', { wait, interval: 5 }).then(() => 'ok', e => e.code);
+check('chat opens', (await openCode({ href: 'https://gemini.google.com/u/1/app/abc123?x', picture: true })) == 'ok');
+check('sent home', (await openCode({ href: 'https://gemini.google.com/app', picture: false })) == 'chat_not_found');
+check('no picture', (await openCode({ href: 'https://gemini.google.com/app/abc123', picture: false })) == 'chat_not_found');
 
 console.log(failed ? `${failed} failed` : 'ok');
 exit(failed ? 1 : 0);
