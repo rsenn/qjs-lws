@@ -634,6 +634,11 @@ macro(target_link TARGET)
     set(OUTPUT_NAME "${VNAME}")
   endif()
   target_include_directories(${TARGET} PRIVATE ${LIBWEBSOCKETS_INCLUDE_DIR})
+  # linked by name (-lwebsockets), so a rebuilt archive would not relink it
+  if(BUILD_LIBWEBSOCKETS AND NOT MSVC)
+    set_property(TARGET ${TARGET} APPEND PROPERTY
+                 LINK_DEPENDS "${LIBWEBSOCKETS_LIBRARY_DIR}/libwebsockets.a")
+  endif()
   # the installed module must find libquickjs and zlib on its own, and must not
   # point back into the build tree
   set(_install_rpath ${CMAKE_INSTALL_RPATH})

@@ -776,6 +776,10 @@ set(LIBWEBSOCKETS_ARGS
       #"-DLWS_HAVE_X509_VERIFY_PARAM_set1_host:STRING=1"
       #"-DLWS_HAVE_X509_VERIFY_PARAM_set1_host_sym:STRING=1"
     INSTALL_COMMAND ""
+    # the source is patched and edited in place, which the stamp files do not
+    # see: always run the (incremental) inner build
+    BUILD_ALWAYS ON
+    BUILD_BYPRODUCTS "${LWS_BINARY_DIR}/lib/libwebsockets.a"
     #LOG_DOWNLOAD ON
     USES_TERMINAL_DOWNLOAD ON
     #LOG_CONFIGURE ON

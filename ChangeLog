@@ -1,5 +1,10 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* cmake/BuildLibwebsockets.cmake (build_libwebsockets), CMakeLists.txt
+	(target_link): always run the incremental libwebsockets build and relink
+	the modules when its archive changes, so that a new patch is compiled
+	in an existing build directory.
+
 	* lib/lws/headers.js (Headers): copy anything with forEach() and
 	get(), so a Headers of another copy of the module is not read as a
 	plain object and left empty.
