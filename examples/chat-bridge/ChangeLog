@@ -1,5 +1,11 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* limits.js (SUSPENDED): New.
+	* chat.js (waitInput), errors.js (REFUSALS): a page without a prompt
+	box that says the account is suspended answers account_suspended, not
+	selector outdated.
+	* test-suspended.js: New.
+
 	* chat.js (discard): New.
 	* chat.js (#ask): a send that fails takes its text and attachment
 	chips out of the prompt box again, so the next request is not blocked.

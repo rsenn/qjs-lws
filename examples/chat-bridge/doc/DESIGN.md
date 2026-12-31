@@ -304,6 +304,7 @@ is an `error` data event.
 | `rate_limit_exceeded` | 429 | quota (`reset_at` where the site says when) |
 | `too_fast` | 429 | the site, or the gap learned from it, wants a later send (`retry_after`) |
 | `verification_required` | 403 | the page asks to verify a human; nothing is clicked |
+| `account_suspended` | 403 | no prompt box and the page says the account is suspended or banned (2026-12-31); looked at only then, so a chat that talks about it is not taken for it |
 | `confirm_mismatch`, `delete_refused`, `delete_unsupported`, `delete_failed` | 400, 409, 501, 502 | deleting a chat on the site (PLANNER.md) |
 | `reply_timeout` | 504 | no reply in time |
 | `reply_truncated` | 502 | bound requests only: still growing at the timeout |

@@ -20,6 +20,7 @@ export const REFUSALS = {
   too_fast: { status: 429, type: 'rate_limit_error', code: 'too_fast' },
   too_long: { status: 400, type: 'invalid_request_error', code: 'context_length_exceeded' },
   verification: { status: 403, type: 'permission_error', code: 'verification_required' },
+  suspended: { status: 403, type: 'permission_error', code: 'account_suspended' },
   /* the billing guard: see `billing` in SITES */
   billing: { status: 402, type: 'billing_error', code: 'paid_site_blocked' },
   payment_page: { status: 402, type: 'billing_error', code: 'payment_page_reached' },

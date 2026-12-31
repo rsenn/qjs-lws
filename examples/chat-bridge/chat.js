@@ -9,7 +9,7 @@ import { chatId, idIn, inAccount } from './chat-name.js';
 import { parseResetAt } from './image-quota.js';
 import { log } from './log.js';
 import { BridgeError, SiteRefusal, inputBusy, unreachable } from './errors.js';
-import { CHALLENGE, notice, switched } from './limits.js';
+import { CHALLENGE, SUSPENDED, notice, switched } from './limits.js';
 import { setTimeout } from 'os';
 
 /* a path the site would only send a tab to for a purchase */
@@ -163,6 +163,8 @@ export class Chat {
       if(!input && (await this.cdp.eval(CHALLENGE).catch(() => false))) throw new SiteRefusal('verification', `${this.site.host} asks to verify you are human; nothing is clicked, do it in the tab`);
     }
     if(input) return; /* never saw it: try anyway, the site may have renamed the request */
+    const why = await this.cdp.eval(SUSPENDED).catch(() => '');
+    if(why) throw new SiteRefusal('suspended', `${this.site.host}: ${why}`, 3600);
     throw new BridgeError('page_changed', 'input field not found, selector outdated? (try: eval)');
   }
 

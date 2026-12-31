@@ -13,6 +13,9 @@ const SWITCHED_RE = /switched to (a |an )?(smaller|different|other|another|less)
 export const CHALLENGE = `(() => !![...document.querySelectorAll('iframe[src*="challenges.cloudflare.com"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"], #challenge')].find(e => e.offsetParent !== null || e.offsetWidth)
   || /verify (that )?you(\\s+a|')re human|are you a robot/i.test(document.body?.innerText.slice(0, 2000) ?? ''))()`;
 
+/* page-side: the line saying the account is suspended, '' without one */
+export const SUSPENDED = `((document.body?.innerText ?? '').split('\\n').find(l => /account[^.]{0,40}(suspended|banned|disabled|deactivated)|(suspended|banned) until|konto[^.]{0,40}gesperrt/i.test(l)) ?? '').trim().slice(0, 300)`;
+
 /* new page lines -> { kind: 'too_fast'|'too_long', line } or null */
 export function notice(text) {
   for(const line of String(text).split('\n')) {
