@@ -1,3 +1,7 @@
+2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
+
+	* TODO.md: the plan to split chat-bridge.js, in steps of pure moves.
+
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
 	* browsers.js (browserRoute, Browser.start): New. chat-bridge.js

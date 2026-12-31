@@ -1,5 +1,56 @@
 # chat-bridge TODO
 
+## Split of chat-bridge.js (planned 2027-01-01, not started)
+
+Goal: chat-bridge.js (2659 lines) keeps imports, `BUILD` and `main`'s command dispatch, about 150 lines.
+Pure moves only: no behaviour change, no renames, no cleanup in the same commit. One commit per numbered item,
+in this order (each needs only what earlier ones moved out). Line counts are estimates.
+
+Each commit: `move-function.js --dry`, move, run `test-*.js` and `test/*.sh` against the step 0 baseline, update
+INDEX.md and ChangeLog, install, commit, push. CMakeLists.txt globs `*.js`, a new file needs no install rule.
+
+- [ ] 0, baseline: run all tests before the first move and note what already fails.
+
+Shared foundations first (`ACTIVE`, the chat store and the clock are used everywhere):
+
+- [ ] 1, sites.js (new, 75): `SITES`, the $CHAT_BRIDGE_SITES merge, `ACTIVE`, `resolveModel`.
+- [ ] 2, store.js (new, 60): `CHATS_DIR` and the file names, `replaceFile`, `hash`, `loadChats`, `saveChats`,
+  `recordId`, `convId`, `chatKey`, `sameChat`, `upsert`. clock.js (new, 10): `now`, `unixNow`, a `setClock()`
+  for `--clock` (an imported `let` cannot be assigned from `main`).
+
+Into existing files:
+
+- [ ] 3, tool-calls.js (+85): `exampleCall`, `fileNotes`, `fileReminder`, `toolPreamble`, `TOOL_REMINDER`,
+  `holdIndex`.
+- [ ] 4, history.js (+20): `planPrompt`, `newTurn`. blocks.js (+22): `limiter`, next to `replyCut`. errors.js
+  (+8): `refusalResponse`, `badRequest`.
+- [ ] 5, items.js (+20): `itemsFile`, `loadItems`, `item`, `addItems`. watch.js (+14): `journalFile`,
+  `withJournal`.
+- [ ] 6, chats.js (+60): `retitle`, `repin`, `withChat`, `adopt`. Live check of rename and delete afterwards;
+  replacing `Chat.rename()` by `Chats.rename()` stays a separate item.
+
+New subsystem files:
+
+- [ ] 7, records.js (110): `recordChat`, `refusedTurn`, `isChatUrl`, `chatRef`, `resolveChat`, `chatTarget`,
+  `chatAddress`, `sessionName`.
+- [ ] 8, verify.js (55): `squash`, `callsKey`, `sameReply`, `settledTurns`, `ownText`, `verifyChat`.
+- [ ] 9, stats.js (90): `Stats`, `STATE_FILE`, `monthOf`, `LAT_KEEP`.
+- [ ] 10, bridge.js (735): `Bridge`, `BLANK_RE`, `CHECK_PROMPT`, `tabTable`.
+- [ ] 11, conversations.js (300): `conversations`, `findConversation`, `listChats`, `listed`, `conversation`,
+  `stringMap`, `watch`, `lookAt`, `readHistory`, `syncPage`, `ownTurns`, `failed`.
+- [ ] 12, completions.js (565): `completions`, moved whole.
+- [ ] 13, commands.js (90): `command`, `messages`, `readRange`, and `main`'s `chats`, `list`, `tabs`, `check`
+  branches as functions. cli.js (115): `HELP`, `parseArgs`.
+- [ ] 14, server.js (160): `main`'s serve branch (routes, restart, signals); `BUILD` is passed in.
+  test/instance.sh patches `path == '/status'` with sed in chat-bridge.js: point it at server.js.
+
+Later, not pure moves, each on its own:
+
+- [ ] split `once` inside completions.js (about 370 lines of closure): headers, recording a turn, the streamed
+  and the unstreamed answer, the `auto` routing loop.
+- [ ] bridge.js stays big: routing and reporting (`route`, `models`, `usage`, `providers`, `forecast`, `check`,
+  about 220 lines) could become routing.js with functions that take the bridge.
+
 ## Per-site gaps (2026-12-30, the user: do all four steps)
 
 Rules: live checks only on chats made for the test; never delete or rename a chat of the user. Each site's
@@ -64,8 +115,7 @@ Fixed and tested against mocks that day, not seen on the real site yet.
 
 - [x] restart and status commands (doc/DESIGN.md "Restart and status"): restart.js, test-restart.js. Checked
   2026-12-31: test-restart.js and test/bind.sh pass.
-- [ ] split chat-bridge.js (errors.js and chat.js are out): stats.js, bridge.js, conversations.js, completions.js
-  with move-function.js.
+- [ ] split chat-bridge.js: see "Split of chat-bridge.js" at the top.
 - [x] tracking by (session, site) (doc/DESIGN.md "Tracking by session and model"): sidebar search by title, taking
   over unused tabs. Verbose logging below no longer waits: the sessions work is committed (b5a21b2).
 
