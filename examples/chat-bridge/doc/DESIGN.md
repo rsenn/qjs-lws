@@ -152,7 +152,9 @@ after its first reply, so two chats look alike):
   sidebar entry back. Sidebar, menu, field and new title are waited for, since sites show them late. The composer is
   never typed into, and a menu or dialog is closed when a step fails. Qwen's entries have no address, so the open
   chat's entry is the highlighted one, and its field is a `textarea` in a dialog saved by "Confirm". A rename that
-  does not stick is tried again after the next reply, three times at most; it never fails the request.
+  does not stick is tried once more 5 s later in the same request (a site often offers Rename only a moment after
+  the first reply, and a chat of one request gets no next one), then after the next reply, three times at most;
+  it never fails the request.
 - Every chat is recorded in `~/.cache/chat-bridge/chats.json` as `{ site, url, created, id, session, title, renamed }`;
   `chat-bridge.js chats` prints id, title and url, and `GET /v1/chats` returns the records, so a client finds the chat
   of a session by its id or session without parsing a sidebar. Sites without a `rename` entry in their definition are

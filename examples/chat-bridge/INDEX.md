@@ -20,7 +20,7 @@ Task -> files:
 - wrong tab or replay: history.js, test-history.js
 - which tab holds which session's chat: tabs.js, test-tabs.js, doc/DESIGN.md "Sessions, chats and tabs"
 - one running bridge, send/read/eval through it: instance.js, chat-bridge.js command(), test/instance.sh
-- rename, delete, pin chats: chats.js, chat-name.js, test/test-chats.js
+- rename, delete, pin chats: chats.js, chat-name.js, test/test-chats.js, test-rename.js (`Chat.rename`)
 - watching a chat (conversations API): watch.js, test-watch.js, doc/PLANNER.md
 - delete a chat on the site (DELETE /v1/conversations/{id}/chat): chat-delete.js deleteRoute(), chats.js
 - learned limits, GET /v1/limits, notices of too fast/too long/human check/model switch: limits.js Limits, test-limits.js, test/bind.sh limits

@@ -364,7 +364,17 @@ export class Chat {
    *
    * @returns {Promise<{ok: boolean, why?: string}>}
    */
-  async rename(title) {
+  async rename(title, { again = 5000 } = {}) {
+    let r = await this.renameOnce(title);
+    /* a site often offers it only a moment after the first reply */
+    if(!r.ok && this.site.rename && again) {
+      await sleep(again);
+      r = await this.renameOnce(title);
+    }
+    return r;
+  }
+
+  async renameOnce(title) {
     const cfg = this.site.rename === true ? {} : this.site.rename;
     if(!cfg) return { ok: false, why: 'the site has no rename' };
 

@@ -15,6 +15,7 @@
       bash test/bind.sh
 
 - gemini-first-rename-no-item (chat-bridge.js:600): the first rename of a new gemini chat failed with "the menu has no Rename item" and worked after the next reply (bridge.log 2026-12-28 22:39), so a chat with one turn keeps gemini's own title and is not found by name.
+  a retry 5 s later was added on 2026-12-31 (chat.js rename), not confirmed on this site.
 
     one request with a new x-session-name on gemini
 
@@ -37,6 +38,7 @@
       bash test/run.sh
 
 - deepai-auto-rename-lost (chat.js, the rename after the first reply): on 2026-12-30 the rename of a new deepai chat answered that the sidebar still shows the site's own title; the same rename by hand a few minutes later worked and held after a reload.
+  a retry 5 s later was added on 2026-12-31 (chat.js rename), not confirmed on this site.
 
     one selftest upload of a document to deepai, then chat-bridge chats
 

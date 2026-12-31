@@ -1,5 +1,10 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat.js (Chat.rename, Chat.renameOnce): a failed rename is tried once
+	more 5 s later, so a new chat of one request is not left with the
+	site's own title.
+	* test-rename.js: New.
+
 	* tabs.js (comingFree): New. chat-bridge.js (acquire, release): a turn
 	that arrives while the tab of its conversation is still being released
 	waits for it instead of taking another tab and replaying the history.
