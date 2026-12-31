@@ -536,6 +536,12 @@ export class Chat {
     return this.cdp.eval(`[...document.querySelectorAll(${JSON.stringify(card)})].slice(${had}).forEach(c => c.querySelector(${JSON.stringify(remove)})?.click())`).catch(() => {});
   }
 
+  /* takes out of the prompt box what a failed send put there. text that is not `typed` is a person's */
+  async discard(had, typed) {
+    if(had !== null) await this.removeCards(had);
+    if(typed && (await this.inputText().catch(() => '')) === typed) await this.clearInput();
+  }
+
   /* async generator: yields the reply text as it grows, returns when idle */
   async *#ask(prompt, o = {}) {
     this.stopped = false;
@@ -551,53 +557,60 @@ export class Chat {
     /* never type into text a person left there; o.inputWait = seconds to wait for them */
     for(const end = Date.now() + (o.inputWait ?? 0) * 1000; await this.hasDraft(); await sleep(500)) if(Date.now() >= end) throw inputBusy();
     this.dirty = true;
-    if(o.files?.length) await this.attach(o.files);
-    const before = await this.readReply();
-    const asked = await this.lastUser();
-    const start = await this.pageState();
-    const seen = new Set(start.lines);
-    const startPath = start.href ? new URL(start.href).pathname : '';
-    /* looked at and focused in one step, the person may have started typing meanwhile */
-    const free = await this.cdp.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(this.site.input)})].find(e => e.offsetParent);
-      if((e.value ?? e.innerText).trim()) return false; e.focus(); return true; })()`);
-    if(!free) throw inputBusy();
-    await this.cdp.send('Input.insertText', { text: prompt });
-    await sleep(300);
-    const typed = await this.inputText();
-    let left = typed;
-    /* Enter, repeated until the input has emptied = the page took it */
-    for(let tries = 0; tries < 4; tries++) {
-      /* never press Enter anywhere but in the prompt box: with focus on a
-         button (an Upgrade dialog, say) it would activate that button */
-      const focused = await this.cdp.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(this.site.input)})].find(e => e.offsetParent);
-        if(!e) return false; e.focus(); return e === document.activeElement || e.contains(document.activeElement); })()`);
-      if(!focused) {
+    /* what a failed send has to take out again: the upload cards after `had` and the typed text */
+    const had = o.files?.length && this.site.attached ? await this.cards() : null;
+    let typed = null, before, start, asked;
+    try {
+      if(o.files?.length) await this.attach(o.files);
+      before = await this.readReply();
+      asked = await this.lastUser();
+      start = await this.pageState();
+      const seen = new Set(start.lines);
+      const startPath = start.href ? new URL(start.href).pathname : '';
+      /* looked at and focused in one step, the person may have started typing meanwhile */
+      const free = await this.cdp.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(this.site.input)})].find(e => e.offsetParent);
+        if((e.value ?? e.innerText).trim()) return false; e.focus(); return true; })()`);
+      if(!free) throw inputBusy();
+      await this.cdp.send('Input.insertText', { text: prompt });
+      await sleep(300);
+      typed = await this.inputText();
+      let left = typed;
+      /* Enter, repeated until the input has emptied = the page took it */
+      for(let tries = 0; tries < 4; tries++) {
+        /* never press Enter anywhere but in the prompt box: with focus on a
+           button (an Upgrade dialog, say) it would activate that button */
+        const focused = await this.cdp.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(this.site.input)})].find(e => e.offsetParent);
+          if(!e) return false; e.focus(); return e === document.activeElement || e.contains(document.activeElement); })()`);
+        if(!focused) {
+          this.sent = false;
+          throw new SiteRefusal('not_accepted', 'the prompt box does not have the focus, not pressing Enter');
+        }
+        if(!tries) {
+          this.sent = true;
+          log('send', 'typed', { target: this.targetId, chars: prompt.length, files: o.files?.length || undefined });
+          o.onSend?.(before);
+        }
+        for(const type of ['keyDown', 'keyUp'])
+          await this.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
+        for(let i = 0; i < 10; i++) {
+          await sleep(300);
+          if(await this.inputEmpty()) break;
+        }
+        /* Enter again only while the box holds what was typed: anything else there is a person's */
+        left = await this.inputText();
+        if(!left || left != typed) break;
+      }
+
+      if(left && left == typed) {
         await this.clearInput();
         this.sent = false;
-        throw new SiteRefusal('not_accepted', 'the prompt box does not have the focus, not pressing Enter');
+        const st = await this.pageState();
+        log('send', 'not_taken', { target: this.targetId });
+        throw this.refusal(st, seen, prompt, startPath) ?? new SiteRefusal('not_accepted', 'the page did not take the prompt (a dialog in the way? try: eval)');
       }
-      if(!tries) {
-        this.sent = true;
-        log('send', 'typed', { target: this.targetId, chars: prompt.length, files: o.files?.length || undefined });
-        o.onSend?.(before);
-      }
-      for(const type of ['keyDown', 'keyUp'])
-        await this.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
-      for(let i = 0; i < 10; i++) {
-        await sleep(300);
-        if(await this.inputEmpty()) break;
-      }
-      /* Enter again only while the box holds what was typed: anything else there is a person's */
-      left = await this.inputText();
-      if(!left || left != typed) break;
-    }
-
-    if(left && left == typed) {
-      await this.clearInput();
-      this.sent = false;
-      const st = await this.pageState();
-      log('send', 'not_taken', { target: this.targetId });
-      throw this.refusal(st, seen, prompt, startPath) ?? new SiteRefusal('not_accepted', 'the page did not take the prompt (a dialog in the way? try: eval)');
+    } catch(e) {
+      if(!this.sent) await this.discard(had, typed);
+      throw e;
     }
 
     yield* this.#reply(before, start, prompt, o, asked);

@@ -56,10 +56,6 @@
 
     qjsm selftest.js --force --stages chat kimi
 
-- failed-send-leaves-draft (chat.js send and attach): a request that fails after filling the prompt box leaves the text and the attachment chips there, and a later request on that tab is then blocked. seen on kimi with an audio upload.
-
-    send an audio attachment to kimi, then look at the tab
-
 - zai-tab-closed-mid-send (chat-bridge.js:1300, cause unknown): a second tab opened for zai was closed two
   seconds after the prompt was typed (Inspector.detached target_closed, no closeTarget of the bridge), the
   request ended with browser_unreachable. seen once, 2026-12-30, with two bridges on one browser.

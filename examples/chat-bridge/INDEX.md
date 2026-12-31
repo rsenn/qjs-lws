@@ -5,7 +5,7 @@ Jump targets in chat-bridge.js, chat.js, cdp.js and errors.js (grep the name, do
 - model name to site: `resolveModel()`
 - error codes, refusals: errors.js `const ERRORS`, `class SiteRefusal`, `failure()`
 - DevTools connection: cdp.js `class CDP`
-- one tab, chat.js (new chat, model pick, upload, send, read reply): `class Chat`, `pickUi()`, `attach()`, `#ask()`, `#reply()`
+- one tab, chat.js (new chat, model pick, upload, send, read reply): `class Chat`, `pickUi()`, `attach()`, `#ask()`, `#reply()`, `discard()`
 - tool preamble and prompt: `toolPreamble()`, `planPrompt()`
 - chat records, named chats: `recordChat()`, `resolveChat()`, `verifyChat()`
 - counters and cooldowns: `class Stats`

@@ -1,5 +1,10 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat.js (discard): New.
+	* chat.js (#ask): a send that fails takes its text and attachment
+	chips out of the prompt box again, so the next request is not blocked.
+	* test-discard.js: New.
+
 	* BUGS: log log-payload-still-cut.
 
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
