@@ -48,10 +48,6 @@
 
     curl -X DELETE 'http://127.0.0.1:8089/v1/conversations/ID/chat?confirm=CHATID'
 
-- kimi-second-turn-replayed (chat-bridge.js, continuing a session): the chat stage of selftest.js on kimi made two new chats; the second turn was replayed instead of typed into the first chat.
-
-    qjsm selftest.js --force --stages chat kimi
-
 - zai-tab-closed-mid-send (chat-bridge.js:1300, cause unknown): a second tab opened for zai was closed two
   seconds after the prompt was typed (Inspector.detached target_closed, no closeTarget of the bridge), the
   request ended with browser_unreachable. seen once, 2026-12-30, with two bridges on one browser.

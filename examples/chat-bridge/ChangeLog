@@ -1,5 +1,9 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* tabs.js (comingFree): New. chat-bridge.js (acquire, release): a turn
+	that arrives while the tab of its conversation is still being released
+	waits for it instead of taking another tab and replaying the history.
+
 	* logins.js (Logins.follow): New. chat-bridge.js (handler): a named chat
 	of another login moves the site to that login's profile instead of
 	failing with chat_not_found; while it is used up the answer is 429.

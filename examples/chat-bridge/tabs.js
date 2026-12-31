@@ -87,3 +87,7 @@ export function sessionTab({ records, pages, site, session, url, pid, isAlive = 
   const page = pages.find(p => chatId(p.url) == want && new URL(p.url).host == host && mine(byTarget.get(p.id)) && !byTarget.get(p.id)?.session);
   return page?.id ?? null;
 }
+
+/* whether a tab holding this conversation is about to be free: its client left, or it is answered and still being
+   recorded. The next turn waits for it, another tab would start a second chat and replay the history */
+export const comingFree = (pool, messages, model) => pool.some(c => c.busy && (c.stopped || c.closing) && c.continues(messages, model));

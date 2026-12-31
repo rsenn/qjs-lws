@@ -1,6 +1,6 @@
 /* test-tabs.js: the tab records and which tab a session goes into (qjsm test-tabs.js) */
 import { getenv } from 'std';
-import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from './tabs.js';
+import { alive, comingFree, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from './tabs.js';
 
 let fail = 0;
 const t = (label, got, want) => {
@@ -47,5 +47,13 @@ drafts.clear(); /* what acquire() does at the throw, before the next request */
 t('the same pool does not block after the clear', blocks(pool), false);
 t('a non-draft tab does not block', blocks(openPool), false);
 t('an empty pool does not block', blocks([]), false);
+
+/* comingFree: the next turn waits for the tab of its conversation */
+const tab = o => ({ busy: true, continues: m => m == 'mine', ...o });
+t('a tab still being recorded is waited for', comingFree([tab({ closing: true })], 'mine'), true);
+t('a tab its client left is waited for', comingFree([tab({ stopped: true })], 'mine'), true);
+t('a tab answering another request is not', comingFree([tab()], 'mine'), false);
+t('the tab of another conversation is not', comingFree([tab({ closing: true })], 'other'), false);
+t('a free tab is not', comingFree([tab({ busy: false, closing: true })], 'mine'), false);
 
 if(fail) throw new Error(`${fail} failed`);

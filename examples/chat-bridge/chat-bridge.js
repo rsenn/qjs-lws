@@ -62,7 +62,7 @@ import { itemsPage } from './items.js';
 import { Limits, noticed } from './limits.js';
 import { deleteRoute } from './chat-delete.js';
 import { accountOf, chatId, newId, titleFor } from './chat-name.js';
-import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab } from './tabs.js';
+import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab, comingFree } from './tabs.js';
 import { attachmentParts, missingCapabilities, loadAttachments } from './attachments.js';
 import * as journal from './watch.js';
 import { setLog, log } from './log.js';
@@ -859,8 +859,8 @@ class Bridge {
          a named chat only when no other can be had */
       const plain = free.filter(c => !c.boundUrl);
       let chat = url ? free.find(c => c.boundUrl && chatKey(name, c.boundUrl) == chatKey(name, url)) : (plain.find(c => c.continues(messages, model)) ?? plain.find(c => c.model === model) ?? plain[0]);
-      /* the tab of this history is being abandoned by its client: wait for it, not for another chat */
-      if(!url && !plain.some(c => c.continues(messages, model)) && pool.some(c => c.busy && c.stopped && c.continues(messages, model))) {
+      /* wait for the tab of this history, not for another chat */
+      if(!url && !plain.some(c => c.continues(messages, model)) && comingFree(pool, messages, model)) {
         await new Promise(r => this.waiters.push(r));
         continue;
       }
@@ -980,7 +980,7 @@ class Bridge {
 
   release(chat) {
     chat.busy = false;
-    chat.stopped = false; /* an interrupt is of the request that ends here */
+    chat.stopped = chat.closing = false; /* both are of the request that ends here */
     /* the site of the tab is its pool's key, not the site this bridge happens to be on */
     let site = null;
     for(const [name, pool] of this.pool) if(pool.includes(chat)) { site = name; break; }
@@ -1776,6 +1776,7 @@ function completions(bridge) {
         done = unlock;
       chat = unlock = null;
       if(!held) return void done?.();
+      held.closing = true;
       /* unlocked only when the tab is free, else the next request of this chat opens a second one */
       bridge
         .track(held, name)
