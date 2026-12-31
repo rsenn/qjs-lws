@@ -57,7 +57,3 @@
   request ended with browser_unreachable. seen once, 2026-12-30, with two bridges on one browser.
 
       two requests for zai with different tool sets in a row
-- image-tool-no-menu-entry (images.js:22): on 2026-12-31 18:34 a generation through the served bridge failed with
-  the create image tool could not be selected (no menu entry), nothing sent. seen once, cause unknown.
-
-    POST /v1/images/generations

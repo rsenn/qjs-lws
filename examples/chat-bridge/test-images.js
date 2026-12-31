@@ -69,12 +69,15 @@ globalThis.PointerEvent ??= globalThis.MouseEvent ??= class {
     this.type = type;
   }
 };
-const toolPage = from => {
+const toolPage = (from, { disabled = false, signedOut = false } = {}) => {
   const page = { presses: 0, open: false, tag: false };
   const icon = () => ({});
   const plus = { querySelector: icon, dispatchEvent: e => e.type == 'click' && (page.open = ++page.presses >= from) };
-  const entry = { querySelector: icon, dispatchEvent: e => e.type == 'click' && (page.tag = true) };
-  const document = { querySelector: () => (page.tag ? {} : null), querySelectorAll: s => (s.startsWith('gem-menu-item') ? (page.open ? [entry] : []) : [plus]) };
+  const entry = { querySelector: icon, getAttribute: () => String(disabled), dispatchEvent: e => e.type == 'click' && (page.tag = true) };
+  const document = {
+    querySelector: s => ((s.includes('ServiceLogin') ? signedOut : page.tag) ? {} : null),
+    querySelectorAll: s => (s.includes('menuitemcheckbox') ? (page.open ? [entry] : []) : [plus]),
+  };
   const soon = f => later(f, 0);
   return Object.assign(page, { cdp: { eval: async e => new Function('document', 'setTimeout', `return (${e})`)(document, soon) } });
 };
@@ -84,6 +87,10 @@ check('tool on the third press', slow.tag && slow.presses == 3);
 let why = '';
 await selectImageTool(toolPage(9)).catch(e => (why = e.message));
 check('tool never', why.includes('no menu entry') && why.includes('nothing sent'));
+await selectImageTool(toolPage(1, { disabled: true }), 1).catch(e => (why = e.message));
+check('tool disabled', why.includes('disabled') && why.includes('nothing sent'));
+const out = toolPage(1, { disabled: true, signedOut: true });
+check('signed out', (await selectImageTool(out).catch(e => e.kind)) == 'login' && !out.tag);
 
 /* a chat that does not open with its picture, checked before anything is sent */
 const shownPage = shown => ({ waitInput: async () => {}, cdp: { send: async () => ({}), eval: async () => shown } });

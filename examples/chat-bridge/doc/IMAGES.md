@@ -73,6 +73,8 @@ The model is `gemini-image`. It follows the OpenAI Images API, so any client of 
   edits the picture of the last answer that had one. System messages and tools are ignored.
 - One image job at a time; the quota is the site's, a refusal is a 429 as for chats. A request is never
   sent to the page twice.
+- A signed out gemini shows its tool entries disabled. That is `login_required` (401), not a broken page, so
+  the answer says what to do and nothing is sent.
 
 ## Journal, queries and surgical edits (decided 2026-12-30)
 

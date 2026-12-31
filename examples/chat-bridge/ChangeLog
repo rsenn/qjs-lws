@@ -1,5 +1,9 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* images.js (selectImageTool): a signed out gemini, which lists the
+	"create image" entry disabled, is login_required and not page_changed;
+	the entry is matched by its role, whatever element carries it.
+
 	* BUGS: log image-tool-no-menu-entry.
 
 	* images.js (goTo): a chat that does not open with its picture, as after a

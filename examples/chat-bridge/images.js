@@ -19,11 +19,12 @@ const PLUS = `[...document.querySelectorAll('input-area-v2 button[aria-haspopup=
 const TAG = `!!document.querySelector('toolbox-drawer mat-icon[data-mat-icon-name=image_create]')`;
 
 /* puts the "create image" tag into the prompt box. The menu is now and then not there in time on a loaded
-   page, nothing is sent here, so it is tried again */
+   page, nothing is sent here, so it is tried again. A signed out page lists the entry disabled */
 export async function selectImageTool(chat, tries = 3) {
   if(await chat.cdp.eval(TAG)) return;
   const missing = await chat.cdp.eval(`(async () => { const press = ${PRESS}, wait = () => new Promise(r => setTimeout(r, 200));
-    const item = () => [...document.querySelectorAll('gem-menu-item[role=menuitemcheckbox]')].find(x => x.querySelector('mat-icon[data-mat-icon-name=image_create]') || /Bild erstellen|Create image/i.test(x.innerText));
+    const item = () => [...document.querySelectorAll('[role=menuitemcheckbox]')].find(x => x.querySelector('mat-icon[data-mat-icon-name=image_create]') || /Bild erstellen|Create image/i.test(x.innerText));
+    const ready = () => item() && item().getAttribute('aria-disabled') != 'true';
     let missing = '';
     for(let n = 0; n < ${tries}; n++) {
       let e;
@@ -31,13 +32,18 @@ export async function selectImageTool(chat, tries = 3) {
       if(!e) { missing = 'no plus button'; continue; }
       /* a press on an open menu would close it */
       if(!item()) press(e);
-      for(let i = 0; i < 25 && !item(); i++) await wait();
-      if(!item()) { missing = 'no menu entry'; continue; }
+      for(let i = 0; i < 25 && !ready(); i++) await wait();
+      if(!ready()) {
+        if(item() && document.querySelector('a[href*=ServiceLogin]')) return 'signed out';
+        missing = item() ? 'the menu entry is disabled' : 'no menu entry';
+        continue;
+      }
       press(item());
       for(let i = 0; i < 25; i++, await wait()) if(${TAG}) return '';
       missing = 'no tag after the menu entry';
     }
     return missing; })()`);
+  if(missing == 'signed out') throw new SiteRefusal('login', 'gemini is signed out, its "create image" tool is disabled: sign in, nothing sent');
   if(missing) throw new BridgeError('page_changed', `the "create image" tool could not be selected (${missing}), nothing sent`);
 }
 
