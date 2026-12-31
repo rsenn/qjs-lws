@@ -43,9 +43,3 @@
   instance of this class and falls to the plain object branch
 
     serve({ fetch: req => new Response([...new Headers(req.headers)].length + '') }); // 0
-
-- restart-hook-ignores-destdir (CMakeLists.txt, the install code after install_example of chat-bridge): the
-  DESTDIR test in the committed install code is not escaped, so cmake expands it at configure time and a staged
-  install restarts the running chat-bridge too. found by reading the code.
-
-    DESTDIR=/tmp/stage cmake --install build/x86_64-linux-gnu

@@ -1,5 +1,9 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CMakeLists.txt: the chat-bridge restart hook was installed twice
+	with an unescaped DESTDIR test in the one kept; a staged install no
+	longer restarts the running bridge.
+
 	* BUGS: log restart-hook-ignores-destdir.
 
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>

@@ -992,7 +992,7 @@ install_example(chat-bridge examples/chat-bridge/chat-bridge.js chat-bridge ${CH
 # binary, restart that service so it runs the new build. Manual instances are never touched,
 # and a permission-denied kill prints the sv hint instead of failing the install.
 install(CODE "
-  if(\"$ENV{DESTDIR}\" STREQUAL \"\")
+  if(\"\$ENV{DESTDIR}\" STREQUAL \"\")
     execute_process(COMMAND sh \"${CMAKE_CURRENT_SOURCE_DIR}/cmake/restart-chat-bridge.sh\" \"${CMAKE_INSTALL_PREFIX}/bin/chat-bridge\")
   endif()")
 
