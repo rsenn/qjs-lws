@@ -2,6 +2,7 @@
    "Rotating logins"). Times are ms.
    `state` is { [site]: { current, seen: { [id]: { name, seen, block: { until, message } | null } }, profile, profiles: { [dir]: id } } } */
 import { log } from './log.js';
+import { SiteRefusal } from './errors.js';
 
 /* page-side: { id, name } of the signed-in qwen account, null signed out; the token's user id and the sidebar name */
 export const QWEN_LOGIN = `(() => { try {
@@ -168,6 +169,17 @@ export class Logins {
   profileOf(site, id) {
     const map = this.state[site]?.profiles ?? {};
     return Object.keys(map).find(p => map[p] == id) ?? null;
+  }
+
+  /* moves `site` to the profile of the login `id`, for a named chat it made. null when that needs nothing or
+     cannot be done, else the refusal to answer with: the login is used up */
+  async follow(site, id, bridge) {
+    const at = this.rotating && id && this.profileOf(site, id);
+    if(!at) return null;
+    const b = blockOf(this.state, site, id, this.clock());
+    if(b) return Object.assign(new SiteRefusal('rate_limit', b.message, (b.until - this.clock()) / 1000), { login: id, reset_at: Math.floor(b.until / 1000) });
+    if(at != bridge.browser(site).profile) await this.move(site, at, bridge);
+    return null;
   }
 
   /* puts `site` into the profile `next` and reads who is signed in there */

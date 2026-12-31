@@ -40,6 +40,20 @@ const logins = new Logins({ data: { logins: { q: { current: 'a', profile: '1', p
 eq('when a profile is free again', [logins.until('q', '1'), logins.until('q', '2'), logins.until('q', 'new')], [50, 0, 0]);
 eq('another profile has quota', [logins.spare('q', ['1', '2'], '1'), logins.spare('q', ['1'], '1'), logins.spare('plain', ['1', '2'], '1')], [true, false, true]);
 
+/* a named chat takes the site to its login's profile */
+let inProfile = '1';
+const moved = [];
+const bridge = { browser: () => ({ profile: inProfile }) };
+const rot = new Logins({ data: { logins: { q: { profiles: { 1: 'a', 2: 'b', 3: 'c' }, seen: { c: { block: { until: 5010, message: 'used up' } } } } } } }, { sites: {}, profiles: ['1', '2', '3'], clock: () => 10 });
+rot.move = async (site, next) => void moved.push((inProfile = next));
+await 0;
+eq('the own login stays', [await rot.follow('q', 'a', bridge), moved], [null, []]);
+eq('another login is followed', [await rot.follow('q', 'b', bridge), moved], [null, ['2']]);
+const usedUp = await rot.follow('q', 'c', bridge);
+eq('a used up one is refused, nothing moves', [usedUp.kind, usedUp.login, usedUp.retry, usedUp.reset_at, moved], ['rate_limit', 'c', 5, 5, ['2']]);
+eq('unknown or unrecorded: left alone', [await rot.follow('q', 'z', bridge), await rot.follow('q', undefined, bridge), moved], [null, null, ['2']]);
+eq('one profile: left alone', await logins.follow('q', 'a', bridge), null);
+
 const resets = parseReset("You've reached the limit for this model. Quota resets: Dec 31, 4:25 AM."),
   at = new Date(Date.now() + resets * 1000);
 eq('a reset with a date', [at.getMonth(), at.getDate(), at.getHours(), Math.round(at.getMinutes() + at.getSeconds() / 60)], [11, 31, 4, 25]);

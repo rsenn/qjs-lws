@@ -156,7 +156,7 @@ A site can have several logins; a used up one must not close the site for the ot
 - `GET /v1/limits` entries carry `login` (current) and `logins: [ { login, name, current, limited, reset_at } ]`;
   learned limits are kept per login
 - a session's chat belongs to the login that made it: under another one the session starts a new chat. A named
-  chat of another login fails with `chat_not_found`
+  chat of another login fails with `chat_not_found`, unless rotating profiles can reach it ("Rotating logins")
 - the tabs stay at a limit that hit a known login, a tab is what shows the switch
 - open: gemini keeps its `/u/N` rule (DESIGN.md, "Two logins of one site"), other sites have no probe yet; a
   limit that names one model blocks the login for all of them
@@ -191,7 +191,9 @@ drives a sign-out.
 - whatever hid the chat (another Google account in the same profile, a chat deleted by the person, an image
   without a recorded login): a chat that does not open with its picture is `chat_not_found` before anything is
   sent, and an edit without region, mask or object attaches the stored newest version to a new chat (2026-12-31)
-- open: a named chat of another login fails with `chat_not_found` although its profile is at hand
+- a named chat goes to the profile its recorded login was last seen in (2026-12-31). While that login is used up
+  the request is 429 with its `reset_at` and the site stays where it is. A chat without a recorded login, or of a
+  login no profile holds, is tried where the site is
 
 ## 4. Errors
 

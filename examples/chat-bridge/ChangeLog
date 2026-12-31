@@ -1,5 +1,9 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* logins.js (Logins.follow): New. chat-bridge.js (handler): a named chat
+	of another login moves the site to that login's profile instead of
+	failing with chat_not_found; while it is used up the answer is 429.
+
 	* images.js (selectImageTool): a signed out gemini, which lists the
 	"create image" entry disabled, is login_required and not page_changed;
 	the entry is matched by its role, whatever element carries it.

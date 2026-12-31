@@ -1849,6 +1849,8 @@ function completions(bridge) {
       if(named && !session) {
         bound = resolveChat(named, name);
         ref = chatRef(ACTIVE[name], bound.url);
+        const used = bound.url && (await bridge.logins.follow(name, loadChats().find(sameChat(name, bound.url))?.login, bridge));
+        if(used) return refusalResponse(used, used.retry, { 'x-routed-via': via });
         if(!bound.fresh) unlock = await bridge.lock(chatKey(name, bound.url ?? bound.ref));
       } else if(session) {
         const own = await bridge.lock(`${name} session ${session}`);
