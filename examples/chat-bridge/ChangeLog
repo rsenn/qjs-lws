@@ -1,5 +1,10 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* images-api.js (imageApi): with several profiles an image job picks a
+	profile with quota, and one refused for quota blocks its login.
+	* image-quota.js (quotaMeter): opts.key, a usage reading per profile.
+	* test-image-quota.js, doc/PLANNER.md: the same.
+
 	* limits.js (SUSPENDED): New.
 	* chat.js (waitInput), errors.js (REFUSALS): a page without a prompt
 	box that says the account is suspended answers account_suspended, not

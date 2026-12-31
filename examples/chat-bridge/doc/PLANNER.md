@@ -181,8 +181,10 @@ drives a sign-out.
 - a request refused at the send is tried once more, on the next free profile
 - `GET /v1/limits` `logins` entries also carry `profile`
 - image jobs and the usage page open in the profile gemini is in
-- open: a refused image job does not move gemini to another profile, and the saved usage reading (quota.json) does
-  not say which login it is of
+- a used up gemini login moves image jobs on too (2026-12-31): the profile is picked before the job, a job refused
+  for quota blocks the login in it, and the next request goes to another profile. The job is not sent a second time
+  by the bridge, a picture costs quota. With several profiles each has its own usage reading (quota-ID.json)
+- open: an edit of a known image whose chat is another profile's login fails in the current one
 - open: a named chat of another login fails with `chat_not_found` although its profile is at hand
 
 ## 4. Errors

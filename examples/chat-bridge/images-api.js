@@ -8,6 +8,7 @@ import { goTo, imageType, makeImage, parseRegion, reviseImage } from './images.j
 import { entryDir, findRecord, imageDir, keepComposite, loadEntry, makeDirs, readBytes, recordOf, writeBytes, chatKey } from './image-store.js';
 import { queryRoute } from './image-query.js';
 import { USAGE_PAGE, quotaMeter, quotaView, retryAfter } from './image-quota.js';
+import { loginId } from './logins.js';
 import { composite } from './image-composite.js';
 import { loadObjects, readObjects, saveObjects, selectObject } from './image-objects.js';
 import { openTab } from './browser.js';
@@ -146,7 +147,11 @@ export function errorResponse(e) {
 /* the routes for serve: `site` is the gemini entry, null when it is switched off. `deps` is for tests */
 export function imageApi(bridge, site, deps = {}) {
   const { open = () => openTab(bridge, site), make = makeImage, revise = reviseImage, read = readObjects, select = selectObject, dir = imageDir(), timeout = 600 } = deps;
-  const { quota = quotaMeter(() => openTab(bridge, { ...site, home: USAGE_PAGE }), dir) } = deps;
+  /* several browser profiles: each is its own login with its own quota */
+  const logins = () => (bridge?.logins?.rotating ? bridge.logins : null);
+  const profile = () => bridge.browser('gemini').profile;
+  const key = () => (logins() ? loginId(profile()) : '');
+  const { quota = quotaMeter(() => openTab(bridge, { ...site, home: USAGE_PAGE }), dir, { key }) } = deps;
   let queue = Promise.resolve(),
     count = 0;
 
@@ -202,10 +207,13 @@ export function imageApi(bridge, site, deps = {}) {
       const pictures = attach ? [attach, ...refs] : refs;
       if(pictures.length > MAX_FILES) throw new BadRequest(`at most ${MAX_FILES} images`);
       makeDirs(dir);
+      await logins()?.rotate('gemini', bridge);
       const base = `${dir}/img-${Date.now()}-${++count}`;
       const before = await quota.read();
       const tab = await open();
+      let login = null;
       try {
+        login = await logins()?.identify('gemini', tab.chat.cdp, profile());
         if(mask) region = await maskRegion(tab.chat, mask);
         const made = known ? await revise(tab.chat, { ...known, ...chosen, base, prompt, region, refs: pictures, timeout, mask }) : await make(tab.chat, { base, prompt, refs: pictures, timeout, from });
         const url = made.url ?? known?.record.url;
@@ -220,7 +228,12 @@ export function imageApi(bridge, site, deps = {}) {
       } catch(e) {
         if(!(e instanceof BadRequest)) Object.assign(e, { tab: tab.chat, ref: known ? { url: known.record.url } : undefined });
         /* the meters say when, better than a guess */
-        if(e.kind == 'rate_limit') e.retry = retryAfter((await quota.read()) ?? before) ?? e.retry;
+        if(e.kind == 'rate_limit') {
+          e.retry = retryAfter((await quota.read()) ?? before) ?? e.retry;
+          logins()?.refused('gemini', e, login);
+          /* another profile is free: the next request goes there */
+          if(logins()?.spare('gemini', bridge.browsers.map(b => b.profile), profile())) e.retry = 1;
+        }
         log('image', 'failed', { error: e.message });
         throw e;
       } finally {

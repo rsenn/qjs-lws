@@ -101,17 +101,18 @@ export function quotaView(state) {
 
 /* the meters with their memory in `dir`/quota.json; `openUsage` as for readMeters() */
 export function quotaMeter(openUsage, dir = imageDir(), opts = {}) {
-  const path = `${dir}/quota.json`;
+  /* opts.key(): the login the reading is of, '' for the only one */
+  const path = () => `${dir}/quota${opts.key?.() ? `-${opts.key()}` : ''}.json`;
   const load = () => {
     try {
-      return { ...empty(), ...JSON.parse(loadFile(path)) };
+      return { ...empty(), ...JSON.parse(loadFile(path())) };
     } catch(e) {
       return empty();
     }
   };
   const save = state => {
     makeDirs(dir);
-    const f = open(path, 'w');
+    const f = open(path(), 'w');
     f?.puts(JSON.stringify(state, null, 2) + '\n');
     f?.close();
   };

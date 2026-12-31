@@ -5,6 +5,7 @@ import { addJob, addReading, parseResetAt, perImage, quotaMeter, quotaView, retr
 import { imageApi } from './images-api.js';
 import { SiteRefusal } from './errors.js';
 import { imagesCommand, parseImages } from './image-cli.js';
+import { Logins } from './logins.js';
 
 await 0; /* qjsm ends silently with status 0 on a throw before the first await */
 
@@ -79,6 +80,35 @@ const page = (used, weekly) => ({ current: { used, text: 'Resets at 8:52 AM' }, 
   const res = await post();
   const want = retryAfter(meter.state().reading);
   check('retry-after from the meters', res.status == 429 && (want === null ? res.headers.get('retry-after') == '3600' : Math.abs(res.headers.get('retry-after') - want) < 5));
+
+  /* two profiles: a refused job blocks its login, the next one runs in the other, each with its own reading */
+  const logins = new Logins({ data: {}, save() {} }, { sites: { gemini: {} }, profiles: ['/a', '/b'] });
+  let at = '/a';
+  const bridge = {
+    logins,
+    browsers: [{ profile: '/a' }, { profile: '/b' }],
+    browser: () => ({ profile: (at = logins.profile('gemini') ?? '/a'), status: () => null }),
+    retire: async () => {},
+    uncool() {},
+    cool() {},
+    tabs: async () => [],
+    fresh: async () => ({ cdp: {}, waitInput: async () => {} })
+  };
+  const used = [];
+  const two = imageApi(bridge, {}, {
+    dir,
+    quota: meter,
+    open: async () => (used.push(bridge.browser().profile), { chat: { cdp: {} }, close: async () => {} }),
+    make: async () => {
+      throw new SiteRefusal('rate_limit', 'limit', 3600);
+    }
+  });
+  const ask = () => two.route(new Request('http://x/v1/images/generations', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: 'x' }) }), '/images/generations');
+  const first = await ask();
+  check('spare profile: retry at once', first.headers.get('retry-after') == '1');
+  const second = await ask();
+  check('moved on', used.join() == '/a,/b');
+  check('all used up: the reset time', +second.headers.get('retry-after') > 1);
 })()
   .catch(e => check(`${e.message}\n${e.stack}`, false))
   .finally(() => {
