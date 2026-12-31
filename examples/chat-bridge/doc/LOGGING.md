@@ -16,7 +16,7 @@ files, reply polling) comes later.
   category, event, `key=value` pairs. A `---- 2026-12-28 ----` line gives the date (at start and when it changes).
   Categories: `route`, `tab`, `chat`, `send`, `reply`, `error`, `http`, `cdp`.
 - A payload goes below its event, indented by 4, with real newlines: nothing is escaped, and `grep -v '^ '` leaves
-  the events. A block is cut after 20 lines and a line after 500 characters; `--verbose` keeps everything.
+  the events. Blocks are never cut, with or without `--verbose`.
 - `http` events hold the client's HTTP traffic (`http-log.js`): `#N > METHOD path size` (request), `#N < status ms`
   (reply), `#N ~` (stream chunk). Chat messages and chunks are shown as `[role]` and `| text`, other JSON
   pretty-printed. Headers that say nothing (`host`, `connection`, `authorization`, ...) are left out, `cookie` and

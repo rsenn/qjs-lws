@@ -4,11 +4,8 @@ import process from 'process';
 
 export const CATEGORIES = ['route', 'tab', 'chat', 'send', 'reply', 'error', 'http', 'cdp', 'state'];
 
-const MAX_LINES = 20,
-  MAX_CHARS = 500;
-
 let fd = null; /* null = off, 2 = stderr */
-let full = false; /* --verbose: payload blocks are not cut */
+let full = false; /* --verbose */
 let day = ''; /* date of the last date line */
 
 /* opens the destination. throws if FILE cannot be opened, so a wrong path shows at start */
@@ -42,15 +39,11 @@ export function formatLine(time, category, event, fields = {}, payload = []) {
   return s + '\n';
 }
 
-/* TEXT as payload lines, each after PREFIX. long lines and long texts are cut unless verbose */
+/* TEXT as payload lines, each after PREFIX. nothing is cut */
 export function block(text, prefix = '') {
-  let lines = String(text).split(/\r?\n/);
-  if(!full) {
-    const more = lines.length - MAX_LINES;
-    lines = lines.slice(0, MAX_LINES).map(l => (l.length > MAX_CHARS ? `${l.slice(0, MAX_CHARS)} ... ${l.length - MAX_CHARS} more chars` : l));
-    if(more > 0) lines.push(`... ${more} more lines`);
-  }
-  return lines.map(l => prefix + l);
+  return String(text)
+    .split(/\r?\n/)
+    .map(l => prefix + l);
 }
 
 export function log(category, event, fields, payload) {

@@ -34,15 +34,12 @@ assert.equal(formatLine(time, 'error', 'site_down', {}), `${T} error site_down\n
 /* payload lines go below the event, indented */
 assert.equal(formatLine(time, 'http', '#1 > GET /x', {}, ['a', '| b']), `${T} http #1 > GET /x\n    a\n    | b\n`);
 
-/* block(): 20 lines and 500 chars a line, all of it when verbose */
+/* block(): every line in full, with no setLog() call */
 const long = Array.from({ length: 30 }, (_, i) => `l${i}`).join('\n');
-assert.equal(block(long).length, 21);
-assert.equal(block(long).at(-1), '... 10 more lines');
-assert.equal(block('x'.repeat(600))[0], `${'x'.repeat(500)} ... 100 more chars`);
-assert.deepEqual(block('a\nb', '| '), ['| a', '| b']);
-setLog({ verbose: true });
 assert.equal(block(long).length, 30);
-setLog();
+assert.equal(block(long).at(-1), 'l29');
+assert.equal(block('x'.repeat(600))[0], 'x'.repeat(600));
+assert.deepEqual(block('a\nb', '| '), ['| a', '| b']);
 
 /* on: two setLog() calls append to one file, mode 600; compared without the time column */
 assert.throws(() => setLog({ file: 'test-log-no-such-dir/x.log' }));

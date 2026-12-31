@@ -1,3 +1,7 @@
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+
+	* BUGS: log log-payload-still-cut.
+
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
 	* BUGS: log images-cli-looks-like-client.
@@ -86,6 +90,12 @@
 	* test/bind.sh, test/browser.sh, test/chats-run.sh, test/cli.sh,
 	test/instance.sh, test/run.sh (wait_port): probe with curl where nc is
 	missing; gawk has no socket().
+
+2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
+
+	* log.js (block): payload lines are no longer truncated by line
+	count or character length, with or without --verbose; test-log.js
+	checks both without a setLog() call.
 
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 

@@ -455,8 +455,8 @@ The HTTP traffic of the OpenAI connection to the client (phalanx) is logged too,
 2026-12-28): every request, reply and stream chunk. The log then holds the conversations: it stays mode 600.
 
 The log is read directly with `tail` and `less`, so the file itself is readable (decided 2026-12-28): an event line,
-then its payload indented, unescaped, and cut when long. Only `--verbose` keeps everything, so only such a log can
-replay a run.
+then its payload indented, unescaped and never cut (2026-12-31). CDP traffic is only logged with `--verbose`, so only
+such a log can replay a run.
 
 Only `serve` writes `~/.cache/chat-bridge/bridge.log`; every other command logs to stderr unless `--log FILE` is
 given (decided 2026-12-28).
