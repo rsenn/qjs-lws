@@ -1,5 +1,7 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS: log image-tool-no-menu-entry.
+
 	* images.js (goTo): a chat that does not open with its picture, as after a
 	change of the Google account, is chat_not_found before anything is sent.
 	* images-api.js (imageApi): an edit of such an image without region, mask
