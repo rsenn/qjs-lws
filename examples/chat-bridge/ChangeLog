@@ -1,5 +1,9 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* images-api.js (imageApi), image-store.js (setLogin), logins.js
+	(profileOf, move): keep the login that made an image, and edit it in that
+	login's profile; without quota there, attach it to a new chat.
+
 	* BUGS: log image-edit-other-login.
 
 	* images-api.js (imageApi): with several profiles an image job picks a

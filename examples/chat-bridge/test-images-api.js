@@ -1,7 +1,8 @@
 /** tests of images-api.js through serve(), with the page faked: no browser, nothing sent */
 import { BadRequest, alphaBox, chatParams, imageApi, imageParams } from './images-api.js';
 import { imageType } from './images.js';
-import { findRecord, keep, readBytes } from './image-store.js';
+import { findRecord, keep, loadEntry, readBytes } from './image-store.js';
+import { Logins } from './logins.js';
 import { toBase64 } from './attachments.js';
 import { SiteRefusal, json } from './errors.js';
 import { httpLogged } from './http-log.js';
@@ -48,6 +49,43 @@ for(const [name, kind, fields] of [['no prompt', 'generations', {}], ['two', 'ge
   check(name, throws(() => imageParams(kind, fields)));
 const said = chatParams([{ role: 'user', content: 'a' }, { role: 'assistant', content: '![image](http://h/v1/images/files/img-1-1.png)' }, { role: 'user', content: [{ type: 'text', text: 'bluer' }] }]);
 check('chat', said.prompt == 'bluer' && said.previous == 'img-1-1.png');
+
+/* two logins: an edit goes to the one that made the image, or takes the picture into a new chat */
+async function logins() {
+  const l = new Logins({ data: {}, save() {} }, { sites: { gemini: {} }, profiles: ['/a', '/b'] });
+  const browser = () => ({ profile: l.profile('gemini') ?? '/a', status: () => null });
+  const bridge = { logins: l, browser, browsers: [{ profile: '/a' }, { profile: '/b' }], retire: async () => {}, uncool() {}, cool() {}, tabs: async () => [], siteOf: () => null, fresh: async () => ({ waitInput: async () => {}, cdp: {} }) };
+  const made = [];
+  const answer = (base, address) => {
+    const file = picture(base);
+    keep({ site: 'gemini', url: address, sidecar: null, file }, dir);
+    return { file, url: address };
+  };
+  const two = imageApi(bridge, {}, {
+    dir,
+    quota: { read: async () => null, job() {} },
+    open: async () => ({ chat: { cdp: {} }, close: async () => {} }),
+    make: async (chat, { base, refs, from }) => (made.push({ cmd: 'make', at: browser().profile, refs: refs.length, from }), answer(base, `http://chat/two-${++serial}`)),
+    revise: async (chat, { base, record }) => (made.push({ cmd: 'revise', at: browser().profile }), answer(base, record.url)),
+  });
+  const ask = async (path, body) => {
+    const req = { url: 'http://x/v1' + path, method: 'POST', headers: { get: () => 'application/json' }, json: async () => body };
+    const res = await two.route(req, path);
+    return { status: res.status, body: await res.json() };
+  };
+  const first = (await ask('/images/generations', { prompt: 'p' })).body.data[0];
+  const owner = loadEntry(first.id, dir).login;
+  check('the login is kept', owner && l.profileOf('gemini', owner) == '/a');
+  await l.move('gemini', '/b', bridge);
+  await ask('/images/edits', { prompt: 'e', image_id: first.id });
+  check('edit goes back to its login', made.at(-1).cmd == 'revise' && made.at(-1).at == '/a');
+  l.refused('gemini', new SiteRefusal('rate_limit', 'daily limit', 3600), owner);
+  await ask('/images/edits', { prompt: 'e', image_id: first.id });
+  const other = made.at(-1);
+  check('used up login: a new chat with the picture', other.cmd == 'make' && other.at == '/b' && other.refs == 1 && other.from.image == first.id && other.from.version == 2);
+  const r = await ask('/images/edits', { prompt: 'e', image_id: first.id, region: '0,0,1,1' });
+  check('a region needs its chat', r.status == 400 && r.body.error.code == 'image_other_login');
+}
 
 /* the routes */
 const dir = `${getenv('TMPDIR') ?? '/tmp'}/images-api-test-${Date.now()}`;
@@ -187,6 +225,8 @@ const logged = handler => (scriptArgs[1] == 'logged' ? (setLog({ file: dir + '.l
   refuse = new SiteRefusal('rate_limit', 'daily limit', 3600);
   r = await post('/images/generations', { prompt: 'x' });
   check('quota', r.status == 429 && r.headers.get('retry-after') == '3600' && (await r.json()).error.code == 'rate_limit_exceeded');
+
+  await logins();
 
   check('models', api.models[0].id == 'gemini-image' && imageApi(null, undefined, { dir }).models.length == 0);
 })()

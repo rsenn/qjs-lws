@@ -160,17 +160,28 @@ export class Logins {
       const at = bridge.browser(site).profile;
       const next = pick(profiles, at, p => this.until(site, p));
       if(next == at) return;
-      await bridge.retire(site);
-      of(this.state, site).profile = next;
-      this.stats.save();
-      bridge.uncool(site);
-      log('route', 'profile', { site, profile: next });
-      const id = await this.probe(site, bridge, true).catch(e => (log('error', 'profile_probe', { site, message: e.message }), null));
-      if(!id) this.out.set(`${site} ${next}`, this.clock() + 600000);
-      else {
-        const blocked = blockOf(this.state, site, id, this.clock());
-        if(blocked) bridge.cool(site, blocked, id);
-      }
+      await this.move(site, next, bridge);
+    }
+  }
+
+  /* the profile the login `id` of `site` was last seen in */
+  profileOf(site, id) {
+    const map = this.state[site]?.profiles ?? {};
+    return Object.keys(map).find(p => map[p] == id) ?? null;
+  }
+
+  /* puts `site` into the profile `next` and reads who is signed in there */
+  async move(site, next, bridge) {
+    await bridge.retire(site);
+    of(this.state, site).profile = next;
+    this.stats.save();
+    bridge.uncool(site);
+    log('route', 'profile', { site, profile: next });
+    const id = await this.probe(site, bridge, true).catch(e => (log('error', 'profile_probe', { site, message: e.message }), null));
+    if(!id) this.out.set(`${site} ${next}`, this.clock() + 600000);
+    else {
+      const blocked = blockOf(this.state, site, id, this.clock());
+      if(blocked) bridge.cool(site, blocked, id);
     }
   }
 

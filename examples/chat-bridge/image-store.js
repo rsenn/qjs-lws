@@ -76,6 +76,12 @@ export function claim({ site, url, prompt = null, sidecar = null }, dir = imageD
   return entry;
 }
 
+/* notes the login whose chat this is */
+export function setLogin(url, login, dir = imageDir()) {
+  const entry = loadEntry(url, dir);
+  if(entry) storeEntry(Object.assign(entry, { login }), dir);
+}
+
 /* copies the picture `file` and its references [{ name, b64 }] into the chat's entry as its newest version.
    The bytes of the newest one add nothing. `op` is the operation that made it */
 export function keep({ site, url, sidecar, file, prompt = null, region = null, refs = [], op = null, date = new Date().toISOString() }, dir = imageDir()) {

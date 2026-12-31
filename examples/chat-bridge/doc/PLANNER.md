@@ -184,7 +184,10 @@ drives a sign-out.
 - a used up gemini login moves image jobs on too (2026-12-31): the profile is picked before the job, a job refused
   for quota blocks the login in it, and the next request goes to another profile. The job is not sent a second time
   by the bridge, a picture costs quota. With several profiles each has its own usage reading (quota-ID.json)
-- open: an edit of a known image whose chat is another profile's login fails in the current one
+- an image keeps the login that made it (`login` in its record.json, 2026-12-31). An edit moves to that
+  login's profile while it has quota. Otherwise the newest version is attached to a new chat of the current login;
+  a region, mask or object needs the old chat and is refused (`image_other_login`). Reading objects moves there
+  too, it costs no quota. Images made before this have no login and are tried in the current profile
 - open: a named chat of another login fails with `chat_not_found` although its profile is at hand
 
 ## 4. Errors

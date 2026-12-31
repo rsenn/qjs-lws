@@ -5,7 +5,7 @@
 import { MAX_BYTES, MAX_FILES, loadAttachments, parseDataUrl, toBase64 } from './attachments.js';
 import { BridgeError, SiteRefusal, failure, json } from './errors.js';
 import { goTo, imageType, makeImage, parseRegion, reviseImage } from './images.js';
-import { entryDir, findRecord, imageDir, keepComposite, loadEntry, makeDirs, readBytes, recordOf, writeBytes, chatKey } from './image-store.js';
+import { entryDir, findRecord, imageDir, keepComposite, loadEntry, makeDirs, readBytes, recordOf, setLogin, writeBytes, chatKey } from './image-store.js';
 import { queryRoute } from './image-query.js';
 import { USAGE_PAGE, quotaMeter, quotaView, retryAfter } from './image-quota.js';
 import { loginId } from './logins.js';
@@ -162,6 +162,12 @@ export function imageApi(bridge, site, deps = {}) {
     return done;
   };
 
+  /* goes to the profile of the login `owner`, `quota`: only while that one has some left */
+  async function toOwner(owner, quota = true) {
+    const at = owner && logins()?.profileOf('gemini', owner);
+    if(at && at != profile() && !(quota && logins().until('gemini', at))) await logins().move('gemini', at, bridge);
+  }
+
   /* what the request edits: { known } to revise in its chat, else { attach, from } for a new chat */
   function target({ id, version, image, region, mask, object }) {
     if(!id) {
@@ -200,23 +206,34 @@ export function imageApi(bridge, site, deps = {}) {
     exclusive(async () => {
       const { prompt, mask = null } = p;
       let { refs = [], region = null } = p;
-      const { known = null, attach = null, from = null, found = null } = target(p);
+      let { known = null, attach = null, from = null, found = null } = target(p);
       /* an object is selected in the editor, its focus square stands for the region */
       const chosen = found ? { select: chat => select(chat, found), object: { id: found.id, label: found.label } } : {};
       if(found) region = found.focus;
-      const pictures = attach ? [attach, ...refs] : refs;
+      let pictures = attach ? [attach, ...refs] : refs;
       if(pictures.length > MAX_FILES) throw new BadRequest(`at most ${MAX_FILES} images`);
       makeDirs(dir);
       await logins()?.rotate('gemini', bridge);
+      const own = known && loadEntry(known.record.url, dir);
+      await toOwner(own?.login);
       const base = `${dir}/img-${Date.now()}-${++count}`;
       const before = await quota.read();
       const tab = await open();
       let login = null;
       try {
         login = await logins()?.identify('gemini', tab.chat.cdp, profile());
+        /* its chat is out of reach: the newest picture goes into a new one */
+        if(login && logins()?.other(own?.login, login)) {
+          if(region || mask || found) throw new BadRequest(`the login that made image ${chatKey(own.url)} has no quota or is not signed in, a region or object can only be edited in its chat`, 'image_other_login');
+          from = { image: chatKey(own.url), version: own.versions.length };
+          pictures = [checked({ b64: toBase64(readBytes(`${entryDir(chatKey(own.url), dir)}/${own.versions.at(-1).file}`)) }, 0), ...refs];
+          if(pictures.length > MAX_FILES) throw new BadRequest(`at most ${MAX_FILES} images`);
+          known = null;
+        }
         if(mask) region = await maskRegion(tab.chat, mask);
         const made = known ? await revise(tab.chat, { ...known, ...chosen, base, prompt, region, refs: pictures, timeout, mask }) : await make(tab.chat, { base, prompt, refs: pictures, timeout, from });
         const url = made.url ?? known?.record.url;
+        if(login && url) setLogin(url, login, dir);
         const done = { name: made.file, id: url ? chatKey(url) : undefined, version: url ? loadEntry(url, dir)?.versions.length : undefined };
         if(p.composite) {
           const c = await combine(tab.chat, url, region, base);
@@ -311,6 +328,7 @@ export function imageApi(bridge, site, deps = {}) {
     if(!list) {
       if(Number(n) != entry.versions.length) throw new BadRequest(`version ${n} is not the newest (${entry.versions.length}), the page's editor shows only the newest one`, 'version_not_editable');
       list = await exclusive(async () => {
+        await toOwner(entry.login, false);
         const tab = await open();
         try {
           await goTo(tab.chat, entry.url);
