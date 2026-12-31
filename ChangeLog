@@ -1,5 +1,8 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* doc/building.md: name chat-bridge instead of examples/ollama-repl,
+	which moved to its own repository.
+
 	* cmake/BuildLibwebsockets.cmake (build_libwebsockets), CMakeLists.txt
 	(target_link): always run the incremental libwebsockets build and relink
 	the modules when its archive changes, so that a new patch is compiled

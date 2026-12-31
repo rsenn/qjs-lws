@@ -21,7 +21,3 @@
 - test-serve-http2-upload-closed (tests/unittests/test-serve-http2.js:259, cause unknown): the large upload to a pausing server failed twice in 60 parallel runs with the error closed. its node server exits after 8 s, not checked whether that is the reason.
 
         // 8 runs of the test in parallel on a loaded machine
-
-- building-doc-stale (doc/building.md:135): the doc names examples/ollama-repl, which moved to its own repository.
-
-    not reproducible in js, documentation only

@@ -12,9 +12,8 @@ project is developed against the `cxx-designated` branch of
 [bellard/quickjs](https://bellard.org/quickjs/) with the `cfg.sh`/CMake
 build used below) - not `main` - so clone that branch specifically.
 qjs-lws is meant to be checked out *inside* that clone, as
-`quickjs/qjs-lws`, not next to it: several things (this doc's own
-build recipe, and `examples/ollama-repl`'s sibling-project lookup)
-resolve QuickJS's own source via `..` from qjs-lws's own directory.
+`quickjs/qjs-lws`, not next to it: this doc's build recipe resolves
+QuickJS's own source via `..` from qjs-lws's own directory.
 
 ```sh
 git clone -b cxx-designated https://github.com/rsenn/quickjs.git
@@ -50,7 +49,7 @@ doesn't need it, but a few `examples/` do:
 
 | Example | Needs qjs-modules for | Run with |
 |---|---|---|
-| `examples/ollama-repl` | the `qjsm` interpreter itself (ES module resolution, `process`/`fs`/etc. availability); `REPL` from `'repl'` (interactive prompt); `Console` from `'console'` (via the shared `lib/logger.js`) | `qjsm repl.js ...` (not plain `qjs` - see the example's own `CLAUDE.md`) |
+| `examples/chat-bridge` | the `qjsm` interpreter; `TextDecoder` from `'textcode'`; `'misc'` | `qjsm chat-bridge.js ...` |
 | `examples/crawler` | `Console` from `'console'`, `Repeater` from `'repeater'`, `XMLParser` from `'xml'` | `qjs` (imports resolve once qjs-modules' JS libdir is installed) |
 | `examples/debugger` | `TextEncoder`/`TextDecoder` from `'textcode'` | `qjs` |
 
