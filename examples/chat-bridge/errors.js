@@ -45,6 +45,8 @@ export const ERRORS = {
   delete_unsupported: { status: 501, phase: 'find' },
   delete_failed: { status: 502, phase: 'find' },
   no_browser: { status: 503, phase: 'browser' },
+  browser_conflict: { status: 409, phase: 'browser' },
+  invalid_request: { status: 400, phase: null, type: 'invalid_request_error' },
   bridge_error: { status: 502, phase: null },
 };
 

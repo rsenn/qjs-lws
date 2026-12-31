@@ -27,6 +27,15 @@ function commandLine(pid) {
   return s.replace(/\0/g, ' ');
 }
 
+const isHeadless = pid => /(^| )--headless\b/.test(commandLine(pid) ?? '');
+
+/* the added arguments of a start: headless true or false overrides what `args` say, undefined leaves them */
+export function browserArgs(args, headless) {
+  if(headless === undefined) return args;
+  const rest = args.filter(a => !/^--headless(=|$)/.test(a));
+  return headless ? [...rest, '--headless=new'] : rest;
+}
+
 /* what answers on host:port as a browser, or null */
 async function version(host, port) {
   try {
@@ -55,13 +64,13 @@ async function reach(pid, port, isPid) {
 
 /* { host, port, pid, version, profile, launched } of the profile's browser, started from port `first` upwards if it
    is not running. isPid(webSocketUrl, pid) tells whether the browser there is that process. Throws why not */
-export async function ownBrowser({ profile, first, isPid }) {
+export async function ownBrowser({ profile, first, isPid, headless }) {
   let pid = profilePid(profile);
   if(pid) {
     const flag = /--remote-debugging-port=(\d+)/.exec(commandLine(pid))?.[1];
     const port = +flag || +(loadFile(`${profile}/DevToolsActivePort`) ?? '').split('\n')[0];
     const at = port && (await reach(pid, port, isPid));
-    if(at) return { ...at, pid, profile, launched: false };
+    if(at) return { ...at, pid, profile, headless: isHeadless(pid), launched: false };
     throw new Error(`the profile ${profile} is open in a browser (pid ${pid}) without a usable debugging port${port ? ` (${port})` : ''}; close that browser`);
   }
 
@@ -71,7 +80,7 @@ export async function ownBrowser({ profile, first, isPid }) {
   let port = first;
   while((await version(HOSTS[0], port)) || (await version(HOSTS[1], port))) if(++port >= first + 20) throw new Error(`no free port from ${first} to ${port - 1}`);
 
-  const extra = (getenv('CHAT_BRIDGE_BROWSER_ARGS') ?? '').split(' ').filter(Boolean);
+  const extra = browserArgs((getenv('CHAT_BRIDGE_BROWSER_ARGS') ?? '').split(' ').filter(Boolean), headless);
   const null_ = openFd('/dev/null', O_WRONLY);
   /* a session of its own: it outlives the bridge and keeps its logins and tabs */
   exec(['setsid', exe, `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', ...extra, 'about:blank'], { block: false, stdout: null_, stderr: null_ });
@@ -80,7 +89,7 @@ export async function ownBrowser({ profile, first, isPid }) {
   for(const end = Date.now() + 20000; Date.now() < end; await sleep(300)) {
     pid = profilePid(profile);
     const at = pid && (await reach(pid, port, isPid));
-    if(at) return { ...at, pid, profile, launched: true };
+    if(at) return { ...at, pid, profile, headless: isHeadless(pid), launched: true };
   }
   throw new Error(`${exe} did not come up on port ${port} with the profile ${profile}`);
 }

@@ -62,6 +62,22 @@ its own, never the person's browser, whatever answers on a CDP port. Log in to t
 - `--attach` takes the browser on `--host`:`--port` as it is, as does a `--host` on another machine; then the body
   of `browser` is `{ host, port, attached: true }`
 
+#### Starting it ahead: POST /v1/browser
+
+(2026-12-31, asked for by the user) Starts the browser before the first request, as a warmup. Body, optional:
+`{ "headless": true | false }`. The answer comes once its debugging port answers:
+`{ object: "browser", cdp: "127.0.0.1:9222", host, port, pid, version, profile, headless, launched }`, `launched`
+false when it already ran.
+
+- `headless` true adds `--headless=new`, false drops any `--headless` of `CHAT_BRIDGE_BROWSER_ARGS`; left out, those
+  arguments decide, and a running browser is taken as it is
+- a browser that already runs in the other mode is 409 `browser_conflict`, it is never closed for this: its tabs may
+  be in use. Close it, then ask again
+- a headless browser keeps running and serves the later requests; a site may refuse a headless browser
+- with `--attach` the bridge starts no browser: 409 `browser_conflict`
+- only the `--profile` browser, not those of `--also-profile`
+- a request with an `Origin` header is 403: a web page must not start a browser
+
 ### Several logins
 
 Each login gets a browser profile of its own; in each, sign in to every site you want to use. The bridge uses one

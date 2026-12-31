@@ -48,7 +48,7 @@
 import { replyCut } from './blocks.js';
 import { Logins, QWEN_LOGIN } from './logins.js';
 import { ZAI } from './site-zai.js';
-import { Browser } from './browsers.js';
+import { Browser, browserRoute } from './browsers.js';
 import { fetch } from '../../lib/fetch.js';
 import { serve, Response } from '../../lib/serve.js';
 import { ReadableStream } from '../../lib/lws/streams.js';
@@ -2502,6 +2502,7 @@ async function main() {
         fetch: httpLogged(async req => {
           const url = new URL(req.url);
           const path = url.pathname.replace(/^\/v1/, '');
+          if(path == '/browser' && req.method == 'POST') return browserRoute(bridge.browser(), req);
           if(path == '/models') return json({ object: 'list', data: [...bridge.models(), ...images.models] });
           if(path == '/chats') return listChats(bridge, url.searchParams.get('model'));
           if(path == '/conversations' || path.startsWith('/conversations/')) return conversations(bridge, req, url);

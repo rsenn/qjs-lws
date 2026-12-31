@@ -3,7 +3,7 @@
 import { fetch } from '../../lib/fetch.js';
 import { ownBrowser, profilePid } from './browser.js';
 import { CDP } from './cdp.js';
-import { BridgeError, unreachable } from './errors.js';
+import { BridgeError, unreachable, failure, json } from './errors.js';
 
 /* whether the browser behind the websocket `url` is process `pid` */
 async function isPid(url, pid) {
@@ -45,9 +45,9 @@ export class Browser {
 
   /* points host and port at the own browser, found or started. Asked before every use: once that process is gone,
      another browser may answer on its port */
-  async use() {
-    if(this.attach || (this.own && profilePid(this.own.profile) == this.own.pid)) return;
-    this.#finding ??= ownBrowser({ profile: this.profile, first: this.first, isPid })
+  async use(headless) {
+    if(this.attach || this.#running()) return;
+    this.#finding ??= ownBrowser({ profile: this.profile, first: this.first, isPid, headless })
       .then(
         at => {
           this.own = at;
@@ -63,12 +63,27 @@ export class Browser {
     await this.#finding;
   }
 
+  #running() {
+    return !!this.own && profilePid(this.own.profile) == this.own.pid;
+  }
+
+  /* starts the own browser ahead of its first use (doc/USAGE.md, "Starting it ahead"): where it is. headless
+     undefined takes either mode */
+  async start(headless) {
+    if(this.attach) throw new BridgeError('browser_conflict', 'the bridge attaches to a browser, it starts none');
+    const ran = this.#running();
+    await this.use(headless);
+    const { host, port, pid, version, profile, launched } = this.own;
+    if(headless !== undefined && this.own.headless != headless) throw new BridgeError('browser_conflict', `the browser already runs ${this.own.headless ? 'headless' : 'with a window'} (pid ${pid}), close it first`);
+    return { object: 'browser', cdp: `${host}:${port}`, host, port, pid, version, profile, headless: this.own.headless, launched: launched && !ran };
+  }
+
   /* the browser in use, for /health and /providers; null before the first use of an own one */
   status() {
     if(this.attach) return { host: this.host, port: this.port, attached: true };
     if(!this.own) return null;
-    const { host, port, pid, version, profile, launched } = this.own;
-    return { host, port, pid, version, profile, launched, running: profilePid(profile) == pid };
+    const { host, port, pid, version, profile, headless, launched } = this.own;
+    return { host, port, pid, version, profile, headless, launched, running: profilePid(profile) == pid };
   }
 
   async json(path) {
@@ -98,5 +113,27 @@ export class Browser {
 
   close() {
     this.#socket?.close();
+  }
+}
+
+/* POST /v1/browser */
+export async function browserRoute(browser, req) {
+  const answer = e => {
+    const f = failure(e);
+    return json(f.body, f.status);
+  };
+  if(req.headers.get('origin')) return json({ error: { message: 'forbidden' } }, 403);
+  try {
+    const text = await req.text();
+    let headless;
+    try {
+      headless = text.trim() ? JSON.parse(text).headless : undefined;
+    } catch(e) {
+      return answer(new BridgeError('invalid_request', `the body is not JSON: ${e.message}`));
+    }
+    if(headless !== undefined && typeof headless != 'boolean') return answer(new BridgeError('invalid_request', 'headless must be true or false'));
+    return json(await browser.start(headless));
+  } catch(e) {
+    return answer(e);
   }
 }

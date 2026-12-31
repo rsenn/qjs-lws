@@ -303,6 +303,7 @@ is an `error` data event.
 | `chat_ahead` | 409 | the chat has newer turns (`error.turns`) |
 | `invalid_chat` | 400 | unusable header value |
 | `no_browser` | 503 | the bridge's own browser cannot be used or started, the message says why |
+| `browser_conflict`, `invalid_request` | 409, 400 | POST /v1/browser (USAGE.md, "Starting it ahead") |
 | `input_busy` | 409 | the prompt box holds text the bridge did not type; nothing is typed, `retry_after` 5 |
 | `context_length_exceeded` | 400 | prompt too long for the site (`max_chars`) |
 | `rate_limit_exceeded` | 429 | quota (`reset_at` where the site says when) |

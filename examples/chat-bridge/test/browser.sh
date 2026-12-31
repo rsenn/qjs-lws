@@ -90,6 +90,19 @@ R=$(tabs "$CDP"); check "the other browser is still left alone" '. == [0]'
 
 stop_bridge
 P=$(own_pid); [ -n "$P" ] && kill "$P"; for _ in $(seq 50); do kill -0 "$P" 2>/dev/null || break; sleep 0.2; done
+# started ahead of any request; the environment's --headless is what "headless":true asks for too
+start() { R=$(curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/browser" -d "$1"); }
+start_bridge
+start '{"headless":"yes"}'; check "a headless that is no boolean" '.[0].error.code == "invalid_request"'
+R=$(curl -s -m 10 -H 'Origin: http://example.com' "http://127.0.0.1:$BRIDGE/v1/browser" -d '{}'); check "not for a web page" '.[0].error.message == "forbidden"'
+start '{"headless":true}'; check "starts it headless and says where" '.[0] | .launched and .headless and (.cdp == "\(.host):\(.port)") and .pid > 0'
+CDPAT=$(printf '%s' "$R" | jq -r .cdp) PID2=$(printf '%s' "$R" | jq -r .pid)
+R=$(curl -s -m 10 "http://$CDPAT/json/version"); check "CDP answers there" '.[0].webSocketDebuggerUrl'
+start ''; check "asked again, the same one" ".[0] | .pid == $PID2 and (.launched | not)"
+start '{"headless":false}'; check "no window mode for a headless one" '.[0].error | .code == "browser_conflict" and .phase == "browser"'
+health; check "which is left running" ".[0].browser | .pid == $PID2 and .running"
+stop_bridge
+P=$(own_pid); [ -n "$P" ] && kill "$P"; for _ in $(seq 50); do kill -0 "$P" 2>/dev/null || break; sleep 0.2; done
 # nothing at all on the port
 PORT0=$CDP
 CDP=$((CDP + 10))

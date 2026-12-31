@@ -1,5 +1,14 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* browsers.js (browserRoute, Browser.start): New. chat-bridge.js
+	(main): POST /v1/browser starts the bridge's browser ahead of the
+	first request, headless or not, and answers with its CDP address.
+	* browser.js (browserArgs): New. (ownBrowser): take headless, report
+	the mode of the browser. errors.js (ERRORS): browser_conflict,
+	invalid_request.
+	* test/browser.sh: check it. doc/USAGE.md, doc/SPEC.md, INDEX.md:
+	describe it.
+
 	* doc/DESIGN.md, doc/HACKING.md: a follow-up turn waits for a tab
 	that is still being recorded; a failed rename is tried once more.
 	* TODO.md: list the fixes of the day not yet checked on a real site.
