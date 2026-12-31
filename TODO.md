@@ -2,12 +2,6 @@
 
 ## Open threads
 
-- [ ] IN PROGRESS (2026-12-31): six fixes, in this order, each with a test, install, commit and push:
-  1 restart-hook-ignores-destdir (CMakeLists.txt, keep only the escaped hook), 2 log-payload-still-cut
-  (examples/chat-bridge/log.js block, task-3-no-log-truncation.txt), 3 headers-copy-empty (lib/lws/headers.js)
-  and body-formdata-not-encoded (lib/lws/body.js), 4 failed-send-leaves-draft (chat.js),
-  5 suspended-account-not-recognized (chat-bridge), 6 image-quota-ignores-login (image-quota.js).
-  No new code in chat-bridge.js beyond wiring; no live checks that spend quota.
 - [ ] test-fetch-idle-gap-hang: the 61 s hang did not reproduce and its cause is unknown. Its server now logs how
   far each request got, so the next failure should be read from the test output first.
 - [ ] BUGS entries left: a libwebsockets change (certificate alt names, PROPFIND 501), flaky tests.
