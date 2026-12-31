@@ -1,5 +1,7 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS: log image-edit-other-login.
+
 	* images-api.js (imageApi): with several profiles an image job picks a
 	profile with quota, and one refused for quota blocks its login.
 	* image-quota.js (quotaMeter): opts.key, a usage reading per profile.

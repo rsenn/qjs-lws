@@ -64,3 +64,8 @@
   only builds the addresses that images link prints.
 
     chat-bridge --listen 8090 images quota
+
+- image-edit-other-login (images-api.js target): with several profiles, an edit of an image made under another
+  login opens its chat in the current one and fails. found by reading the code.
+
+    chat-bridge images edit ID "make it red" out   after gemini moved to another profile
