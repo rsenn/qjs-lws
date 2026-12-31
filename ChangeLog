@@ -1,3 +1,7 @@
+2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
+
+	* BUGS: log restart-hook-ignores-destdir.
+
 2026-12-30  Roman Senn  <roman.l.senn@gmail.com>
 
 	* BUGS: body-formdata-not-encoded, headers-copy-empty.

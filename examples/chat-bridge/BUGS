@@ -78,3 +78,8 @@
   only builds the addresses that images link prints.
 
     chat-bridge --listen 8090 images quota
+
+- log-payload-still-cut (log.js:48): payload lines are still cut by length and count without --verbose, although
+  the ChangeLog entry of 2026-12-30 says they no longer are; task-3-no-log-truncation.txt was not carried out.
+
+    log a payload of more than 20 lines without --verbose
