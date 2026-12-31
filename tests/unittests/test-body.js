@@ -6,6 +6,7 @@ import { tests, eq, assert, assertStrictEquals, fail, needs } from './tinytest.j
 import { Body } from '../../lib/lws/body.js';
 import { TextEncoder } from '../utf8.js';
 import { Headers } from '../../lib/lws/headers.js';
+import { FormData } from '../../lib/lws/formdata.js';
 
 await tests({
   'null/undefined body means no body'() {
@@ -168,5 +169,22 @@ await tests({
     eq('x.bin,application/x-test,6', [file.name, file.type, file.size].join());
     eq(bytes.join(), new Uint8Array(await file.arrayBuffer()).join());
     eq(bytes.join(), new Uint8Array(await file.arrayBuffer()).join());
+  },
+
+  async 'a FormData body is sent as multipart/form-data and reads back'() {
+    const form = new FormData();
+    form.append('a"b', 'x\ny');
+    form.append('f', { name: 'n', type: 'application/x-test', size: 4, arrayBuffer: async () => new Uint8Array([0, 255, 13, 10]).buffer, stream() {} }, 'o.bin');
+
+    for(const message of [new Request('http://x/', { method: 'POST', body: form }), new Response(form)]) {
+      assert(message.headers.get('content-type').startsWith('multipart/form-data; boundary='));
+      const copy = message.clone();
+      const back = await message.formData();
+      eq('x\r\ny', back.get('a%22b'));
+      const file = back.get('f');
+      eq('o.bin,application/x-test,4', [file.name, file.type, file.size].join());
+      eq('0,255,13,10', new Uint8Array(await file.arrayBuffer()).join());
+      assert((await copy.arrayBuffer()).byteLength > 4);
+    }
   },
 });

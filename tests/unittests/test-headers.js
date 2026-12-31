@@ -167,4 +167,9 @@ await tests({
     }
     eq('1', Headers.fromWire({ ':path': '/', 'bad name': 'x', a: '1' }).get('a'));
   },
+
+  'a Headers of another copy of the module is copied'() {
+    const foreign = { get: n => 'x', forEach: fn => fn('1', 'a') };
+    eq('1', new Headers(foreign).get('a'));
+  },
 });

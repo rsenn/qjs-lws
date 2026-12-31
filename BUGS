@@ -29,17 +29,3 @@
 - building-doc-stale (doc/building.md:135): the doc names examples/ollama-repl, which moved to its own repository.
 
     not reproducible in js, documentation only
-
-- body-formdata-not-encoded (lib/lws/body.js:261): a FormData given as a
-  request or response body is read as a plain iterable of pairs instead of
-  being encoded as multipart/form-data, seen with fetch() in chat-bridge's
-  test-images-api.js
-
-    const form = new FormData(); form.append('a', 'b');
-    await new Request('http://x/', { method: 'POST', body: form }).arrayBuffer(); // RangeError
-
-- headers-copy-empty (lib/lws/headers.js:10): the global Headers built from
-  the headers of a serve() request has no entries, since it is not an
-  instance of this class and falls to the plain object branch
-
-    serve({ fetch: req => new Response([...new Headers(req.headers)].length + '') }); // 0

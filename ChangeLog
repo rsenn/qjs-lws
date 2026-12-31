@@ -1,5 +1,14 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/lws/headers.js (Headers): copy anything with forEach() and
+	get(), so a Headers of another copy of the module is not read as a
+	plain object and left empty.
+
+	* lib/lws/formdata.js (multipartBody, isFormData): New. append() and
+	set() with a filename keep the methods of the Blob.
+	* lib/lws/request.js, lib/lws/response.js (constructor): send a FormData
+	body as multipart/form-data with its content-type.
+
 	* CMakeLists.txt: the chat-bridge restart hook was installed twice
 	with an unescaped DESTDIR test in the one kept; a staged install no
 	longer restarts the running bridge.
