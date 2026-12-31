@@ -1,10 +1,11 @@
 /** tests of image-cli.js over images-api.js, with the page faked: no browser, nothing sent */
 import { imageApi } from './images-api.js';
-import { imagesCommand, parseImages, parseTarget, writePicture } from './image-cli.js';
+import { imagesCommand, parseImages, parseTarget, remoteApi, writePicture } from './image-cli.js';
 import { keep, makeDirs, readBytes } from './image-store.js';
 import { toBase64 } from './attachments.js';
 import { json } from './errors.js';
 import { serve } from '../../lib/serve.js';
+import { URL } from '../../lib/lws/url.js';
 import { exit, getenv, open } from 'std';
 
 await 0; /* qjsm ends silently with status 0 on a throw before the first await */
@@ -71,6 +72,18 @@ const same = (path, tag) => new Uint8Array(readBytes(path)).join() == new Uint8A
   check('get', got.file == `${out}/got.png` && same(got.file, 'made 1'));
   check('ref', same((await run('get', 'c1:1', `${out}/r`, 'ref=1')).file, 'style'));
   check('picture name', writePicture(`${out}/got.jpg`, png('z')) == `${out}/got-2.png`);
+
+  /* --listen: the same commands against a running serve */
+  const server = serve({ port: 0, hostname: '127.0.0.1', fetch: req => api.route(req, new URL(req.url).pathname.replace(/^\/v1/, '')) });
+  const origin = `http://127.0.0.1:${server.port}`;
+  const remote = (...words) => imagesCommand(remoteApi(origin), parseImages(words), origin);
+  const sent = calls.length;
+  const there = await remote('generate', 'a dial', `${out}/remote.png`);
+  check('served generate', calls.length == sent + 1 && calls.at(-1).prompt == 'a dial' && there.version == 1 && same(there.file, `made ${serial}`));
+  check('served get', same((await remote('get', 'c1:1', `${out}/remote-got`)).file, 'made 1'));
+  check('served errors', await throws(() => remote('info', 'none'), 'image_not_found'));
+  server.stop(true);
+  check('nobody there', await throws(() => imagesCommand(remoteApi('http://127.0.0.1:1'), parseImages(['list']), 'http://127.0.0.1:1'), 'no chat-bridge serves'));
 
   console.log(failed ? `${failed} failed` : 'ok');
   exit(failed ? 1 : 0);

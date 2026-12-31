@@ -1,5 +1,8 @@
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>
 
+	* image-cli.js (remoteApi, runImagesCli): with --listen the images command
+	asks the serve on that port and no longer drives a browser of its own.
+
 	* images-api.js (imageApi), image-store.js (setLogin), logins.js
 	(profileOf, move): keep the login that made an image, and edit it in that
 	login's profile; without quota there, attach it to a new chat.

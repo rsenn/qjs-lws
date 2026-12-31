@@ -3,6 +3,7 @@
  * "Command line: images".
  */
 import { loadFile } from 'std';
+import { fetch } from '../../lib/fetch.js';
 import { stat } from 'os';
 import { toBase64 } from './attachments.js';
 import { freeName, imageType } from './images.js';
@@ -20,6 +21,7 @@ export const USAGE = `Usage: chat-bridge images SUB ...
   get ID[:N] [OUT]         write a version's picture [composite=1] [ref=K] its K-th reference
   objects ID[:N]           the objects the page's editor finds [refresh=1] [thumbs=DIR]
   quota                    gemini's usage meters and their reset times [refresh=1]
+--listen PORT: the serve on PORT does it, else this command drives a browser itself.
 PROMPT is the text or @FILE. Only generate and edit send a prompt (quota). Nothing is written over.`;
 
 const KEYS = ['region', 'mask', 'object', 'composite', 'ref', 'since', 'until', 'chat', 'refresh', 'thumbs'];
@@ -126,11 +128,24 @@ export async function imagesCommand(api, { sub, args, opt }, origin) {
   return found;
 }
 
+/* the API of the serve on `origin`, as imagesCommand() takes it */
+export const remoteApi = origin => ({
+  route: async req => {
+    const body = req.method == 'POST' ? JSON.stringify(await req.json()) : undefined;
+    try {
+      return await fetch(req.url, { method: req.method, headers: { 'content-type': 'application/json' }, body });
+    } catch(e) {
+      throw new Error(`no chat-bridge serves ${origin} (--listen): ${e.message}`);
+    }
+  },
+});
+
 /* wiring for chat-bridge.js: `site` is the gemini entry */
 export async function runImagesCli(o, bridge, site) {
   const words = o.rest.slice(1);
   if(!words.length || words[0] == 'help') return console.log(USAGE);
-  const api = imageApi(bridge, site, o.given.has('timeout') ? { timeout: o.timeout } : {});
-  const made = await imagesCommand(api, parseImages(words, { region: o.region, ref: o.ref }), `http://127.0.0.1:${o.listen}`);
+  const origin = `http://127.0.0.1:${o.listen}`;
+  const api = o.given.has('listen') ? remoteApi(origin) : imageApi(bridge, site, o.given.has('timeout') ? { timeout: o.timeout } : {});
+  const made = await imagesCommand(api, parseImages(words, { region: o.region, ref: o.ref }), origin);
   console.log(JSON.stringify(made, null, 2));
 }

@@ -139,6 +139,10 @@ edit" at the press and no stroke shows (BUGS lasso-unverified). A browser extens
 other agents). It runs in its own process and tab like `image`, a running serve is not needed, and hands the
 request to the same code as the API (image-cli.js), so checks, limits and error codes are the API's.
 
+With `--listen PORT` given (decided 2026-12-31) the request goes to the serve on that port instead, over HTTP:
+its browser, logins and store are used and `--profile` and `--timeout` do not apply. No serve there is an
+error, the command never falls back to a browser of its own.
+
     images generate PROMPT OUT [ref=FILE,...]
     images edit TARGET PROMPT OUT [region=X,Y,W,H | mask=FILE | object=OBJ] [composite=1] [ref=FILE,...]
     images list [TEXT] [since=DATE] [until=DATE] [chat=URL]

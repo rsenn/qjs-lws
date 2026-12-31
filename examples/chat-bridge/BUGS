@@ -57,10 +57,3 @@
   request ended with browser_unreachable. seen once, 2026-12-30, with two bridges on one browser.
 
       two requests for zai with different tool sets in a row
-
-- images-cli-looks-like-client (image-cli.js:130): chat-bridge --listen PORT
-  images ... reads as using the serve on that port, but it drives --profile's
-  browser itself; a session generated from the wrong login that way. --listen
-  only builds the addresses that images link prints.
-
-    chat-bridge --listen 8090 images quota
