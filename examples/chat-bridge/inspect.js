@@ -79,7 +79,7 @@ export async function snapshot({ bridge, clients, info }) {
 
 /* the Response of an inspector path, null for any other */
 export async function inspectRoute(ctx, req, path) {
-  if(path != '/ui' && path != '/inspect' && path != '/inspect/chats' && path != '/inspect/cdp-stream') return null;
+  if(path != '/ui' && path != '/inspect' && path != '/inspect/chats') return null;
   if(!localHost(req.headers.get('host'))) return json({ error: { message: 'forbidden' } }, 403);
   if(path == '/ui') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
   if(path == '/inspect/chats') {
@@ -90,23 +90,5 @@ export async function inspectRoute(ctx, req, path) {
       return json({ error: { message: e.message } }, 502);
     }
   }
-  if(path == '/inspect/cdp-stream') return cdpStream();
   return json(await snapshot(ctx), 200, { 'cache-control': 'no-cache' });
-}
-
-/* server-sent events of CDP commands, for the inspector page (doc/INSPECT.md) */
-async function cdpStream() {
-  const { observeCDP } = await import('./cdp.js');
-  const stream = new ReadableStream({
-    start(controller) {
-      const encoder = new TextEncoder();
-      const send = line => controller.enqueue(encoder.encode(`data: ${JSON.stringify(line)}\n\n`));
-      const unobserve = observeCDP(send);
-      send({ type: 'connected' });
-      const cleanup = () => { unobserve(); controller.close(); };
-      controller.signal.addEventListener('abort', cleanup);
-      return cleanup;
-    }
-  });
-  return new Response(stream, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'connection': 'keep-alive' } });
 }

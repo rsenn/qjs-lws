@@ -176,7 +176,7 @@ function table(title, columns, rows, expand) {
 const request = [['id', r => r.id], ['method', r => r.method], ['path', r => r.path], ['peer', r => r.peer], ['session', r => r.session], ['agent', r => r.agent]];
 const cdpStreamCols = [['time', r => r.time], ['event', r => r.event], ['target', r => r.fields?.target ?? ''], ['method', r => r.payload?.[0] ? r.payload[0].split(' ')[0] : '']];
 const cdpLines = [];
-let cdpEs = null;
+let cdpWs = null;
 function render(s) {
   last = s;
   document.getElementById('head').textContent =
@@ -202,19 +202,20 @@ function render(s) {
   main.replaceChildren(...out.map((n, i) => (old[i] && old[i].isEqualNode(n) ? old[i] : n)));
 }
 function connectCDPStream() {
-  if(cdpEs) return;
-  cdpEs = new EventSource('inspect/cdp-stream');
-  cdpEs.onmessage = e => {
+  if(cdpWs) return;
+  const wsUrl = 'ws://' + location.host + '/inspect/cdp-ws';
+  cdpWs = new WebSocket(wsUrl);
+  cdpWs.onmessage = e => {
     try {
       const line = JSON.parse(e.data);
       if(line.type !== 'connected') cdpLines.push(line);
     } catch(e) {}
     render(last);
   };
-  cdpEs.onerror = () => { cdpEs.close(); cdpEs = null; };
+  cdpWs.onclose = () => { cdpWs = null; };
 }
 async function poll() {
-  if(!cdpEs) connectCDPStream();
+  if(!cdpWs) connectCDPStream();
   try {
     const r = await fetch('inspect');
     if(!r.ok) throw new Error('HTTP ' + r.status);
