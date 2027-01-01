@@ -78,6 +78,13 @@ false when it already ran.
 - only the `--profile` browser, not those of `--also-profile`
 - a request with an `Origin` header is 403: a web page must not start a browser
 
+#### Starting it from the command line: browser
+
+(2027-01-01, asked for by the user) `chat-bridge browser [--headless]` starts the same browser and returns; it stays
+open. No `serve` is needed, and one that runs finds it by its profile. `--headless` asks for `"headless": true`,
+without it the mode is left out. `--profile`, `--port` say which one. It prints whether it was started or already
+ran, and where its CDP port is; the other mode and `--attach` are errors, as above.
+
 ### Several logins
 
 Each login gets a browser profile of its own; in each, sign in to every site you want to use. The bridge uses one

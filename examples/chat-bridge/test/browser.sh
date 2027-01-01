@@ -114,6 +114,14 @@ stop_bridge
 P=$(own_pid); [ -n "$P" ] && kill "$P"; for _ in $(seq 50); do kill -0 "$P" 2>/dev/null || break; sleep 0.2; done
 CDP=$PORT0
 
+# the command line starts it too, without a serve
+cli() { R=$(qjsm "$HERE/../chat-bridge.js" --port "$CDP" --profile "$W/own" "$@" browser 2>&1 </dev/null); S=$?; R=$(printf '%s' "$R" | jq -R -s .); }
+cli --headless; check "the browser command starts one" '.[0] | contains("started ")'
+PID3=$(own_pid); R=$S; check "and ends well" '. == [0]'
+cli; check "asked again, the same one" ".[0] | contains(\"using \")"
+R=$(own_pid); check "no second browser" ". == [$PID3]"
+[ -n "$PID3" ] && kill "$PID3"; for _ in $(seq 50); do kill -0 "$PID3" 2>/dev/null || break; sleep 0.2; done
+
 CHAT_BRIDGE_BROWSER=/bin/false
 start_bridge
 ask four; check "no_browser" '.[0].error | .code == "no_browser" and .phase == "browser" and (.prompt_sent | not)'

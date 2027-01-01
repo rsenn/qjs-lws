@@ -1983,6 +1983,7 @@ Commands:
                            --ref FILE[,FILE] puts style reference pictures beside the prompt (image, image-edit)
   status                   state of the running serve, as JSON
   restart                  the running serve starts again (same PID and port) once the replies in flight are done
+  browser                  start the bridge's own browser (--profile, --port) and leave it running
   list                     list the browser's tabs: site, url, title
   check [site ...]        ask the running bridge (/v1/check) to probe a site with a real prompt and
                           print stage, timing and result; default: every site that can be asked now
@@ -1999,6 +2000,7 @@ Options:
                     (deepseek|gemini|qwen|kimi|chatgpt|duck|deepai|openrouter|mistral)
   --profile DIR      the bridge's own browser profile (default ~/.chat-bridge-profile, or CHAT_BRIDGE_PROFILE)
   --also-profile DIR a profile with another login, taken when this one is out of quota (repeatable)
+  --headless         browser: start it without a window
   --port N           the browser's CDP port, if it has to be started (default 9222, or the next free one)
   --host H           CDP host (default 127.0.0.1); a browser on another host cannot be started from here, so it implies --attach
   --attach           use the browser on --host:--port as it is, instead of starting the bridge's own one
@@ -2038,6 +2040,10 @@ function parseArgs(argv) {
     }
     if(argv[i] == '--allow-paid') {
       o.allowPaid = true;
+      continue;
+    }
+    if(argv[i] == '--headless') {
+      o.headless = true;
       continue;
     }
     if(argv[i] == '--attach') {
@@ -2085,7 +2091,7 @@ async function main() {
   const o = parseArgs(scriptArgs.slice(1));
   const [cmd, arg] = o.rest;
   if(o.help) { console.log(HELP); return; }
-  if(!cmd) throw new Error('usage: qjsm chat-bridge.js [options] serve|status|restart|send|read|eval|list|check|chats|help [arg]');
+  if(!cmd) throw new Error('usage: qjsm chat-bridge.js [options] serve|status|restart|send|read|eval|browser|list|check|chats|help [arg]');
 
   setClock(o.clock);
   /* serve picks its own destination below */
@@ -2111,6 +2117,8 @@ async function main() {
     console.log(Object.entries(per).map(([k, v]) => `${k}: ${v}`).join(', ') || 'no chats recorded');
     return;
   }
+
+  if(cmd == 'browser') return void (await new Browser(o).start(o.headless));
 
   if(cmd == 'list') {
     for(const t of await bridge.tabs()) console.log(`${bridge.siteOf(t)?.[0] ?? '-'}\t${t.url}\t${t.title}`);
