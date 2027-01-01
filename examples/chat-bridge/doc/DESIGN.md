@@ -98,6 +98,9 @@ Web chats have no tool API. For a request with `tools`:
    tools are described, a worked example call is shown, and the model is told
    to answer a call with only a fenced `tool_call` JSON block. Later requests
    to the same chat get a short reminder (`TOOL_REMINDER`) appended instead.
+   Both say the files are reachable only through these tools: a site with its
+   own sandbox, code interpreter or file search (grok) otherwise looks there,
+   finds it empty and gives up.
 2. Tool results come back as `role: tool` messages and are flattened to
    `[tool result]` lines; earlier assistant tool calls are re-rendered as the
    same fenced blocks, so the model sees a consistent transcript.

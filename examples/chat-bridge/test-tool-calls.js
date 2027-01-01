@@ -107,6 +107,8 @@ same('page text, a code block drawn by an editor', page(el('a\njson\n1\n2\n{\n}\
 /* what the model is told about the tools, and how much of a growing reply may be sent on */
 same('example call', JSON.stringify(exampleCall([tools[1]])), '{"name":"add","arguments":{"a":1,"b":1}}');
 same('preamble lists the tools', ['- read_file:', '- add:', '- now:'].every(n => toolPreamble(tools).includes(n)), true);
+same('preamble bans the site sandbox', /never run this website's sandbox, code interpreter or file search/.test(toolPreamble(tools)), true);
+same('reminder bans the site sandbox', TOOL_REMINDER().includes('sandbox'), true);
 same('reminder', TOOL_REMINDER('xml').includes('<tool_call>'), true);
 same('hold, plain text', holdIndex('hello'), 5);
 same('hold, before a call', holdIndex('ok\n\n{"name":'), 2);

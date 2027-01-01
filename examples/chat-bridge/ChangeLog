@@ -1,5 +1,10 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* tool-calls.js (toolPreamble, TOOL_REMINDER): Say that the files are
+	reachable only through the listed tools, not through the website's
+	sandbox, code interpreter or file search; grok searched its own sandbox.
+	* test-tool-calls.js, doc/DESIGN.md: Test and describe it.
+
 	* logins.js (Logins.locate, Logins.holds, Logins.usedUp): New.
 	Replace follow: pick the browser per request instead of moving the
 	site, and look for a chat with no recorded login in every profile.

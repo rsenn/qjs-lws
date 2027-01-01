@@ -310,7 +310,7 @@ export function toolPreamble(tools, format = 'json', blocks = false) {
   const ex = exampleCall(tools);
   const call = formatCall(ex.name, ex.arguments, format);
   const shape = format == 'xml' ? 'one <tool_call> element (parameter values as plain text, no quoting or escaping)' : 'one fenced block';
-  return `You are the language-model engine of an automated agent. No human reads this chat: a program parses every reply you write and carries out the tool calls in it. The tools below belong to that program, not to this website, so it does not matter which tools or features this website normally has: you can use these, and you do have access to the files and the system through them.
+  return `You are the language-model engine of an automated agent. No human reads this chat: a program parses every reply you write and carries out the tool calls in it. The tools below belong to that program, not to this website, so it does not matter which tools or features this website normally has: you can use these, and you do have access to the files and the system through them. They are reachable only through these tools: a sandbox, code interpreter or file search of this website is another machine without them, so never use those.
 
 Tools:
 ${list}
@@ -328,10 +328,10 @@ program: [tool result]
 (whatever the tool printed)
 you: (the answer, in plain text, once no further tool is needed)
 
-Rules: never search the web, never say you lack tools or file access, never describe a call in prose instead of making it, never invent what a tool would return - call it. Use only the tools listed, in exactly this format. When no tool is needed, answer in plain text.${blocks ? fileNotes(tools) : ''}`;
+Rules: never search the web, never run this website's sandbox, code interpreter or file search, never say you lack tools or file access, never describe a call in prose instead of making it, never invent what a tool would return - call it. Use only the tools listed, in exactly this format. When no tool is needed, answer in plain text.${blocks ? fileNotes(tools) : ''}`;
 }
 
-export const TOOL_REMINDER = (format = 'json', tools = null) => `\n\n(Reminder: if you need a tool, your whole reply is one ${format == 'xml' ? '<tool_call> element' : 'tool_call block'}.${tools ? fileReminder(tools) : ''} Never say you cannot use the tools; call them.)`;
+export const TOOL_REMINDER = (format = 'json', tools = null) => `\n\n(Reminder: if you need a tool, your whole reply is one ${format == 'xml' ? '<tool_call> element' : 'tool_call block'}.${tools ? fileReminder(tools) : ''} Never say you cannot use the tools; call them. The files are reachable only through them, not through this website's sandbox or file search.)`;
 
 /* how much of a growing reply may be sent on while the request has tools: everything before what could be the start
    of a tool call (a `{`, a fence, the label some pages print before it, or the first characters of those, which
