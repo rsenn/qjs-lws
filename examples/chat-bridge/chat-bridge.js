@@ -78,7 +78,7 @@ import { getenv, exit, loadFile, open as fopen, err } from 'std';
 import { SiteRefusal, BridgeError, inputBusy, unreachable, failure, json, refusalResponse, badRequest } from './errors.js';
 import { CDP } from './cdp.js';
 import { LOGIN_RE, sleep, Chat } from './chat.js';
-import { olderTurns, settledTurns } from './scrollback.js';
+import { olderTurns, settledTurns, atRest } from './scrollback.js';
 import { now, unixNow, setClock } from './clock.js';
 import { ACTIVE, resolveModel } from './sites.js';
 import { CHATS_DIR, SERVE_FILE, TABS_DIR, hash, loadChats, saveChats, recordId, convId, chatKey, sameChat, upsert } from './store.js';
@@ -235,6 +235,8 @@ async function verifyChat(chat, expected, rec, tools) {
     return expected ? !!last && sameReply(last.content, expected, tools, rec) : !last;
   };
   /* without a last reply to look for, any stable page will do */
+  const rest = await atRest(chat, rec);
+  if(rest && ends(rest)) return;
   let turns = await settledTurns(chat, expected ? ends : () => true);
 
   if(ends(turns)) return;
@@ -1558,7 +1560,7 @@ function completions(bridge) {
           resume = { count: rec.count, text: rec.before };
         } else if(session) {
           /* an aborted turn may still be answered: type after the site has finished, whatever it shows */
-          await settledTurns(chat, () => true);
+          if(!(await atRest(chat, rec))) await settledTurns(chat, () => true);
           for(const end = Date.now() + (over.timeout ?? ACTIVE[name].timeout ?? bridge.o.timeout) * 1000; Date.now() < end && !cancelled && (await chat.readReply()).busy; ) await sleep(400);
         } else {
           chat.phase = 'verify';

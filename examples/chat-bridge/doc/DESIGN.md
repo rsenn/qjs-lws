@@ -538,5 +538,7 @@ path where the page can be watched or asked instead.
 - Enter follows the typing after 50 ms, for the page's own input handlers.
 - The reply is read when the page changes (a MutationObserver), at most every 60 ms. A read every 400 ms
   remains as the fallback. The page runs no timer for this: a hidden tab throttles them.
+- A follow-up is typed at once when the chat ends in the reply the client got and the site is not
+  generating. Only otherwise does the bridge first wait for the turns to settle.
 - The end of a reply is still `idle` seconds without a change (default 2.5). Shortening it needs a
   reliable end mark per site (open).

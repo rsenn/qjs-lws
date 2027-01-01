@@ -1,5 +1,6 @@
 /* test-latency.js: how fast chat.js types a prompt and passes the reply on */
 import { Chat, sleep } from './chat.js';
+import { atRest } from './scrollback.js';
 
 let failed = 0;
 const check = (what, ok, got) => (console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : `: ${got}`}`), ok || failed++);
@@ -39,5 +40,14 @@ show('first and more');
 await next;
 check('a change of the page wakes the reply loop', Date.now() - t < 150, `${Date.now() - t} ms`);
 await gen.next();
+
+const turns = [{ role: 'assistant', content: 'done' }];
+const rest = (rec, last = turns, busy = false) => atRest({ readTurns: async () => last, readReply: async () => ({ busy }) }, rec);
+const rec = { delivered: true, reply: 'done' };
+check('a chat that ends in the delivered reply needs no wait', (await rest(rec)) == turns, 'waits');
+check('an undelivered reply is waited for', !(await rest({ ...rec, delivered: false })), 'no wait');
+check('a reply that differs is waited for', !(await rest(rec, [{ role: 'assistant', content: 'done and more' }])), 'no wait');
+check('a turn without a reply is waited for', !(await rest(rec, [...turns, { role: 'user', content: 'done' }])), 'no wait');
+check('a generating site is waited for', !(await rest(rec, turns, true)), 'no wait');
 
 if(failed) throw new Error(`${failed} checks failed`);

@@ -14,6 +14,10 @@
 	* chat-bridge.js (completions): Ask a streamed chat for its address
 	only, not for its whole text, before the response starts.
 	* test-latency.js: New.
+	* scrollback.js (atRest): New. Tell that a chat ends in the reply the
+	client got and nothing is generated.
+	* chat-bridge.js (completions, verifyChat): Type into such a chat at
+	once, instead of first waiting 1.2 s or more for its turns to settle.
 
 	* scrollback.js (olderTurns): A site that keeps its elements adds the
 	older history it loads to them: leave that out and stop once the turns

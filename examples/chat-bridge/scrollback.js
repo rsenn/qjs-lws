@@ -23,6 +23,15 @@ export async function settledTurns(chat, ok, ms = 10000) {
   }
 }
 
+/* the turns if the chat ends in the reply the client got (`rec`, the record of the chat) and nothing is being
+   generated: then there is nothing to wait for before typing. else null */
+export async function atRest(chat, rec) {
+  if(!rec?.delivered) return null;
+  const turns = await chat.readTurns(),
+    last = turns.at(-1);
+  return last?.role == 'assistant' && last.content == rec.reply && !(await chat.readReply()).busy ? turns : null;
+}
+
 /* `list` with what an older window `now` adds in front of it: the two are joined where they overlap */
 function joinOlder(now, list) {
   const same = (a, b) => a.role == b.role && a.content == b.content;
