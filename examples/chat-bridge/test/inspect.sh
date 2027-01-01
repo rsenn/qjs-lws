@@ -77,4 +77,5 @@ is "the tab of the bridge" '"bridge":{"site":"fake"' "$S"
 is "the open connection" '"sent":' "$S"
 is "no message text" '0' "$(printf '%s' "$S" | grep -c 'echo: hello')"
 is "the history expands" 'echo: hello' "$(qjsm "$HERE/inspect-expand.js" "$CDP" "$U/ui")"
+is "the tree of tabs and chats" 'New chat | New chat' "$(qjsm "$HERE/inspect-expand.js" "$CDP" "$U/ui" tree)"
 exit $rc

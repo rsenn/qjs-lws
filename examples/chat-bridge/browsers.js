@@ -67,6 +67,13 @@ export class Browser {
     return !!this.own && profilePid(this.own.profile) == this.own.pid;
   }
 
+  /* status() after looking for an own browser that already runs, e.g. one a restarted bridge has not used yet.
+     Starts none */
+  async find() {
+    if(!this.attach && !this.#running() && profilePid(this.profile)) await this.use().catch(() => {});
+    return this.status();
+  }
+
   /* starts the own browser ahead of its first use (doc/USAGE.md, "Starting it ahead"): where it is. headless
      undefined takes either mode */
   async start(headless) {

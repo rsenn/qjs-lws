@@ -6,6 +6,10 @@ A small read-only web page on the bridge's own port to see what the bridge is do
 
 - `GET /ui` is the page, `GET /inspect` one JSON snapshot of the bridge. The page asks for the snapshot every
   2 seconds; no WebSocket, no state in the server for the page.
+- Tabs and chats: a tree of the tabs that are on a known site, each with the chats its sidebar shows
+  (`GET /inspect/chats?target=ID`). The page reads a tab's sidebar when it first sees the tab, when the tab's
+  address changes and when the node is expanded again, not on every poll. It only reads the page: a closed or
+  not yet loaded sidebar gives no chats, it is not opened or scrolled.
 - Read-only: nothing on the page types, closes or changes anything.
 - A conversation row has a triangle that expands its history, asked once per expand from
   `GET /v1/conversations/{id}/items`, newest 100 turns first read, shown oldest first, with a button for older
@@ -15,7 +19,7 @@ A small read-only web page on the bridge's own port to see what the bridge is do
   web page that rebinds its own name to loopback cannot read chat titles and addresses. No CORS headers.
 - No prompt or reply text in the snapshot (only in an expanded history), no request bodies, no cookies or authorization headers: only method, path, peer,
   user agent and session name of a request.
-- The snapshot never starts a browser: tabs are listed only of a browser that already runs (or is attached).
+- The snapshot never starts a browser (it does find the bridge's own one that already runs): tabs are listed only of a browser that already runs (or is attached).
 - Text from pages and clients (titles, user agents) is put into the page as text, never as markup.
 
 ## What is shown
@@ -27,6 +31,7 @@ A small read-only web page on the bridge's own port to see what the bridge is do
 - browsers and tabs: each browser the bridge drives, its page tabs, and for a tab of the bridge its site,
   session and whether it is busy.
 - conversations: the chat records of the bridge, each expandable to its history.
+- tabs and chats: as above; the chat the tab has open is bold.
 - sites: their state as `GET /v1/providers` gives it.
 
 ## Files

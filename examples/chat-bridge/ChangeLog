@@ -1,5 +1,13 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* inspect.js (siteOf, tabChats), inspect-page.js (tree): New. A tree of the
+	tabs on known sites, each with the chats its sidebar shows, from
+	/inspect/chats (doc/INSPECT.md).
+	* clients.js (Clients): Do not list that request either.
+	* browsers.js (Browser.find): New. The inspector shows the tabs of a
+	running browser that a restarted bridge has not used yet.
+	* test-inspect.js, test/inspect.sh, test/inspect-expand.js: Test them.
+
 	* inspect-page.js (toggle, history): New. A conversation row expands to its
 	history from /v1/conversations/{id}/items (doc/INSPECT.md); an unchanged
 	section is no longer redrawn on a poll.

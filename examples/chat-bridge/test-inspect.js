@@ -1,7 +1,8 @@
 /** the inspector: qjsm test-inspect.js */
 import { Clients } from './clients.js';
-import { chatRows, inspectRoute, localHost, tabRows } from './inspect.js';
+import { chatRows, inspectRoute, isOpen, localHost, siteOf, tabRows } from './inspect.js';
 import { CDP } from './cdp.js';
+import { Browser } from './browsers.js';
 
 await 0; /* qjsm ends silently with status 0 on a throw before the first await */
 
@@ -37,9 +38,12 @@ await streamed.track(async () => res('application/json'))(req('/a'));
 eq(streamed.list().active.length, 0, 'a plain reply ends at once');
 
 eq(['127.0.0.1:18123', 'localhost', 'evil.example:80', null].map(localHost), [true, true, false, false], 'host check');
-eq(tabRows([{ id: 'a', title: 't', url: 'u' }], new Map([['kimi', [{ targetId: 'a', busy: true }]]])), [{ target: 'a', title: 't', url: 'u', bridge: { site: 'kimi', session: null, busy: true, foreign: false } }], 'a tab of the bridge');
+eq(tabRows([{ id: 'a', title: 't', url: 'u' }], new Map([['kimi', [{ targetId: 'a', busy: true }]]])), [{ target: 'a', title: 't', url: 'u', site: null, bridge: { site: 'kimi', session: null, busy: true, foreign: false } }], 'a tab of the bridge');
+eq([siteOf('https://gemini.google.com/app/1'), siteOf('https://example.com/'), siteOf('about:blank')], ['gemini', null, null], 'the site of a tab');
+eq([isOpen({ href: 'https://a/app/1', active: true }, 'https://a/app/2'), isOpen({ href: 'https://a/app/2' }, 'https://a/app/2?pli=1'), isOpen({ href: null, active: true }, 'u')], [false, true, true], 'the open chat');
 eq(chatRows([{ site: 'kimi', url: 'https://www.kimi.com/chat/x' }])[0].title, null, 'a chat record');
 eq(CDP.list(), [], 'no connection');
+eq(await new Browser({ host: '127.0.0.1', port: 1, profile: '/nonexistent' }).find(), null, 'no browser is started to look');
 
 eq(await inspectRoute({}, req('/models'), '/models'), null, 'other paths pass');
 eq((await inspectRoute({}, req('/ui', { host: 'evil.example' }), '/ui')).status, 403, 'foreign host');

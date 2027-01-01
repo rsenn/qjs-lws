@@ -14,6 +14,8 @@ th { font-weight: 600; opacity: .7; }
 #head { opacity: .7; }
 .empty { opacity: .5; }
 td.history { white-space: normal; max-width: none; padding-left: 2em; }
+ul { list-style: none; margin: 0; padding-left: 1.8em; }
+.tree > div { margin: .2em 0; }
 .turn { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3em 0; }
 button { font: inherit; background: none; border: none; color: inherit; cursor: pointer; padding: 0; }
 </style></head><body>
@@ -75,6 +77,58 @@ function history(id) {
   else if(!h.turns.length) td.append(el('div', 'no turns'));
   return td;
 }
+/* sidebars by tab: target -> { url, chats, error, loading }. Outlives the polls */
+const sidebars = new Map(),
+  closed = new Set();
+async function loadSidebar(t) {
+  const s = { url: t.url, loading: true };
+  sidebars.set(t.target, s);
+  try {
+    const r = await fetch('inspect/chats?target=' + encodeURIComponent(t.target));
+    const body = await r.json();
+    if(!r.ok) throw new Error(body.error?.message ?? 'HTTP ' + r.status);
+    s.chats = body.data;
+  } catch(e) {
+    s.error = e.message;
+  }
+  s.loading = false;
+  render(last);
+}
+function tree(tabs) {
+  const box = el('section');
+  box.className = 'tree';
+  box.append(el('h2', 'tabs and chats (' + tabs.length + ')'));
+  for(const t of tabs) {
+    const node = el('div'),
+      shut = closed.has(t.target),
+      b = el('button', (shut ? '\u25b8 ' : '\u25be ') + t.site + ': ' + t.title);
+    b.className = 'node';
+    b.onclick = () => {
+      if(closed.delete(t.target)) sidebars.delete(t.target);
+      else closed.add(t.target);
+      render(last);
+    };
+    node.append(b);
+    if(!shut) {
+      if(sidebars.get(t.target)?.url !== t.url) loadSidebar(t);
+      const s = sidebars.get(t.target),
+        ul = el('ul');
+      for(const c of s.chats ?? []) {
+        const li = el('li'),
+          name = el(c.active ? 'b' : 'span', c.title || '(no title)');
+        li.title = c.url ?? '';
+        li.append(name);
+        ul.append(li);
+      }
+      if(s.loading) ul.append(el('li', 'reading'));
+      else if(s.error) ul.append(el('li', s.error));
+      else if(!s.chats.length) ul.append(el('li', 'no chats shown (sidebar closed or not loaded)'));
+      node.append(ul);
+    }
+    box.append(node);
+  }
+  return box;
+}
 /* expand gives a row's id: the row then has a triangle that opens its history */
 function table(title, columns, rows, expand) {
   const box = el('section');
@@ -134,6 +188,7 @@ function render(s) {
       ['title', t => t.title], ['url', t => t.url], ['site', t => t.bridge && t.bridge.site], ['session', t => t.bridge && t.bridge.session],
       ['state', t => t.bridge && (t.bridge.busy ? 'busy' : 'idle')], ['target', t => t.target]], b.tabs));
   out.push(
+    tree(s.browsers.flatMap(b => b.tabs).filter(t => t.site)),
     table('conversations', [['site', c => c.site], ['title', c => c.title], ['url', c => c.url], ['session', c => c.session], ['id', c => c.conversation]], s.conversations, c => c.conversation),
     table('sites', [['name', p => p.name], ['status', p => p.status]], s.sites)
   );

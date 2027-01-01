@@ -1,10 +1,11 @@
-/** opens the inspector in the Chrome on PORT, expands each conversation, prints the history: qjsm inspect-expand.js PORT URL */
+/** opens the inspector in the Chrome on PORT, expands each conversation, prints the history: qjsm inspect-expand.js PORT URL.
+    With a third argument `tree` it prints the chats of the tree of tabs instead */
 import { fetch } from '../../../lib/fetch.js';
 import { setTimeout } from 'os';
 import { exit, puts } from 'std';
 import { CDP } from '../cdp.js';
 
-const [port, url] = scriptArgs.slice(1);
+const [port, url, what] = scriptArgs.slice(1);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const tab = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json();
@@ -19,6 +20,11 @@ async function until(expression) {
   throw new Error(`never true: ${expression}`);
 }
 
+if(what == 'tree') {
+  puts((await until(`[...document.querySelectorAll('.tree li')].map(e => e.textContent).filter(t => t != 'reading').join(' | ')`)) + '\n');
+  cdp.close();
+  exit(0);
+}
 await until(`document.querySelector('button.toggle') !== null`);
 await cdp.eval(`for(let i = 0; i < document.querySelectorAll('button.toggle').length; i++) document.querySelectorAll('button.toggle')[i].click()`);
 puts(await until(`!document.getElementById('main').textContent.includes('reading') && [...document.querySelectorAll('td.history')].map(e => e.textContent).join(' ')`) + '\n');

@@ -74,8 +74,8 @@ tabs.js 84 - which tab has which session\'s chat
 restart.js 32 - restart in place (restart command)
 instance.js 60 - the bridge that already runs: build time, port, requests
 clients.js 55 - requests in flight and finished, test-inspect.js
-inspect.js 55 - inspector snapshot and routes
-inspect-page.js 156 - the inspector page
+inspect.js 94 - inspector snapshot and routes
+inspect-page.js 211 - the inspector page
 test/inspect.sh - the inspector on a running bridge
 test/instance.sh - second serve, older one restarted, commands through it
 test/run.sh 82 - main test: bridge, fake site, headless Chrome
