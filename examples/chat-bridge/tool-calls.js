@@ -1,4 +1,5 @@
-/* tool calls in a chat reply: every top level JSON object that names one of
+/* tools over a chat page: what the model is told about them (toolPreamble) and the
+   tool calls in its reply: every top level JSON object that names one of
    the tools, however the page decorated it (code block labels, copy buttons,
    ...) and however loosely the model shaped it:
      {"name":..,"arguments":{..}}  the asked-for shape
@@ -11,6 +12,8 @@
    a call without the arguments its schema requires is dropped
 
    WRITE_FILE: and PATCH_FILE: code blocks are calls too, see doc/SPEC.md "File blocks" */
+
+import { formatCall } from './history.js';
 
 const ARG_KEYS = ['arguments', 'parameters', 'args', 'input'];
 
@@ -273,4 +276,80 @@ export function extractCalls(text, tools) {
     } catch(e) {}
   }
   return calls.sort((a, b) => a.at - b.at).map(({ at, ...call }) => call);
+}
+
+/* an example call for the first tool, filled from its schema */
+export function exampleCall(tools) {
+  const t = tools[0].function ?? tools[0];
+  const props = t.parameters?.properties ?? {};
+  const args = {};
+  for(const [k, v] of Object.entries(props))
+    args[k] = v.type == 'number' || v.type == 'integer' ? 1 : v.type == 'boolean' ? true : /path|file/i.test(k) ? 'notes.txt' : 'example';
+  return { name: t.name, arguments: args };
+}
+
+/* how to write a file or a patch as a code block instead of a call, '' where the tools cannot take it */
+export function fileNotes(tools) {
+  const { write, patch } = fileTools(tools);
+  const fence = '\x60\x60\x60',
+    notes = [];
+  if(write) notes.push(`A new file (instead of a ${write.name} call):\n\nWRITE_FILE: \`path/to/file\`\n${fence}c\nthe whole content of the file\n${fence}\nEND_FILE`);
+  if(patch) notes.push(`A change to an existing file (instead of a ${patch.name} call):\n\nPATCH_FILE: \`path/to/file\`\n${fence}diff\n@@\n unchanged line before\n-the line as it is now\n+the line as it shall be\n unchanged line after\n${fence}\nEND_FILE`);
+  if(!notes.length) return '';
+  return `\n\nFiles are written as code blocks, not as JSON. These shapes replace the one above for them:\n\n${notes.join('\n\n')}\n\nKeep the path in backquotes and the END_FILE line. Copy indentation and unchanged lines exactly; every hunk needs enough unchanged lines to be found once. If the content itself holds ${fence}, fence the block with four backquotes. Several blocks may follow each other; each call and each hunk gets its result, in order.`;
+}
+
+export const fileReminder = tools => {
+  const { write, patch } = fileTools(tools);
+  const shapes = [write && 'a new file as WRITE_FILE: `path` + code block + END_FILE', patch && 'a change as PATCH_FILE: `path` + diff block + END_FILE'].filter(Boolean);
+  return shapes.length ? ` Write ${shapes.join(', ')}, not as JSON.` : '';
+};
+
+export function toolPreamble(tools, format = 'json', blocks = false) {
+  const list = tools.map(t => `- ${(t.function ?? t).name}: ${(t.function ?? t).description ?? ''}\n  parameters: ${JSON.stringify((t.function ?? t).parameters ?? {})}`).join('\n');
+  const ex = exampleCall(tools);
+  const call = formatCall(ex.name, ex.arguments, format);
+  const shape = format == 'xml' ? 'one <tool_call> element (parameter values as plain text, no quoting or escaping)' : 'one fenced block';
+  return `You are the language-model engine of an automated agent. No human reads this chat: a program parses every reply you write and carries out the tool calls in it. The tools below belong to that program, not to this website, so it does not matter which tools or features this website normally has: you can use these, and you do have access to the files and the system through them.
+
+Tools:
+${list}
+
+A tool call is your whole reply: ${shape}, nothing before or after it (one per call if you need several):
+
+${call}
+
+The program runs the call and answers with a message that starts with "[tool result]". Then you continue. A short worked example:
+
+program: Task: use the tool ${ex.name} as in the example above.
+you:
+${call}
+program: [tool result]
+(whatever the tool printed)
+you: (the answer, in plain text, once no further tool is needed)
+
+Rules: never search the web, never say you lack tools or file access, never describe a call in prose instead of making it, never invent what a tool would return - call it. Use only the tools listed, in exactly this format. When no tool is needed, answer in plain text.${blocks ? fileNotes(tools) : ''}`;
+}
+
+export const TOOL_REMINDER = (format = 'json', tools = null) => `\n\n(Reminder: if you need a tool, your whole reply is one ${format == 'xml' ? '<tool_call> element' : 'tool_call block'}.${tools ? fileReminder(tools) : ''} Never say you cannot use the tools; call them.)`;
+
+/* how much of a growing reply may be sent on while the request has tools: everything before what could be the start
+   of a tool call (a `{`, a fence, the label some pages print before it, or the first characters of those, which
+   the next poll may complete). The calls themselves are only known once the reply is whole (extractCalls) */
+export function holdIndex(t) {
+  let n = t.length;
+  for(const m of ['{', '```', 'tool_call', '<tool_call', '<function', '<\uff5c', 'WRITE_FILE:', 'PATCH_FILE:']) {
+    const i = t.indexOf(m);
+    if(i >= 0 && i < n) n = i;
+  }
+  const head = t.slice(0, n);
+  if(n == t.length) {
+    for(const m of ['```', 'tool_call', '<tool_call', '<function', '<\uff5c', 'WRITE_FILE:', 'PATCH_FILE:']) {
+      for(let k = Math.min(m.length - 1, n); k > 0; k--) {
+        if(head.endsWith(m.slice(0, k))) return n - k;
+      }
+    }
+    return n;
+  }
+  return head.trimEnd().length; /* the blank lines before a call are not content */
 }

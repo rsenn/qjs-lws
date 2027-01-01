@@ -6,7 +6,7 @@ Jump targets in chat-bridge.js, sites.js, store.js, chat.js, cdp.js and errors.j
 - error codes, refusals: errors.js `const ERRORS`, `class SiteRefusal`, `failure()`
 - DevTools connection: cdp.js `class CDP`
 - one tab, chat.js (new chat, model pick, upload, send, read reply): `class Chat`, `pickUi()`, `attach()`, `#ask()`, `#reply()`, `discard()`
-- tool preamble and prompt: `toolPreamble()`, `planPrompt()`
+- tool preamble: tool-calls.js `toolPreamble()`; the prompt: `planPrompt()`
 - the chat store: store.js `upsert()`, `loadChats()`, `CHATS_DIR`; the time for cooldowns: clock.js
 - chat records, named chats: `recordChat()`, `resolveChat()`, `verifyChat()`
 - counters and cooldowns: `class Stats`
@@ -38,14 +38,14 @@ Task -> files:
 - known defects, open work: BUGS, TODO.md
 
 Files:
-chat-bridge.js 2533 - CLI, HTTP endpoint, tabs
+chat-bridge.js 2443 - CLI, HTTP endpoint, tabs
 sites.js 77 - site table, model name to site, test-sites.js
 store.js 70 - files of the bridge, chat records, test-store.js
 clock.js 12 - the time, --clock
 chat.js 604 - one tab: what is typed, read and clicked in the page
 cdp.js 64 - DevTools connection over a WebSocket
 errors.js 64 - bridge and site failures, their HTTP shape
-tool-calls.js 276 - tool calls and file blocks out of reply text
+tool-calls.js 355 - tool preamble; tool calls and file blocks out of reply text
 chats.js 287 - sidebar actions of a site
 selftest.js 220 - real prompts through a running bridge, per site
 watch.js 116 - journal of a watched chat, turns with ids

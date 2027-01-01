@@ -1,5 +1,9 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js, tool-calls.js: exampleCall, fileNotes, fileReminder,
+	toolPreamble, TOOL_REMINDER and holdIndex move to tool-calls.js.
+	* test-tool-calls.js: Test them.
+
 	* store.js, clock.js: New. chat-bridge.js: the chat store and the clock
 	move there; --clock goes through setClock().
 	* test-store.js: New.

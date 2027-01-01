@@ -1,4 +1,4 @@
-import { extractCalls, fileTools, PAGE_TEXT } from './tool-calls.js';
+import { exampleCall, extractCalls, fileTools, holdIndex, toolPreamble, TOOL_REMINDER, PAGE_TEXT } from './tool-calls.js';
 
 const tools = [
   { type: 'function', function: { name: 'read_file', parameters: { type: 'object', properties: { path: {}, offset: {} }, required: ['path'] } } },
@@ -103,5 +103,13 @@ same('page text, a longer fence round a fence', page(el(`${F}\na\n${F}`, pre(`${
 /* a code editor shows a label and line numbers: the renderer's token holds the source */
 const drawn = { ...pre('json\n1\n2\n{\n}'), __reactFiber$x: { memoizedProps: {}, return: { memoizedProps: { token: { type: 'code', lang: 'json', text: '{\n}' } } } } };
 same('page text, a code block drawn by an editor', page(el('a\njson\n1\n2\n{\n}\nb', drawn), null), `a\n${F}json\n{\n}\n${F}\nb`);
+
+/* what the model is told about the tools, and how much of a growing reply may be sent on */
+same('example call', JSON.stringify(exampleCall([tools[1]])), '{"name":"add","arguments":{"a":1,"b":1}}');
+same('preamble lists the tools', ['- read_file:', '- add:', '- now:'].every(n => toolPreamble(tools).includes(n)), true);
+same('reminder', TOOL_REMINDER('xml').includes('<tool_call>'), true);
+same('hold, plain text', holdIndex('hello'), 5);
+same('hold, before a call', holdIndex('ok\n\n{"name":'), 2);
+same('hold, half a fence', holdIndex('ok ``'), 3);
 
 console.log(fail ? `${fail} failed` : 'all passed');
