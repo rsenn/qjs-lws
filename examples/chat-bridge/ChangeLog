@@ -1,5 +1,10 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* sites.js: New. chat-bridge.js: SITES, ACTIVE, resolveModel and the
+	$CHAT_BRIDGE_SITES merge move there, unchanged.
+	* test-sites.js: New.
+	* test/run.sh (busy_of, input_of): read the selectors from sites.js.
+
 	* TODO.md: the plan to split chat-bridge.js, in steps of pure moves.
 
 2026-12-31  Roman Senn  <roman.l.senn@gmail.com>

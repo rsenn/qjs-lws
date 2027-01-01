@@ -1,8 +1,8 @@
 # chat-bridge index (read this first; paths relative to examples/chat-bridge/)
 
-Jump targets in chat-bridge.js, chat.js, cdp.js and errors.js (grep the name, do not read the whole file):
-- site table, selectors, default model: `const SITES`
-- model name to site: `resolveModel()`
+Jump targets in chat-bridge.js, sites.js, chat.js, cdp.js and errors.js (grep the name, do not read the whole file):
+- site table, selectors: sites.js `SITES`, `ACTIVE`
+- model name to site: sites.js `resolveModel()`
 - error codes, refusals: errors.js `const ERRORS`, `class SiteRefusal`, `failure()`
 - DevTools connection: cdp.js `class CDP`
 - one tab, chat.js (new chat, model pick, upload, send, read reply): `class Chat`, `pickUi()`, `attach()`, `#ask()`, `#reply()`, `discard()`
@@ -15,7 +15,7 @@ Jump targets in chat-bridge.js, chat.js, cdp.js and errors.js (grep the name, do
 - HTTP routes, commands, options: `main()`, `parseArgs()`
 
 Task -> files:
-- add or repair a site: chat-bridge.js (`SITES`; z.ai: site-zai.js, test-site-zai.js), doc/SPEC.md "Site table entry", doc/PROVIDERS.md, selftest.js
+- add or repair a site: sites.js (`SITES`; z.ai: site-zai.js, test-site-zai.js), doc/SPEC.md "Site table entry", doc/PROVIDERS.md, selftest.js
 - tool calls not recognised: tool-calls.js, test-tool-calls.js, doc/DEEPSEEK-TOOLCALL.md
 - wrong tab or replay: history.js, test-history.js
 - which tab holds which session's chat: tabs.js, test-tabs.js, doc/DESIGN.md "Sessions, chats and tabs"
@@ -37,7 +37,8 @@ Task -> files:
 - known defects, open work: BUGS, TODO.md
 
 Files:
-chat-bridge.js 2533 - CLI, HTTP endpoint, site table, tabs
+chat-bridge.js 2533 - CLI, HTTP endpoint, tabs
+sites.js 77 - site table, model name to site, test-sites.js
 chat.js 604 - one tab: what is typed, read and clicked in the page
 cdp.js 64 - DevTools connection over a WebSocket
 errors.js 64 - bridge and site failures, their HTTP shape

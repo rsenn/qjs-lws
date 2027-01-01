@@ -53,7 +53,7 @@ uses `Qwen3.8-Max` (the page itself starts with Qwen3.7-Plus); another one is
 |---|---|
 | command line, HTTP routes | [`chat-bridge.js`](chat-bridge.js) `main()` |
 | a chat completion | [`chat-bridge.js`](chat-bridge.js) `completions()` |
-| site table and selectors | [`chat-bridge.js`](chat-bridge.js) `SITES` |
+| site table and selectors | [`sites.js`](sites.js) `SITES` |
 | typing and reading a reply | [`chat-bridge.js`](chat-bridge.js) `Chat.#ask()`, `Chat.#reply()` |
 | tabs, routing, limits | [`chat-bridge.js`](chat-bridge.js) `Bridge` |
 | tool call parsing | [`tool-calls.js`](tool-calls.js) `extractCalls()` |

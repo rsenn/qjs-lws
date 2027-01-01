@@ -1,6 +1,6 @@
 # chat-bridge TODO
 
-## Split of chat-bridge.js (planned 2027-01-01, not started)
+## Split of chat-bridge.js (planned 2027-01-01, in progress)
 
 Goal: chat-bridge.js (2659 lines) keeps imports, `BUILD` and `main`'s command dispatch, about 150 lines.
 Pure moves only: no behaviour change, no renames, no cleanup in the same commit. One commit per numbered item,
@@ -9,11 +9,11 @@ in this order (each needs only what earlier ones moved out). Line counts are est
 Each commit: `move-function.js --dry`, move, run `test-*.js` and `test/*.sh` against the step 0 baseline, update
 INDEX.md and ChangeLog, install, commit, push. CMakeLists.txt globs `*.js`, a new file needs no install rule.
 
-- [ ] 0, baseline: run all tests before the first move and note what already fails.
+- [x] 0, baseline (all `test-*.js` and `test/*.sh` passed): run all tests before the first move and note what already fails.
 
 Shared foundations first (`ACTIVE`, the chat store and the clock are used everywhere):
 
-- [ ] 1, sites.js (new, 75): `SITES`, the $CHAT_BRIDGE_SITES merge, `ACTIVE`, `resolveModel`.
+- [x] 1, sites.js (new, 75): `SITES`, the $CHAT_BRIDGE_SITES merge, `ACTIVE`, `resolveModel`.
 - [ ] 2, store.js (new, 60): `CHATS_DIR` and the file names, `replaceFile`, `hash`, `loadChats`, `saveChats`,
   `recordId`, `convId`, `chatKey`, `sameChat`, `upsert`. clock.js (new, 10): `now`, `unixNow`, a `setClock()`
   for `--clock` (an imported `let` cannot be assigned from `main`).
