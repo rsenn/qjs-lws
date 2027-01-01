@@ -1,5 +1,17 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* logins.js (Logins.locate, Logins.holds, Logins.usedUp): New.
+	Replace follow: pick the browser per request instead of moving the
+	site, and look for a chat with no recorded login in every profile.
+	(Logins.move): Close no tabs.
+	* chat-bridge.js (tabs, browserKey, takeIdle, open, acquire,
+	acquireSession, takeShowing, fresh, limit, limitedAccount,
+	otherAccountTab): Work on the browser given. (completions): Give them
+	the one holding the chat.
+	* test-logins.js, test/rotate.sh, doc/PLANNER.md, TODO.md: Test and
+	describe it.  The shell test waits for the bridge to exit before it
+	closes the browsers.
+
 	* http-log.js (logChunk, httpLogged): Log also while only the inspector
 	watches, when no log file is written.
 

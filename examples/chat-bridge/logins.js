@@ -3,6 +3,8 @@
    `state` is { [site]: { current, seen: { [id]: { name, seen, block: { until, message } | null } }, profile, profiles: { [dir]: id } } } */
 import { log } from './log.js';
 import { SiteRefusal } from './errors.js';
+import { chatId } from './chat-name.js';
+import { settledTurns } from './scrollback.js';
 
 /* page-side: { id, name } of the signed-in qwen account, null signed out; the token's user id and the sidebar name */
 export const QWEN_LOGIN = `(() => { try {
@@ -236,20 +238,49 @@ export class Logins {
     return Object.keys(map).find(p => map[p] == id) ?? null;
   }
 
-  /* moves `site` to the profile of the login `id`, for a named chat it made. null when that needs nothing or
-     cannot be done, else the refusal to answer with: the login is used up */
-  async follow(site, id, bridge) {
-    const at = this.rotating && id && this.profileOf(site, id);
-    if(!at) return null;
-    const b = blockOf(this.state, site, id, this.clock());
-    if(b) return Object.assign(new SiteRefusal('rate_limit', b.message, (b.until - this.clock()) / 1000), { login: id, reset_at: Math.floor(b.until / 1000) });
-    if(at != bridge.browser(site).profile) await this.move(site, at, bridge);
-    return null;
+  /* the refusal for a named chat of the login `id` that is used up, else null */
+  usedUp(site, id) {
+    const b = this.rotating && id && blockOf(this.state, site, id, this.clock());
+    return b ? this.refusal(b, id) : null;
   }
 
-  /* puts `site` into the profile `next` and reads who is signed in there */
+  /* the browser a request for a chat goes to: that of the login which made it, for a chat with no such login the one
+     that holds it, else (a new chat, a used up login, found nowhere) the preferred one */
+  async locate(site, bridge, { login = null, url = null, ref = null } = {}) {
+    const preferred = bridge.browser(site);
+    if(!this.rotating) return preferred;
+    const own = login && this.profileOf(site, login);
+    if(own) return blockOf(this.state, site, login, this.clock()) ? preferred : (bridge.browsers.find(b => b.profile == own) ?? preferred);
+    if(!url && !ref) return preferred;
+
+    const all = [preferred, ...bridge.browsers.filter(b => b != preferred)];
+    const want = url && chatId(url);
+    for(const b of want ? all : [])
+      if((await b.find())?.running !== false && b.status() && (await bridge.tabs(site, b).catch(() => [])).some(t => chatId(t.url) == want)) return b;
+    for(const b of all) if(await this.holds(site, bridge, b, url, ref).catch(e => (log('error', 'profile_search', { site, profile: b.profile, message: e.message }), false))) return b;
+    return preferred;
+  }
+
+  /* whether the chat opens, with turns in it, in browser `b`. A tab that found it stays for the request */
+  async holds(site, bridge, b, url, ref) {
+    const chat = await bridge.fresh(site, b);
+    let found = false;
+    chat.busy = true;
+    try {
+      await chat.openChat(url, ref);
+      found = (await settledTurns(chat, t => t.length > 0, 8000)).length > 0;
+    } catch(e) {
+      if(e.code != 'chat_not_found') throw e;
+    } finally {
+      chat.retired = !found;
+      bridge.release(chat);
+    }
+    log('route', 'profile_search', { site, profile: b.profile, found });
+    return found;
+  }
+
+  /* makes `next` the preferred profile of `site` and reads who is signed in there; no tab is closed */
   async move(site, next, bridge) {
-    await bridge.retire(site);
     of(this.state, site).profile = next;
     this.stats.save();
     bridge.uncool(site);

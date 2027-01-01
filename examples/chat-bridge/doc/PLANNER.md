@@ -198,8 +198,6 @@ close the site.
 - a new chat takes the default model; is that one limited, the first model of `pick.fallback` that is not
 - a model the request names is never replaced: limited, it is answered with 429
 - a continued chat keeps its model. Only if the page shows a limited one is it refused, before anything is typed
-- a resumed session moves to the profile of the login that made its chat, like a named chat, unless that login is
-  used up
 - rotating profiles prefers a login whose default model is free; only with none does a new chat fall back
 
 ## Rotating logins (decided 2026-12-30, browsers.js, rotate.js)
@@ -211,12 +209,18 @@ drives a sign-out.
 - `--also-profile DIR` (repeatable) adds a profile after `--profile`. Its browser is found or started when a site
   first moves to it, like the bridge's own. Not with `--attach`
 - a profile is one set of credentials with every site signed in. Each site moves between the profiles on its own,
-  quotas are per site: it uses one profile at a time, kept across restarts
+  quotas are per site: one profile is its preferred one, where new chats go, kept across restarts
+- the profile is chosen per request (2027-01-01): a chat goes to the profile of the login that made it, whatever
+  the preferred one is. Each profile keeps its own tabs, so sessions with chats in different profiles neither
+  switch each other nor close each other's tabs, and run at the same time
+- a chat with no recorded login is looked for in every profile (an open tab first, then by opening it) before
+  `chat_not_found`. A profile holds it if the chat opens there with turns in it
+- a site cooldown means no profile has quota; what one profile has used up is its login's block
 - a site without a `login` probe counts the profile as the login
 - gemini's `/u/N` logins of one profile are used up before the site moves on
 - it stays while its login has quota. Before a request, a used up login moves the site to the first profile in the
-  given order whose login is not used up (one never seen counts as free). The site's tabs in the old browser are
-  closed, a busy one after its request; the conversation is replayed into a new chat (see "Logins")
+  given order whose login is not used up (one never seen counts as free). The tabs in the old browser stay; a
+  session whose login is used up closes its own and has the conversation replayed into a new chat (see "Logins")
 - a profile that is signed out is passed over for 10 minutes
 - all used up: the site sits in the profile whose login resets first, so the 429 carries that time
 - a request refused at the send is tried once more, on the next free profile

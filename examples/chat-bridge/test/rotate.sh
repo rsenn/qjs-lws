@@ -11,6 +11,10 @@ PIDS= BPID=
 
 cleanup() {
   [ -n "$BPID" ] && kill "$BPID" 2>/dev/null
+  # the bridge closes its tabs first: a browser killed under it is started again
+  t0=$(date +%s%N)
+  for _ in $(seq 60); do kill -0 "$BPID" 2>/dev/null || break; sleep 0.5; done
+  kill -0 "$BPID" 2>/dev/null && { echo "FAIL the bridge did not exit on SIGTERM"; kill -9 "$BPID"; } || echo "exit after $(( ($(date +%s%N) - t0) / 1000000 )) ms"
   for d in p1 p2 p3; do
     lock=$(readlink "$W/$d/SingletonLock" 2>/dev/null) && kill "${lock##*-}" 2>/dev/null
   done
@@ -19,12 +23,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-URL="http://127.0.0.4:$SITE/" PLAIN="http://127.0.0.5:$SITE/"
+URL="http://127.0.0.4:$SITE/" PLAIN="http://127.0.0.5:$SITE/" SESS="http://127.0.0.6:$SITE/?names=1"
 cat >"$W/sites.json" <<JSON
 { "\$replace": true,
   "fakerot": { "host": "127.0.0.4:$SITE", "home": "$URL", "input": "#prompt", "reply": ".reply", "user": ".user",
     "login": "localStorage.getItem('who') ? { id: localStorage.getItem('who'), name: localStorage.getItem('who') } : null" },
-  "fakeplain": { "host": "127.0.0.5:$SITE", "home": "$PLAIN", "input": "#prompt", "reply": ".reply", "user": ".user" } }
+  "fakeplain": { "host": "127.0.0.5:$SITE", "home": "$PLAIN", "input": "#prompt", "reply": ".reply", "user": ".user" },
+  "fakesess": { "host": "127.0.0.6:$SITE", "home": "$SESS", "input": "#prompt", "reply": ".reply", "user": ".user", "chat": "http://127.0.0.6:$SITE/c/{id}" } }
 JSON
 
 qjsm "$HERE/fake-chats-server.js" "$SITE" "$HERE" >"$W/site.log" 2>&1 </dev/null &
@@ -68,6 +73,20 @@ qjsm "$HERE/../chat-bridge.js" --port "$CDP" --profile "$W/p1" --url "$PLAIN" ev
 plain six; check "no login probe: used up there, served all the same" '.[0].choices[0].message.content == "echo: six"'
 R=$(curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/limits?model=fakeplain")
 check "by the second profile" '.[0].data[0].logins | map(select(.current)) | .[0].profile | endswith("/p2")'
+
+# a chat the bridge has no record of is found in the profile that holds it, and stays that profile's
+CHAT=0123456789ab
+qjsm "$HERE/../chat-bridge.js" --port "$CDP" --profile "$W/p2" --url "$SESS" eval "localStorage.setItem('fakechats', JSON.stringify([{ id: '$CHAT', title: 'bobs' }])); localStorage.setItem('log:/c/$CHAT', '<div class=user>hi</div><div class=reply>echo: hi</div>')" >/dev/null 2>&1; sleep 1
+held() { R=$(curl -s -m 90 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-chat-bridge-chat: http://127.0.0.6:$SITE/c/$CHAT" -d "{\"model\":\"fakesess\",\"messages\":[$1]}"); }
+held '{"role":"user","content":"hi"},{"role":"assistant","content":"echo: hi"},{"role":"user","content":"seven"}'
+check "a chat of the second profile is found there" '.[0].choices[0].message.content == "echo: seven"'
+n=$(grep -c profile_search "$HOME/.cache/chat-bridge/bridge.log")
+R=$(curl -s -m 90 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -d '{"model":"fakesess","messages":[{"role":"user","content":"eight"}]}')
+check "a new chat goes to the first profile meanwhile" '.[0].choices[0].message.content == "echo: eight"'
+held '{"role":"user","content":"seven"},{"role":"assistant","content":"echo: seven"},{"role":"user","content":"nine"}'
+check "and the chat goes on in its own" '.[0].choices[0].message.content == "echo: nine"'
+R=$(printf '[%s,%s]' "$n" "$(grep -c profile_search "$HOME/.cache/chat-bridge/bridge.log")")
+check "without searching again" '.[0][0] > 0 and .[0][0] == .[0][1]'
 
 [ "$rc" = 0 ] || { echo "--- bridge log"; tail -40 "$W/bridge.log"; }
 exit $rc

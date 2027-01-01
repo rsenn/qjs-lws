@@ -52,19 +52,22 @@ const logins = new Logins({ data: { logins: { q: { current: 'a', profile: '1', p
 eq('when a profile is free again', [logins.until('q', '1'), logins.until('q', '2'), logins.until('q', 'new')], [50, 0, 0]);
 eq('another profile has quota', [logins.spare('q', ['1', '2'], '1'), logins.spare('q', ['1'], '1'), logins.spare('plain', ['1', '2'], '1')], [true, false, true]);
 
-/* a named chat takes the site to its login's profile */
-let inProfile = '1';
-const moved = [];
-const bridge = { browser: () => ({ profile: inProfile }) };
+/* each request goes to the profile that holds its chat */
+const browsers = ['1', '2', '3'].map(profile => ({ profile, find: async () => null, status: () => null }));
+const bridge = { browsers, browser: () => browsers[0], tabs: async () => [] };
 const rot = new Logins({ data: { logins: { q: { profiles: { 1: 'a', 2: 'b', 3: 'c' }, seen: { c: { block: { until: 5010, message: 'used up' } } } } } } }, { sites: {}, profiles: ['1', '2', '3'], clock: () => 10 });
-rot.move = async (site, next) => void moved.push((inProfile = next));
-await 0;
-eq('the own login stays', [await rot.follow('q', 'a', bridge), moved], [null, []]);
-eq('another login is followed', [await rot.follow('q', 'b', bridge), moved], [null, ['2']]);
-const usedUp = await rot.follow('q', 'c', bridge);
-eq('a used up one is refused, nothing moves', [usedUp.kind, usedUp.login, usedUp.retry, usedUp.reset_at, moved], ['rate_limit', 'c', 5, 5, ['2']]);
-eq('unknown or unrecorded: left alone', [await rot.follow('q', 'z', bridge), await rot.follow('q', undefined, bridge), moved], [null, null, ['2']]);
-eq('one profile: left alone', await logins.follow('q', 'a', bridge), null);
+const searched = [];
+rot.holds = async (site, br, b, url) => (searched.push(b.profile), url.endsWith('/in-2') && b.profile == '2');
+const to = async chat => (await rot.locate('q', bridge, chat)).profile;
+
+eq('a chat goes to its login', [await to({ login: 'a' }), await to({ login: 'b', url: 'https://x/c/1' }), searched], ['1', '2', []]);
+eq('a used up login: the preferred one', await to({ login: 'c' }), '1');
+eq('a new chat: the preferred one', [await to({}), searched], ['1', []]);
+eq('no recorded login: every profile is asked', [await to({ url: 'https://x/c/in-2' }), searched], ['2', ['1', '2']]);
+eq('held by none: the preferred one', await to({ url: 'https://x/c/nowhere' }), '1');
+const usedUp = rot.usedUp('q', 'c');
+eq('a named chat of a used up login is refused', [usedUp.kind, usedUp.login, usedUp.retry, usedUp.reset_at], ['rate_limit', 'c', 5, 5]);
+eq('other logins are not', [rot.usedUp('q', 'a'), rot.usedUp('q', undefined), logins.usedUp('plain', 'a')], [null, null, null]);
 
 const resets = parseReset("You've reached the limit for this model. Quota resets: Dec 31, 4:25 AM."),
   at = new Date(Date.now() + resets * 1000);

@@ -93,18 +93,22 @@ Fixed and tested against mocks that day, not seen on the real site yet.
 
 ## Open threads (2026-12-28)
 
+- [ ] next, after the profile change is committed (2027-01-01, Roman via phalanx-2): grok ran `ls` in its
+  own sandbox and searched the web instead of calling the tools. toolPreamble() (and TOOL_REMINDER if useful) in
+  tool-calls.js must say the files are reachable only through the listed tools, never through the site's sandbox,
+  code interpreter or file search. Check on grok (and chatgpt) if quota allows; reply to phalanx-2.
 - [ ] IN PROGRESS: round trip time (2027-01-01, requested by phalanx-2; doc/DESIGN.md "Latency"). chat.js
   and test-latency.js are done. Open: commit, install, measure on live gemini, reply to phalanx-2. Then look
   at an end mark for gemini, whose reply ends only after --idle 2.5 s without a change (it has no `busy`).
 - [x] a qwen limit on one model blocks the whole site (2027-01-01): now per model (doc/PLANNER.md "Limits of one
   model"). Not yet seen live.
 - [ ] next (2027-01-01, Roman): chats across the three browser profiles (`~/.chat-bridge-profile`, `-2`, `-3`;
-  ports 9223-9225). Built: a chat with a recorded login moves the site to that login's profile; a new chat takes a
-  profile with quota. Open: (1) a chat without a record (URL typed by a person, login unknown) is only looked for
-  in the current profile, it should be tried in each before `chat_not_found`; (2) `/v1/chats` and `chat="TITLE"`
-  see one browser only; (3) `~/.chat-bridge-profile` still holds three Chrome profiles with three logins, so its
-  tabs change login: keep one account there (the user's action) and sign in to -2 and -3; (4) sessions with chats in
-  different profiles make the site move back and forth, each move closing its tabs. Rotation never ran live.
+  ports 9223-9225). Built: each request goes to the
+  profile holding its chat, a chat with no recorded login is looked for in all three, tabs stay per profile. Open:
+  (1) `/v1/chats` and `chat="TITLE"` see one browser only; (2) a session with no record is looked up by title in
+  the preferred profile only; (3) `~/.chat-bridge-profile` still holds three Chrome profiles with three logins, so
+  its tabs change login: keep one account there (the user's action) and sign in to -2 and -3; (4) not run live:
+  whether qwen shows another account's chat address as empty or as not found.
 - [ ] after it (2027-01-01, Roman via phalanx-2): keep quota and cooldown state per browser profile, each
   profile has its own login. A limit under one profile must not block or count against another. Record the
   decision in doc/PLANNER.md "Rotating logins" before implementing; one design with the per model item above.
