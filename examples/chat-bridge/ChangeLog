@@ -1,5 +1,11 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* inspect-page.js (toggle, history): New. A conversation row expands to its
+	history from /v1/conversations/{id}/items (doc/INSPECT.md); an unchanged
+	section is no longer redrawn on a poll.
+	* test/inspect-expand.js: New.
+	* test/inspect.sh: Run it.
+
 	* clients.js, inspect.js, inspect-page.js: New. A read-only web page at
 	/ui shows requests, CDP connections, tabs, conversations and sites, from
 	the snapshot at /inspect (doc/INSPECT.md).
