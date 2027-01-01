@@ -28,8 +28,8 @@ Task -> files:
 - learned limits, GET /v1/limits, notices of too fast/too long/human check/model switch: limits.js Limits, test-limits.js, test/bind.sh limits
 - which login of a site is signed in, its quota: logins.js Logins, judge(), test-logins.js; doc/PLANNER.md "Logins"
 - several logins, a browser profile each (--also-profile): logins.js pick(), Logins.rotate(); browsers.js Browser; doc/PLANNER.md "Rotating logins", test/rotate.sh
-- scrolling back through a chat: scrollback.js olderTurns(), test-scrollback.js
-- past turns (GET items) and reading without scrolling: items.js itemsPage(), mergeCopy(), test-items.js; text and code blocks of a turn, complete: blocks.js blocksOf(), test-blocks.js; doc/PLANNER.md
+- scrolling back through a chat: scrollback.js olderTurns(), settledTurns(), test-scrollback.js
+- past turns (GET items) and reading without scrolling: items.js itemsPage(), test-items.js; the one cache of a chat, its identity checks: cache.js syncChat(), readChat(), test-cache.js; what joins it, gaps, backfill: watch.js sync(), placed(), test-watch.js; text and code blocks of a turn, complete: blocks.js blocksOf(), test-blocks.js; doc/PLANNER.md
 - attachments: attachments.js, test-attachments.js
 - a person's text in the prompt box, set aside for a send and put back: draft.js takeDraft(), putBack(), test-draft.js
 - image generation and editing (gemini): images.js imageCommand(), generate(), download(), edit(), waitEdit(), newestVersion(); the OpenAI image API: images-api.js imageApi(), test-images-api.js; the durable store and delete guard: image-store.js keep(), claim(), findRecord(), holdsImages(), test-image-store.js; the operation journal, queries and compositing: image-journal.js begin(), image-query.js queryRoute(), image-composite.js blend(), test-image-journal.js; the usage meters and when they reset: image-quota.js quotaMeter(), test-image-quota.js; doc/IMAGES.md, test-images.js; a tab of its own, in the profile gemini is in: browser.js openTab(), test-browser.js; the images command: image-cli.js parseImages(), imagesCommand(), test-image-cli.js; objects of the editor's Select panel: image-objects.js readObjects(), selectObject(), test-image-objects.js
@@ -60,7 +60,8 @@ limits.js 172 - limits learned per site and the notices that teach them
 blocks.js 69 - text and code blocks of a turn
 logins.js 194 - the signed-in login of a site, the quota of each, which profile to use
 browsers.js 102 - one browser the bridge drives
-items.js 104 - the items page from the copy and the turns shown
+items.js 49 - the items page from the cache of a chat
+cache.js 97 - one cache per chat: bring it up to date, scroll back only to meet it
 image-cli.js 135 - the images command, the image API on the command line
 image-objects.js 171 - objects of the editor's Select panel
 image-store.js 137 - own copies and records of every generated image

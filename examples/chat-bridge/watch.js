@@ -1,5 +1,8 @@
-/* The turns of a watched chat, each with an id given once (doc/PLANNER.md section 1). A journal is
-   { start, next, turns: [{ id, seq, role, origin, text, key, completed_at, replaces, gone }], typed: [{ id, text }] }
+/* The cache of a chat: every turn ever seen, each with an id given once (doc/PLANNER.md section 1). A journal is
+   { start, next, turns: [{ id, seq, role, origin, text, key, completed_at, replaces, gone, gap, backfill }],
+     typed: [{ id, text }], fromStart, gapNext, missed, chat }
+   `gap` marks a turn whose predecessor was not read, `backfill` one read after newer ones, `fromStart` that turns[0]
+   begins the chat, `gapNext` that the next turn added follows a gap, `missed` the last turn searched for in vain
    `typed` holds prompts of the bridge that are not listed yet, `gone` marks a turn that was edited away, `shown` is
    a bridge's prompt as the page renders it, where that differs */
 
@@ -27,12 +30,26 @@ function same(page, entry) {
   return a == b || (entry.shown != null && a == squash(entry.shown)) || (entry.origin == 'bridge' && !!a && b.startsWith(a));
 }
 
+/* `turn` of the page as an entry that follows `prev` */
+function entryOf(j, turn, prev, at) {
+  const origin = turn.role == 'user' ? (turn.origin ?? 'user') : prev?.role == 'user' ? prev.origin : (turn.origin ?? 'user');
+  return { id: turn.id ?? newTurnId(), seq: j.next++, role: turn.role, origin, text: turn.text, key: turn.key ?? null, completed_at: at, replaces: turn.replaces ?? null, ...(turn.complete === false ? { complete: false } : {}), ...(turn.flags?.length ? { flags: turn.flags } : {}) };
+}
+
 function add(j, turn, at) {
-  const last = branch(j).pop();
-  const origin = turn.role == 'user' ? (turn.origin ?? 'user') : last?.role == 'user' ? last.origin : (turn.origin ?? 'user');
-  const entry = { id: turn.id ?? newTurnId(), seq: j.next++, role: turn.role, origin, text: turn.text, key: turn.key ?? null, completed_at: at, replaces: turn.replaces ?? null, ...(turn.complete === false ? { complete: false } : {}), ...(turn.flags?.length ? { flags: turn.flags } : {}) };
+  const entry = entryOf(j, turn, branch(j).at(-1), at);
+  if(j.gapNext) entry.gap = true;
+  delete j.gapNext;
   j.turns.push(entry);
   return entry;
+}
+
+/* older turns of the page, put before the entry `next` */
+function backfill(j, turns, next, at) {
+  const i = j.turns.indexOf(next);
+  let prev = j.turns.slice(0, i).findLast(t => !t.gone);
+
+  j.turns.splice(i, 0, ...turns.map(t => (prev = { ...entryOf(j, claim(j, t), prev, at), backfill: true })));
 }
 
 /* the noted prompt that `turn` shows, taken off the list */
@@ -58,26 +75,91 @@ function overlap(page, old) {
 /* the turns a page can show: a site without a selector for user turns shows the replies only */
 const visible = (j, users) => (users ? branch(j) : branch(j).filter(t => t.role == 'assistant'));
 
-/* true if `page` can be placed: it shares a turn with the journal, or there is nothing to share */
-export const joins = (j, page, users = true) => !visible(j, users).length || !page.length || !!overlap(page, visible(j, users));
+const keyed = (page, entry) => page.key != null && entry.key != null;
 
-/* adds what the page shows and the journal lacks. `page` = complete turns only, `fromStart` = page[0] is known to
-   be the first turn of the chat. Returns true if the journal changed */
-export function sync(j, page, fromStart, at, users = true) {
+/* one short turn ("ok", "continue") does not show where a page belongs: it takes two in a row, a key, a cache of
+   one turn, or both sides starting the chat */
+const strong = (m, page, old, fromStart) => !!m && (m.n > 1 || keyed(page[Math.max(-m.at, 0)], old[Math.max(m.at, 0)]) || (m.at == 0 && (old.length == 1 || fromStart)));
+
+/* all of the page is in the cache: nothing new, whatever its length */
+const inside = (m, page) => !!m && m.at >= 0 && m.n == page.length;
+
+/* true if `page` can be added without searching: it meets the cache, or there is nothing to meet */
+export function placed(j, page, users = true) {
   const old = visible(j, users),
     m = overlap(page, old);
-  let fresh = page,
+
+  return !old.length || !page.length || inside(m, page) || strong(m, page, old, j.fromStart && page[0].key === 0);
+}
+
+/* the next turn added follows turns that were not read */
+export const missing = j => void (j.gapNext = true);
+
+/* the turns shown between the two sides of a gap are added there, if the page shows both sides */
+function fillGaps(j, page, at) {
+  let changed = false;
+
+  for(const right of branch(j).filter(t => t.gap)) {
+    const old = branch(j),
+      gi = old.indexOf(right);
+
+    for(let i = page.length - 2; gi > 0 && i >= 0; i--) {
+      let n = 0;
+      while(n <= i && n < gi && same(page[i - n], old[gi - 1 - n]) && !(n && old[gi - n].gap)) n++;
+      if(!n || (n < 2 && !keyed(page[i], old[gi - 1]))) continue;
+
+      let k = i + 1,
+        len = 0;
+      for(; k < page.length; k++) {
+        for(len = 0; k + len < page.length && gi + len < old.length && same(page[k + len], old[gi + len]) && !(len && old[gi + len].gap); ) len++;
+        if(len > 1 || (len && keyed(page[k], right))) break;
+      }
+      if(k == page.length) continue;
+
+      backfill(j, page.slice(i + 1, k), right, at);
+      delete right.gap;
+      changed = true;
+      break;
+    }
+  }
+  return changed;
+}
+
+/* adds what the page shows and the journal lacks. `page` = complete turns only, `fromStart` = page[0] is known to
+   be the first turn of the chat, `reload` = the page is the whole chat, read on request. A page that meets nothing
+   is added after a gap. Returns true if the journal changed */
+export function sync(j, page, fromStart, at, users = true, reload = false) {
+  if(!page.length) return false;
+
+  let changed = users && fillGaps(j, page, at),
+    old = visible(j, users),
+    m = overlap(page, old),
+    fresh = page,
     replaced = null;
 
-  if(m) {
-    const next = Math.max(-m.at, 0) + m.n,
-      pos = Math.max(m.at, 0) + m.n;
-    fresh = page.slice(next);
-    if(!fresh.length) return false; /* the window shows nothing new */
-    replaced = old[pos] ?? null;
-  } else if(old.length && fromStart) replaced = old[0];
+  if(fromStart && (!old.length || (reload && !j.fromStart))) (j.fromStart = true), (changed = true);
 
-  if(!fresh.length) return false;
+  if(inside(m, page)) {
+    delete j.gapNext;
+    return changed;
+  }
+
+  if(old.length && (strong(m, page, old, j.fromStart && fromStart) || (reload && m))) {
+    delete j.gapNext;
+    if(m.at < 0) {
+      backfill(j, page.slice(0, -m.at), old[0], at);
+      delete old[0].gap;
+      if(fromStart) j.fromStart = true;
+      changed = true;
+    }
+    fresh = page.slice(Math.max(-m.at, 0) + m.n);
+    if(!fresh.length) return changed; /* the window shows nothing new */
+    replaced = old[Math.max(m.at, 0) + m.n] ?? null;
+  } else if(old.length) {
+    if(reload && fromStart) replaced = old[0];
+    else j.gapNext = true;
+  }
+
   if(replaced) {
     const all = branch(j);
     for(const t of all.slice(all.indexOf(replaced))) t.gone = true;
@@ -113,13 +195,17 @@ export function confirm(j, prompt, reply, again, at, shown = null, complete = tr
   return ids(user, add(j, { role: 'assistant', text: reply, complete, flags }, at));
 }
 
+/* what a client is told about the place of a turn */
+export const marks = t => ({ ...(t.gap ? { gap_before: true } : {}), ...(t.backfill ? { backfill: true } : {}) });
+
 /* the turns after cursor `after` (null: none, 0: all): { data, cursor, has_more }, null for an unknown cursor */
 export function since(j, after, limit = 100) {
   if(after != null && after != 0 && (after < j.start - 1 || after >= j.next)) return null;
-  const list = after == null ? [] : j.turns.filter(t => t.seq > after);
+  /* by seq, a filled gap puts newer ones in the middle */
+  const list = after == null ? [] : j.turns.filter(t => t.seq > after).sort((a, b) => a.seq - b.seq);
   const data = list.slice(0, limit);
   return {
-    data: data.map(t => ({ id: t.id, seq: t.seq, role: t.role, origin: t.origin, content: [{ type: t.role == 'assistant' ? 'output_text' : 'input_text', text: t.text }], chars: t.text.length, completed_at: t.completed_at, replaces: t.replaces, flags: t.flags ?? [], blocks: blocksOf(t.text), complete: t.complete !== false })),
+    data: data.map(t => ({ id: t.id, seq: t.seq, role: t.role, origin: t.origin, content: [{ type: t.role == 'assistant' ? 'output_text' : 'input_text', text: t.text }], chars: t.text.length, completed_at: t.completed_at, replaces: t.replaces, flags: t.flags ?? [], blocks: blocksOf(t.text), complete: t.complete !== false, ...marks(t) })),
     cursor: `c_${data.length ? data.at(-1).seq : (after ?? j.next - 1)}`,
     has_more: list.length > limit,
   };

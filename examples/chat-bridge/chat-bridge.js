@@ -58,7 +58,8 @@ import { imageApi } from './images-api.js';
 import { runImagesCli } from './image-cli.js';
 import { extractCalls, toolPreamble, TOOL_REMINDER, holdIndex } from './tool-calls.js';
 import { line, strip, planPrompt, newTurn } from './history.js';
-import { itemsPage, itemsFile, loadItems, item, addItems } from './items.js';
+import { itemsPage } from './items.js';
+import { syncChat, readChat, ownText, ownTurns } from './cache.js';
 import { Limits, noticed } from './limits.js';
 import { deleteRoute } from './chat-delete.js';
 import { accountOf, chatId, titleFor } from './chat-name.js';
@@ -77,10 +78,10 @@ import { getenv, exit, loadFile, open as fopen, err } from 'std';
 import { SiteRefusal, BridgeError, inputBusy, unreachable, failure, json, refusalResponse, badRequest } from './errors.js';
 import { CDP } from './cdp.js';
 import { LOGIN_RE, sleep, Chat } from './chat.js';
-import { olderTurns } from './scrollback.js';
+import { olderTurns, settledTurns } from './scrollback.js';
 import { now, unixNow, setClock } from './clock.js';
 import { ACTIVE, resolveModel } from './sites.js';
-import { CHATS_DIR, SERVE_FILE, TABS_DIR, replaceFile, hash, loadChats, saveChats, recordId, convId, chatKey, sameChat, upsert } from './store.js';
+import { CHATS_DIR, SERVE_FILE, TABS_DIR, hash, loadChats, saveChats, recordId, convId, chatKey, sameChat, upsert } from './store.js';
 
 /* a tab that holds nothing of the user's: the bridge may use it */
 const BLANK_RE = /^(about:blank|chrome:\/\/(newtab|new-tab-page)\/?|edge:\/\/newtab\/?|brave:\/\/newtab\/?)/;
@@ -224,30 +225,6 @@ function sameReply(page, message, tools, rec) {
   if(!message.tool_calls?.length || !tools) return false;
   const want = message.tool_calls.map(t => ({ name: t.function.name, arguments: JSON.parse(t.function.arguments || '{}') }));
   return callsKey(extractCalls(page, tools)) == callsKey(want);
-}
-
-/* waits for the turns of an opened chat to stop changing, up to `ms` while `ok` does not hold */
-async function settledTurns(chat, ok, ms = 10000) {
-  let turns = [],
-    prev = null,
-    same = 0;
-
-  for(const end = Date.now() + ms; ; await sleep(300)) {
-    await chat.scroll();
-    turns = await chat.readTurns();
-    const key = JSON.stringify(turns);
-    same = key == prev ? same + 1 : 0;
-    prev = key;
-    if((same >= 4 && ok(turns)) || Date.now() >= end) return turns;
-  }
-}
-
-/* a turn as the client wrote it: without the tool instructions the bridge added to it */
-function ownText(role, text) {
-  if(role != 'user') return text;
-  const end = 'When no tool is needed, answer in plain text.';
-  const at = text.startsWith('You are the language-model engine') ? text.indexOf(end) : -1;
-  return (at < 0 ? text : text.slice(at + end.length)).replace(/\s*\(Reminder: if you need a tool,[\s\S]*$/, '').trim();
 }
 
 /* checks that the opened chat ends where the client's conversation does, else throws chat_ahead or chat_mismatch */
@@ -1190,42 +1167,6 @@ function adopt(bridge, name, url) {
   return withChat(bridge, name, url, chatId(url), (chat, at) => upsert(sameChat(name, url), { site: name, url: at, adopted: true }));
 }
 
-/* the turns of record `r`'s page. `scroll` false: the page is not moved; null: scrolled back only if what it shows
-   does not meet the saved copy; true: scrolled back */
-function readHistory(bridge, r, scroll, meets, signal) {
-  return withChat(bridge, r.site, r.url, recordId(r), async chat => {
-    chat.phase = 'verify';
-    const shown = scroll === false ? await chat.readTurns() : await settledTurns(chat, t => t.length > 0);
-    const enough = scroll === false || (scroll == null && meets(ownTurns(shown).map(t => ({ role: t.role, text: t.text }))));
-    const turns = enough ? shown : await olderTurns(chat, shown, () => false);
-    if(scroll !== false && !turns.length) throw new BridgeError('page_changed', 'the chat shows no turn (not loaded, or the reply selector is outdated)');
-    return Object.assign(ownTurns(turns), { all: !enough, incomplete: !!turns.incomplete, generating: (await chat.readReply()).busy });
-  }, signal);
-}
-
-/* the page's turns as the journal holds them: without what the bridge added to a prompt */
-const ownTurns = list => list.map(t => ({ role: t.role, text: ownText(t.role, t.content), key: t.key }));
-
-/* brings the journal of `conv` up to the open chat; `shown` = what the page shows now, `growing` = its last turn is
-   not complete. A page with nothing in common is scrolled back until it has, or to the start of the chat */
-async function syncPage(chat, conv, shown, growing = false, scroll = true) {
-  const users = !!chat.site.user;
-  let fromStart = shown[0]?.key === 0;
-
-  if(!withJournal(conv, j => ({ value: journal.joins(j, shown, users) }))) {
-    if(!scroll) return false; /* behind: what lies between is not read */
-    const turns = withJournal(conv, j => ({ value: journal.branch(j) }));
-    chat.phase = 'verify';
-    const older = await olderTurns(chat, await chat.readTurns(), list => journal.joins({ turns }, ownTurns(list), users));
-    fromStart = !older.incomplete;
-    shown = ownTurns(older);
-  }
-
-  const complete = (growing ? shown.slice(0, -1) : shown).filter(t => t.text);
-  withJournal(conv, j => ({ save: journal.sync(j, complete, fromStart, unixNow(), users) }));
-  return true;
-}
-
 /* one look at a watched chat: its complete turns go into the journal. `first` = the call's first look, which may
    scroll. Returns { held, generating, growing, changed } */
 function lookAt(bridge, r, idle, first, scroll, signal) {
@@ -1239,7 +1180,7 @@ function lookAt(bridge, r, idle, first, scroll, signal) {
     if(was?.sig != sig) bridge.seen.set(conv, { sig, since: Date.now() });
     const growing = !!shown.length && (Date.now() - bridge.seen.get(conv).since < idle * 1000 || (shown.at(-1).role == 'assistant' && (await chat.readReply()).busy));
 
-    const behind = !(await syncPage(chat, conv, shown, growing, scroll));
+    const { behind } = await syncChat(chat, r, { shown, growing, scroll });
     return { held, generating: growing, growing, changed: !!was && was.sig != sig, behind };
   }, signal);
 }
@@ -1345,28 +1286,21 @@ async function conversations(bridge, req, url) {
     let page;
     try {
       page = await itemsPage(url.searchParams, {
-        copy: loadItems(conv),
-        full: !!rec.read,
+        cache: () => withJournal(conv, j => ({ value: { turns: journal.branch(j), fromStart: j.fromStart } })),
         url: rec.url,
         busy: !!rec.url && bridge.locked(chatKey(rec.site, rec.url)),
-        read: (scroll, meets) => readHistory(bridge, rec, scroll, meets, req.signal),
-        make: (t, i, complete) => item(conv, i, t.role, t.text, complete),
-        save: (items, full) => {
-          replaceFile(itemsFile(conv), JSON.stringify(items));
-          if(full) upsert(match, { read: true });
-        },
+        read: scroll => withChat(bridge, rec.site, rec.url, recordId(rec), chat => readChat(chat, rec, scroll), req.signal),
       });
     } catch(e) {
       return failed(e);
     }
-    const { data, has_more, warning, missing } = page;
+    const { data, has_more, reaches_start, gaps, warning, missing } = page;
     if(missing) return badRequest(`no item ${missing}`);
-    return json({ object: 'list', data, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null, has_more }, 200, warning ? { 'x-chat-bridge-warning': warning } : {});
+    return json({ object: 'list', data, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null, has_more, reaches_start, gaps }, 200, warning ? { 'x-chat-bridge-warning': warning } : {});
   }
   if(sub == 'watch' && req.method == 'GET') return watch(bridge, req, url, rec);
   const forget = () => {
     saveChats(loadChats().filter(c => !match(c)));
-    remove(itemsFile(conv));
     remove(journalFile(conv));
   };
   if(sub == 'chat' && req.method == 'DELETE') return deleteRoute(bridge, url, rec, { conv, ref: recordId(rec), forget });
@@ -1517,8 +1451,7 @@ function completions(bridge) {
         if(msg) note = noticed({ prompt: full, shown, pick, switched: chat.switched });
         if(rec && !msg && chat.sent) withJournal(convId(rec), j => ({ save: true, value: journal.typed(j, ownText('user', full)) }));
         if(rec && msg) {
-          addItems(convId(rec), [...(bound ? turn.sent : plan.sent.filter(m => !plan.fresh || m.role != 'assistant')), msg], chat.complete);
-          turns = withJournal(convId(rec), j => ({ save: true, value: journal.confirm(j, ownText('user', full), reply, chat.resumed, unixNow(), shown, chat.complete, note.flags) }));
+          turns = withJournal(convId(rec), j => ((j.fromStart ||= !j.turns.length && !!(bound ? bound.fresh : plan.fresh)), { save: true, value: journal.confirm(j, ownText('user', full), reply, chat.resumed, unixNow(), shown, chat.complete, note.flags) }));
         }
         const lost = bound && !ref ? 'the site gives this chat no address, it cannot be named again' : undefined;
         return { turns, extra: note?.extra, warning: [warning ?? lost, note?.warning].filter(Boolean).join('; ') || undefined };
@@ -1680,8 +1613,10 @@ function completions(bridge) {
           if(known && withJournal(convId(known), j => ({ value: j.turns.length }))) {
             /* never scroll back before typing: a page that does not fit the journal is left to the next watch */
             const shown = ownTurns(await chat.readTurns()).filter(t => t.text);
-            if(withJournal(convId(known), j => ({ value: journal.joins(j, shown, !!chat.site.user) }))) await syncPage(chat, convId(known), shown);
-            else log('chat', 'history_not_joined', { target: chat.targetId, turns: shown.length });
+            if((await syncChat(chat, known, { shown, scroll: false })).behind) {
+              withJournal(convId(known), j => ({ save: true, value: journal.missing(j) }));
+              log('chat', 'history_not_joined', { target: chat.targetId, turns: shown.length });
+            }
           }
         } catch(e) {
           log('error', 'watch_journal_not_brought_up_to_date', { message: e.message });
@@ -2111,7 +2046,7 @@ async function main() {
     if(arg == 'forget') {
       const keep = list.filter(c => o.rest[2] && c.site != o.rest[2]);
       saveChats(keep);
-      for(const c of list) if(!keep.includes(c)) remove(itemsFile(convId(c)));
+      for(const c of list) if(!keep.includes(c)) remove(journalFile(convId(c)));
       console.log(`forgot ${list.length - keep.length} of ${list.length} records`);
       return;
     }

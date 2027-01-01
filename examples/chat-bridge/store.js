@@ -17,7 +17,6 @@ export const TABS_DIR = `${CHATS_DIR}/tabs`;
 export function replaceFile(path, text) {
   mkdir(`${getenv('HOME') ?? '.'}/.cache`, 0o755);
   mkdir(CHATS_DIR, 0o755);
-  mkdir(`${CHATS_DIR}/items`, 0o700);
   mkdir(`${CHATS_DIR}/watch`, 0o700);
   const f = fopen(`${path}.tmp`, 'w');
   if(!f) throw new Error(`cannot write ${path}`);

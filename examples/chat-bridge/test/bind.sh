@@ -242,6 +242,7 @@ R=$(api "/$BID/watch?after=c_0&wait=0&model=fakename"); check "watch: blocks and
 R=$(api "/$BID/watch?after=$CUR&wait=0&model=fakename"); check "watch: nothing after the reply's cursor" '.[0].data == []'
 R=$(api "/$BID/items?order=asc&model=fakename"); check "items: blocks and complete" '.[0].data | length == 2 and all(.complete == true and (.blocks | type) == "array")'
 R=$(api "/$BID/items?order=asc&scroll=0&model=fakename"); check "items: without scrolling" '.[0].data | length == 2'
+check "items: a chat the bridge made reaches its start, without a gap" '.[0] | .reaches_start == true and .gaps == 0'
 R=$(api "/$BID/watch?after=$CUR&wait=0&scroll=0&model=fakename"); check "watch: without scrolling" '.[0].data == [] and (.[0].behind | not)'
 R=$(curl -s -m 60 "http://127.0.0.1:$BRIDGE/v1/chat/completions" -H "x-chat-bridge-chat: new" -d '{"model":"fakename","stream":true,"stop":["w05"],"messages":[{"role":"user","content":"[[medium]]"}]}' | sed -n 's/^data: {/{/;/^{/p')
 CUT=$(printf '%s' "$R" | jq -rs '.[-1].chat_bridge.chat.id')

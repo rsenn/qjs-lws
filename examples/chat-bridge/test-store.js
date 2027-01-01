@@ -34,12 +34,7 @@ setClock(null);
 eq(now() > 1e12, true, 'the real clock without it');
 remove(`${dir}/clock`);
 
-const { addItems, loadItems } = await import('./items.js');
 const { withJournal } = await import('./watch.js');
-eq(loadItems('c1').length, 0, 'no items yet');
-addItems('c1', [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }], false);
-eq(loadItems('c1').map(i => i.role).join(), 'user,assistant', 'items saved');
-eq(loadItems('c1')[1].complete, false, 'a cut reply');
 eq(withJournal('c1', j => ({ save: false, value: typeof j })), 'object', 'a new journal');
 
 console.log(failed ? `${failed} failed` : 'test-store: ok');

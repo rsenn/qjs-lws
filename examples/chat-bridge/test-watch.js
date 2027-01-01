@@ -1,5 +1,5 @@
 /* Unit tests of the watch journal. Usage: qjsm test-watch.js */
-import { branch, confirm, newJournal, since, sync, typed } from './watch.js';
+import { branch, confirm, missing, newJournal, placed, since, sync, typed } from './watch.js';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -60,9 +60,56 @@ const list = j => branch(j).map(t => `${t.origin == 'bridge' ? '*' : ''}${t.text
 {
   const j = newJournal();
   confirm(j, 'one', '1', false, 0);
-  sync(j, [u('changed'), a('2')], true, 0);
-  eq('the first turn edited: it replaces', [list(j), branch(j)[0].replaces != null], [['changed', '2'], true]);
+  sync(j, [u('changed'), a('2')], true, 0, true, true);
+  eq('the first turn edited, a full reload: it replaces', [list(j), branch(j)[0].replaces != null], [['changed', '2'], true]);
   eq('cursor before the journal', since(j, 5), null);
+}
+
+const texts = j => branch(j).map(t => `${t.gap ? '|' : ''}${t.text}${t.backfill ? '<' : ''}`);
+const page = s => [...s].map((c, i) => (c == c.toUpperCase() ? u(c) : a(c)));
+const cache = (s, fromStart = false) => {
+  const j = newJournal();
+  sync(j, page(s), fromStart, 0);
+  return j;
+};
+{
+  const j = cache('AbCd');
+  eq('one short turn is no overlap', placed(j, [u('C'), a('x')]), false);
+  eq('two in a row are', placed(j, [u('C'), a('d'), u('E')]), true);
+  eq('a window inside the cache', placed(j, page('bC')), true);
+  eq('also of one turn, the next one still written', placed(j, page('b')), true);
+  eq('a key and text are', placed(cache('A'), [{ ...u('A'), key: 3 }, a('z')]), true);
+  eq('nothing in common', placed(j, page('XyZw')), false);
+  sync(j, page('XyZw'), false, 0);
+  eq('no overlap: added after a gap mark, nothing replaced', texts(j), ['A', 'b', 'C', 'd', '|X', 'y', 'Z', 'w']);
+
+  const cursor = since(j, null).cursor;
+  sync(j, page('CdEfXy'), false, 0);
+  eq('a page that shows both sides closes the gap', texts(j), ['A', 'b', 'C', 'd', 'E<', 'f<', 'X', 'y', 'Z', 'w']);
+  const late = since(j, +cursor.slice(2));
+  eq('the filled turns come after the cursor, marked', late.data.map(t => [t.content[0].text, t.backfill]), [['E', true], ['f', true]]);
+  eq('and the cursor moves past them', since(j, +late.cursor.slice(2)).data.length, 0);
+}
+{
+  const j = cache('AbCd');
+  sync(j, page('XyZw'), false, 0);
+  sync(j, page('XyZw'), false, 0);
+  eq('a page already added after a gap: nothing new', branch(j).length, 8);
+  sync(j, page('dXy'), false, 0);
+  eq('one short turn on a side closes nothing', texts(j)[4], '|X');
+  sync(j, page('CdXy'), false, 0);
+  eq('both sides touching: only the mark goes', texts(j), ['A', 'b', 'C', 'd', 'X', 'y', 'Z', 'w']);
+}
+{
+  const j = cache('CdEf');
+  sync(j, page('AbCd'), true, 0);
+  eq('older turns of a page are put in front', [texts(j), j.fromStart], [['A<', 'b<', 'C', 'd', 'E', 'f'], true]);
+}
+{
+  const j = cache('Ab');
+  missing(j);
+  confirm(j, 'P', 'p', false, 0);
+  eq('a prompt typed on a page that did not join follows a gap', texts(j), ['A', 'b', '|P', 'p']);
 }
 
 console.log(failed ? `${failed} failed` : 'all passed');

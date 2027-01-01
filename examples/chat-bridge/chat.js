@@ -109,14 +109,16 @@ export class Chat {
   }
 
   /* scrolls the conversation by `screens` (negative: towards the older turns), without it to the newest turn;
-     false if it did not move */
-  scroll(screens = null) {
-    return this.cdp.eval(`(() => { let e = (${OUTERMOST})(${JSON.stringify(this.site.reply)})[0];
+     false if it did not move. `atTop` tells whether the top of what is loaded was reached */
+  async scroll(screens = null) {
+    const [moved, atTop] = await this.cdp.eval(`(() => { let e = (${OUTERMOST})(${JSON.stringify(this.site.reply)})[0];
       while(e && !(e.scrollHeight > e.clientHeight + 5 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement;
-      if(!e) return false;
+      if(!e) return [false, true];
       const at = e.scrollTop;
       e.scrollTop = ${screens === null} ? e.scrollHeight : Math.max(0, at + e.clientHeight * ${screens ?? 0});
-      return e.scrollTop != at; })()`);
+      return [e.scrollTop != at, e.scrollTop <= 0]; })()`);
+    this.atTop = atTop;
+    return moved;
   }
 
   /* a page in the middle of a navigation has no body (or no execution

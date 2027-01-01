@@ -1,5 +1,21 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* cache.js: New. One cache per chat, the watch journal: a read adds
+	what is on screen and scrolls back only until it meets the cache, after
+	checking that the tab still shows that chat.
+	* watch.js (sync, placed, missing, fillGaps): Fill and mark gaps, mark
+	turns read later as backfill, never replace the cache.
+	* items.js (itemsPage): Answer from the journal, with reaches_start and
+	gaps. Remove the separate items copy.
+	* scrollback.js (olderTurns): Do not wait for the site to load older
+	history unless a reload was asked for. (settledTurns): Moved from
+	chat-bridge.js.
+	* chat.js (Chat.scroll): Say whether the top is reached.
+	* chat-bridge.js: Remove the code moved to cache.js, wire it.
+	* store.js: Do not create the items directory.
+	* test-cache.js: New. test-items.js, test-watch.js, test-store.js,
+	test/bind.sh: Test it.
+
 	* draft.js: New. chat.js (Chat), images.js (generate): Text a person
 	left in the prompt box no longer refuses a send with input_busy: it is
 	set aside, kept in a file, and put back once the prompt is sent, also

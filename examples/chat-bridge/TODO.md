@@ -94,6 +94,9 @@ Fixed and tested against mocks that day, not seen on the real site yet.
 - [x] history and replay for the phalanx web planner (doc/PLANNER.md "Blocks and complete", "Reading without
   scrolling"; 2026-12-30, requested by phalanx). Left: qwen's raw markdown is not used (it would list old turns of
   existing journals again).
+- [x] one cache per chat, scrolled back only to meet it (cache.js; 2027-01-01, requested by phalanx). Left: not
+  seen on a live site; on a site without message keys `reaches_start` is true only for a chat the bridge made or
+  after `?scroll=1`, and a regenerated reply in a chat of one exchange gets a gap.
 - [x] delete a chat on the site, limits and errors (doc/PLANNER.md sections 2 to 4; 2026-12-30). Left: none of it
   seen on a live site; which sites' menus delete, and their notice texts, need one look each (deletes a chat and
   spends quota: ask the user).

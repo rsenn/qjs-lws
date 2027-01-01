@@ -43,7 +43,7 @@ The bridge only uses its own browser, USAGE.md, "The browser".
 - errors are the existing ones: `browser_unreachable`, `login_required`, `page_changed`, `chat_not_found`
 - `flags`: `model_switched`, `truncated`
 
-The existing `.../items` stays. Its ids depend on the position, so they are no cursor.
+`.../items` lists the same turns in chat order; its ids are the turn ids, no cursor.
 
 ### Blocks and complete (decided 2026-12-30, blocks.js)
 
@@ -70,17 +70,40 @@ Additive: each turn of `watch` and each item of `items` also carries
 - open: take a Qwen turn's text from the raw markdown in the page's React props. It changes the text of every
   reply, so journals written before would no longer match and old turns would be listed again
 
-### Reading without scrolling (decided 2026-12-30, items.js)
+### One cache per chat, scrolled back only to meet it (decided 2027-01-01, cache.js)
 
-The user watches the tab, so a read must not scroll through the chat when it need not.
+The user watches the tab, and a site reloads its history endlessly when scrolled up: a read takes no more than it
+needs to meet what was read before.
 
-- `GET .../items` scrolls back only when the saved copy does not come from a whole read, or does not meet what the
-  page shows. Otherwise the newer turns of the page are added to the copy
-- `?scroll=0` (items and watch): the page is not moved at all, not even to the newest turn. Items that are then not
-  the whole chat carry `x-chat-bridge-warning`; watch that cannot join the page to its journal adds nothing and
-  says `"behind": true`
-- `?scroll=1` (items): read the whole chat again
-- while a completion holds the chat, items answers at once from the copy, with `x-chat-bridge-warning`
+- one cache per chat: the watch journal holds every turn ever seen, `.../items` is answered from it (the separate
+  items copy is gone), item ids are the turn ids
+- a read takes the turns on screen. If they join the cache, the new ones are added and the page is not scrolled
+- else the chat is scrolled back until the turns overlap the cache, then back to the bottom (every site, DeepSeek
+  too). It never waits for the site to load older history: at the top of what is loaded it stops,
+  after one step more for a window that is drawn late
+- an overlap is consecutive turns agreeing in role and text, or one turn agreeing in key and text. One short turn
+  alone ("ok", "continue") is none, unless it is all the cache holds or the chat is read from its first turn.
+  A page that is wholly contained in the cache adds nothing and needs no overlap, whatever its length
+- no overlap: the new turns are added after a gap mark (`gap_before: true` on the first of them). A later read that
+  shows both sides of a gap fills it. The cache is never replaced, and the same page is not searched twice
+- a chat without cache starts from what is loaded. `reaches_start: false` (items) says older turns were not read;
+  it is true once a turn with key 0 was read, the bridge made the chat, or a full reload succeeded
+- `?scroll=1` (items) reloads the whole chat, waiting for the site to load older history; only this reload may
+  replace turns from the first one on
+- `?scroll=0` (items and watch): the page is not moved at all. A page that does not join adds nothing: items warns
+  with `x-chat-bridge-warning`, watch says `"behind": true`
+- while a completion holds the chat, items answers at once from the cache, with `x-chat-bridge-warning`
+- turns read later that are older than known ones (a filled gap, an older page) carry `backfill: true` in watch and
+  items: a client does not run their tool calls. `watch` lists them after its cursor, out of chat order
+- `items` also answers `reaches_start` and `gaps` (their number)
+
+Same chat, ensured before a cache is searched or written:
+
+- the tab's URL has the same site and chat id as the chat's record (never the title or the tab)
+- checked again after every scroll step and before writing: on a change the read stops, writes nothing and fails
+  with `page_changed`
+- a chat with no id in its URL is not scrolled back
+- the cache notes which chat it was read from; for another one it is not searched
 
 ### Never type over a person
 
@@ -91,14 +114,14 @@ first.
 
 ### How watch works (decided 2026-12-27, watch.js)
 
-- journal per chat in `~/.cache/chat-bridge/watch/`, apart from the items copy; `DELETE /v1/conversations/{id}`
+- journal per chat in `~/.cache/chat-bridge/watch/`, the cache behind items too; `DELETE /v1/conversations/{id}`
   drops it. A new journal numbers from the current unix seconds, so an old cursor cannot look valid: `after` is
   `c_0` or within the journal, else 410
 - a turn followed by another is complete; the last one only after the idle time, counted across calls
 - the page is compared with the journal by role, text (white space aside) and, where the site has them, message
   keys. Turns that are not on the page are never deletions. `replaces` needs the turn before it to match, or the
   first turn shown to be the chat's first
-- nothing in common with the journal: the chat is scrolled back until there is
+- a page that does not join the journal: see "One cache per chat" above
 - the bridge notes a prompt before pressing Enter, so it is `origin: "bridge"` also when the site refused it or the
   bridge died. A completion adds its two turns itself and reports their ids (also when not streamed); the same turn
   asked again gets the same ids

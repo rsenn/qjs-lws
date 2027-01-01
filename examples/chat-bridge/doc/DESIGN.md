@@ -251,8 +251,8 @@ The same records in the shape of OpenAI's Conversations API (`id`, `object`, `cr
 | `GET /v1/conversations/{id}` | metadata `model`, `title`, `url`, `session` and the client's own keys |
 | `POST /v1/conversations` with `metadata.url` | takes on the chat at that address |
 | `POST /v1/conversations/{id}` | stores metadata; a new `title` renames the chat on the site, `pinned: "true"/"false"` pins it. A failure there is `x-chat-bridge-warning` |
-| `DELETE /v1/conversations/{id}` | drops the record and its cached turns only; the chat stays on the site |
-| `GET /v1/conversations/{id}/items` | `limit`, `order` (desc), `after`: the chat's history as its page shows it |
+| `DELETE /v1/conversations/{id}` | drops the record and its journal only; the chat stays on the site |
+| `GET /v1/conversations/{id}/items` | `limit`, `order` (desc), `after`, `scroll`: the turns of the chat's cache, brought up to date first |
 | `GET /v1/conversations/{id}/watch` | `after`, `wait`: the turns since a cursor, also those a person typed, see below |
 
 **Chats made by hand** (decided 2026-12-25). `{id}` is a `conv_` id, a `cb-` designator or the site's own chat id (the
@@ -260,12 +260,12 @@ one in its address); a chat the bridge has no record of needs `?model=SITE` with
 as adopted and never renamed. To continue it, send the items back as `messages` with the new turn and name the chat in
 `x-chat-bridge-chat`; the last reply is checked as for any bound chat.
 
-Items are read from the page when `after` is not given (no message is sent), and paged from that copy after. If the
-browser is away the copy is served with a warning. A long chat is scrolled through, which takes a while (up to 4
-minutes); what could not be read is announced in `x-chat-bridge-warning`. Sites without a user selector give assistant turns only. Tool
-instructions the bridge added to a prompt are left out.
-
-Items are cached in `~/.cache/chat-bridge/items/`, one file per conversation, in plain text.
+Items are answered from the chat's one cache, the watch journal. The page is read when `after` is not given (no
+message is sent) and scrolled back only until it meets the cache; `?scroll=1` reloads the whole chat. The answer has
+`reaches_start` and `gaps`, and `?order=asc` starts at the oldest turn known. If the browser is away the cache is
+served with a warning. The first read of a long chat, and a reload, take a while (up to 4 minutes); what could not be
+read is announced in `x-chat-bridge-warning`. Sites without a user selector give assistant turns only. Tool
+instructions the bridge added to a prompt are left out. Rules in [doc/PLANNER.md](PLANNER.md) "One cache per chat".
 
 **Watching a chat.** `GET /v1/conversations/{id}/watch?after=c_N&wait=SEC` (long poll, up to 300, default 60) answers
 `{ object: "list", data: [turn], cursor, has_more, input_held, generating }`. A turn is `{ id, seq, role, origin,
