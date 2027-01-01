@@ -93,10 +93,8 @@ Fixed and tested against mocks that day, not seen on the real site yet.
 
 ## Open threads (2026-12-28)
 
-- [ ] next, after the profile change is committed (2027-01-01, Roman via phalanx-2): grok ran `ls` in its
-  own sandbox and searched the web instead of calling the tools. toolPreamble() (and TOOL_REMINDER if useful) in
-  tool-calls.js must say the files are reachable only through the listed tools, never through the site's sandbox,
-  code interpreter or file search. Check on grok (and chatgpt) if quota allows; reply to phalanx-2.
+- [x] grok searched its own sandbox instead of calling the tools (2027-01-01): the preamble and reminder now
+  ban it. Live: grok calls the tool; chatgpt still answers without a call, as before (doc/PROVIDERS.md).
 - [ ] IN PROGRESS: round trip time (2027-01-01, requested by phalanx-2; doc/DESIGN.md "Latency"). chat.js
   and test-latency.js are done. Open: commit, install, measure on live gemini, reply to phalanx-2. Then look
   at an end mark for gemini, whose reply ends only after --idle 2.5 s without a change (it has no `busy`).
