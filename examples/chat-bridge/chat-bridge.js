@@ -58,13 +58,14 @@ import { imageApi } from './images-api.js';
 import { runImagesCli } from './image-cli.js';
 import { extractCalls, toolPreamble, TOOL_REMINDER, holdIndex } from './tool-calls.js';
 import { line, strip, planPrompt, newTurn } from './history.js';
-import { itemsPage } from './items.js';
+import { itemsPage, itemsFile, loadItems, item, addItems } from './items.js';
 import { Limits, noticed } from './limits.js';
 import { deleteRoute } from './chat-delete.js';
 import { accountOf, chatId, titleFor } from './chat-name.js';
 import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab, comingFree } from './tabs.js';
 import { attachmentParts, missingCapabilities, loadAttachments } from './attachments.js';
 import * as journal from './watch.js';
+import { journalFile, withJournal } from './watch.js';
 import { setLog, log } from './log.js';
 import { httpLogged, logChunk } from './http-log.js';
 import { restart } from './restart.js';
@@ -152,42 +153,6 @@ async function recordChat(site, name, chat, { session = null, label = null, own 
 
   log('chat', 'recorded', { id, url: href });
   return { rec, warning };
-}
-
-/* the turns the bridge typed and read, one file per conversation */
-const itemsFile = conv => `${CHATS_DIR}/items/${conv}.json`;
-
-function loadItems(conv) {
-  try {
-    return JSON.parse(loadFile(itemsFile(conv)) ?? '[]');
-  } catch(e) {
-    return [];
-  }
-}
-
-const item = (conv, at, role, text, complete = true) => ({ ...(complete ? {} : { complete }), id: `msg_${hash(`${conv} ${at} ${text}`)}`, type: 'message', status: 'completed', role, content: [role == 'assistant' ? { type: 'output_text', text, annotations: [] } : { type: 'input_text', text }] });
-
-/* `complete` false: the last message is a cut reply */
-function addItems(conv, messages, complete = true) {
-  const items = loadItems(conv);
-  for(const [i, m] of messages.entries()) items.push(item(conv, items.length, m.role == 'tool' ? 'user' : m.role, line(m), complete || i < messages.length - 1));
-  replaceFile(itemsFile(conv), JSON.stringify(items));
-}
-
-/* the journal of a watched chat (watch.js), changed with `use` and saved; no await in here, so writers cannot
-   interleave. `use` returns { save, value } */
-const journalFile = conv => `${CHATS_DIR}/watch/${conv}.json`;
-
-function withJournal(conv, use) {
-  let j;
-  try {
-    j = JSON.parse(loadFile(journalFile(conv)));
-  } catch(e) {}
-  const fresh = !j;
-  j ??= journal.newJournal();
-  const { save, value } = use(j);
-  if(save || fresh) replaceFile(journalFile(conv), JSON.stringify(j));
-  return value;
 }
 
 /* ---- a chat named by the client (x-chat-bridge-chat), see doc/DESIGN.md, "Binding a chat" ---- */

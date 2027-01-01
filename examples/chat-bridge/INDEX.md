@@ -38,7 +38,7 @@ Task -> files:
 - known defects, open work: BUGS, TODO.md
 
 Files:
-chat-bridge.js 2388 - CLI, HTTP endpoint, tabs
+chat-bridge.js 2353 - CLI, HTTP endpoint, tabs
 sites.js 77 - site table, model name to site, test-sites.js
 store.js 70 - files of the bridge, chat records, test-store.js
 clock.js 12 - the time, --clock
@@ -48,7 +48,7 @@ errors.js 88 - bridge and site failures, their HTTP shape
 tool-calls.js 355 - tool preamble; tool calls and file blocks out of reply text
 chats.js 287 - sidebar actions of a site
 selftest.js 220 - real prompts through a running bridge, per site
-watch.js 116 - journal of a watched chat, turns with ids
+watch.js 142 - journal of a watched chat, turns with ids
 browser.js 85 - start or reuse the own Chrome
 attachments.js 67 - file parts of OpenAI messages
 images.js 395 - image tool and image editor of the gemini page, the image commands
@@ -58,7 +58,7 @@ limits.js 172 - limits learned per site and the notices that teach them
 blocks.js 69 - text and code blocks of a turn
 logins.js 194 - the signed-in login of a site, the quota of each, which profile to use
 browsers.js 102 - one browser the bridge drives
-items.js 80 - the items page from the copy and the turns shown
+items.js 104 - the items page from the copy and the turns shown
 image-cli.js 135 - the images command, the image API on the command line
 image-objects.js 171 - objects of the editor's Select panel
 image-store.js 137 - own copies and records of every generated image

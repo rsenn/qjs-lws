@@ -24,7 +24,7 @@ Into existing files:
   `holdIndex`.
 - [x] 4, history.js (+20): `planPrompt`, `newTurn`. blocks.js (+22): `limiter`, next to `replyCut`. errors.js
   (+8): `refusalResponse`, `badRequest`.
-- [ ] 5, items.js (+20): `itemsFile`, `loadItems`, `item`, `addItems`. watch.js (+14): `journalFile`,
+- [x] 5, items.js (+20): `itemsFile`, `loadItems`, `item`, `addItems`. watch.js (+14): `journalFile`,
   `withJournal`.
 - [ ] 6, chats.js (+60): `retitle`, `repin`, `withChat`, `adopt`. Live check of rename and delete afterwards;
   replacing `Chat.rename()` by `Chats.rename()` stays a separate item.
@@ -87,6 +87,9 @@ Fixed and tested against mocks that day, not seen on the real site yet.
 
 ## Open threads (2026-12-28)
 
+- [ ] **in progress** (2027-01-01): web inspector, doc/INSPECT.md: clients.js, inspect.js, inspect-page.js,
+  a connection list in cdp.js, wiring in chat-bridge.js, test-inspect.js, README and INDEX. The chat-bridge.js
+  split (above) is paused after step 5.
 - [x] quota per login of a site (doc/PLANNER.md "Logins", logins.js; 2026-12-30, requested by phalanx). Left:
   probes for other sites than qwen (gemini still goes by `/u/N`), a limit that names one model blocks the whole
   login, the switch is not seen live yet.

@@ -1,5 +1,9 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js, items.js, watch.js: itemsFile, loadItems, item and
+	addItems move to items.js, journalFile and withJournal to watch.js.
+	* test-store.js: Test them.
+
 	* chat-bridge.js, history.js, blocks.js, errors.js: planPrompt and newTurn
 	move to history.js, limiter to blocks.js, refusalResponse and badRequest
 	to errors.js.

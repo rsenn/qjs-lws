@@ -1,6 +1,10 @@
 /* GET /v1/conversations/{id}/items: the history of a chat from its saved copy and its page (doc/PLANNER.md,
    "Reading without scrolling"). No imports of its own */
+
 import { withBlocks } from './blocks.js';
+import { CHATS_DIR, replaceFile, hash } from './store.js';
+import { loadFile } from 'std';
+import { line } from './history.js';
 
 const squash = t => String(t ?? '').replace(/\s+/g, ' ').trim();
 const alike = (a, b) => a.role == b.role && squash(a.text) == squash(b.text);
@@ -77,4 +81,24 @@ export async function itemsPage(query, o) {
   if(after && !from) return { missing: after };
 
   return { data: list.slice(from, from + limit).map(withBlocks), has_more: from + limit < list.length, warning };
+}
+
+/* the turns the bridge typed and read, one file per conversation */
+export const itemsFile = conv => `${CHATS_DIR}/items/${conv}.json`;
+
+export function loadItems(conv) {
+  try {
+    return JSON.parse(loadFile(itemsFile(conv)) ?? '[]');
+  } catch(e) {
+    return [];
+  }
+}
+
+export const item = (conv, at, role, text, complete = true) => ({ ...(complete ? {} : { complete }), id: `msg_${hash(`${conv} ${at} ${text}`)}`, type: 'message', status: 'completed', role, content: [role == 'assistant' ? { type: 'output_text', text, annotations: [] } : { type: 'input_text', text }] });
+
+/* `complete` false: the last message is a cut reply */
+export function addItems(conv, messages, complete = true) {
+  const items = loadItems(conv);
+  for(const [i, m] of messages.entries()) items.push(item(conv, items.length, m.role == 'tool' ? 'user' : m.role, line(m), complete || i < messages.length - 1));
+  replaceFile(itemsFile(conv), JSON.stringify(items));
 }

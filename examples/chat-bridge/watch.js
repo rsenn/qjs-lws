@@ -2,7 +2,10 @@
    { start, next, turns: [{ id, seq, role, origin, text, key, completed_at, replaces, gone }], typed: [{ id, text }] }
    `typed` holds prompts of the bridge that are not listed yet, `gone` marks a turn that was edited away, `shown` is
    a bridge's prompt as the page renders it, where that differs */
+
 import { blocksOf } from './blocks.js';
+import { CHATS_DIR, replaceFile } from './store.js';
+import { loadFile } from 'std';
 
 const squash = t => String(t ?? '').replace(/\s+/g, ' ').trim();
 
@@ -120,4 +123,20 @@ export function since(j, after, limit = 100) {
     cursor: `c_${data.length ? data.at(-1).seq : (after ?? j.next - 1)}`,
     has_more: list.length > limit,
   };
+}
+
+/* the journal of a watched chat , changed with `use` and saved; no await in here, so writers cannot
+   interleave. `use` returns { save, value } */
+export const journalFile = conv => `${CHATS_DIR}/watch/${conv}.json`;
+
+export function withJournal(conv, use) {
+  let j;
+  try {
+    j = JSON.parse(loadFile(journalFile(conv)));
+  } catch(e) {}
+  const fresh = !j;
+  j ??= newJournal();
+  const { save, value } = use(j);
+  if(save || fresh) replaceFile(journalFile(conv), JSON.stringify(j));
+  return value;
 }
