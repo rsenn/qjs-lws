@@ -1,6 +1,8 @@
 /* http-log.js: logs what goes over the client's HTTP connection, both ways */
 import { block, log, logging } from './log.js';
 
+/* the inspector asks every second and shows this log: its requests stay out */
+const OWN = /^(\/v1)?\/(inspect|ui)(\/|$)/;
 const SECRET = /^(proxy-authorization|cookie|x-api-key)$/i;
 /* headers that say nothing about a request. authorization is one, so it is never written */
 const BORING = /^(accept|accept-encoding|authorization|cache-control|connection|content-length|content-type|host|pragma|user-agent)$/i;
@@ -80,7 +82,7 @@ export function logChunk(id, data) {
 /* wraps a fetch handler. the request gets .logId, for logChunk() */
 export function httpLogged(handler) {
   return async req => {
-    if(!logging()) return handler(req);
+    if(!logging() || OWN.test(new URL(req.url).pathname)) return handler(req);
 
     const id = (req.logId = ++requests),
       t0 = Date.now(),

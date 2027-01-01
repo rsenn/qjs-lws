@@ -7,6 +7,7 @@ export const CATEGORIES = ['route', 'tab', 'chat', 'send', 'reply', 'error', 'ht
 let fd = null; /* null = off, 2 = stderr */
 let full = false; /* --verbose */
 let day = ''; /* date of the last date line */
+let tap = null; /* { event(category, line), watched() }, sees every event too */
 
 /* opens the destination. throws if FILE cannot be opened, so a wrong path shows at start */
 export function setLog({ verbose = false, file = null, stderr = false } = {}) {
@@ -17,6 +18,10 @@ export function setLog({ verbose = false, file = null, stderr = false } = {}) {
   full = !!verbose;
   day = '';
 }
+
+export const setTap = t => (tap = t);
+/* somebody looks at the tap right now: events that cost something are worth making */
+export const tapped = () => !!tap?.watched();
 
 export const logging = () => fd !== null;
 export const verbose = () => logging() && full;
@@ -47,11 +52,14 @@ export function block(text, prefix = '') {
 }
 
 export function log(category, event, fields, payload) {
-  if(fd === null) return;
+  if(fd === null && !tap) return;
   try {
     const now = new Date(),
       date = formatDate(now);
     let s = formatLine(now, category, event, fields, payload);
+    tap?.event(category, s);
+    /* DevTools traffic reaches the log only with --verbose */
+    if(fd === null || (category == 'cdp' && !full)) return;
     if(date != day) s = `---- ${(day = date)} ----\n` + s;
     if(fd === 2) process.stderr.write(s);
     else fs.writeSync(fd, s);

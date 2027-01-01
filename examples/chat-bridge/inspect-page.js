@@ -16,11 +16,20 @@ th { font-weight: 600; opacity: .7; }
 td.history { white-space: normal; max-width: none; padding-left: 2em; }
 ul { list-style: none; margin: 0; padding-left: 1.8em; }
 .tree > div { margin: .2em 0; }
+#panes { display: flex; flex-wrap: wrap; gap: .6em; margin-top: .6em; }
+#panes > section { flex: 1 1 28em; min-width: 0; }
+.log { height: 40vh; overflow: auto; resize: vertical; border: 1px solid #8884; padding: 0 .4em; font: 11px/1.35 ui-monospace, monospace; }
+.log > div { white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: 1px solid #8882; }
 .turn { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3em 0; }
 button { font: inherit; background: none; border: none; color: inherit; cursor: pointer; padding: 0; }
 </style></head><body>
 <h1>chat-bridge inspector</h1>
 <div id="head">loading</div>
+<div id="panes">
+<section><h2>CDP commands and replies</h2><div class="log" id="log-cdp"></div></section>
+<section><h2>OpenAI clients</h2><div class="log" id="log-http"></div></section>
+<section><h2>other events</h2><div class="log" id="log-other"></div></section>
+</div>
 <div id="main"></div>
 <script>
 const el = (tag, text) => {
@@ -174,9 +183,6 @@ function table(title, columns, rows, expand) {
   return box;
 }
 const request = [['id', r => r.id], ['method', r => r.method], ['path', r => r.path], ['peer', r => r.peer], ['session', r => r.session], ['agent', r => r.agent]];
-const cdpStreamCols = [['time', r => r.time], ['event', r => r.event], ['target', r => r.fields?.target ?? ''], ['method', r => r.payload?.[0] ? r.payload[0].split(' ')[0] : '']];
-const cdpLines = [];
-let cdpWs = null;
 function render(s) {
   last = s;
   document.getElementById('head').textContent =
@@ -184,8 +190,7 @@ function render(s) {
   const out = [
     table('requests in flight', [...request, ['stream', r => (r.streaming ? 'yes' : '')], ['age', r => secs(r.ms)]], s.clients.active),
     table('finished requests', [...request, ['status', r => r.status], ['took', r => secs(r.ms)]], s.clients.recent),
-    table('CDP connections', [['target', c => c.target], ['age', c => secs(c.age)], ['sent', c => c.sent], ['unanswered', c => c.pending]], s.cdp),
-    table('CDP commands', cdpStreamCols, cdpLines.slice(-100))
+    table('CDP connections', [['target', c => c.target], ['age', c => secs(c.age)], ['sent', c => c.sent], ['unanswered', c => c.pending]], s.cdp)
   ];
   for(const b of s.browsers)
     out.push(table('tabs of ' + b.cdp + (b.error ? ': ' + b.error : b.status ? '' : ': not started'), [
@@ -201,21 +206,7 @@ function render(s) {
     old = [...main.children];
   main.replaceChildren(...out.map((n, i) => (old[i] && old[i].isEqualNode(n) ? old[i] : n)));
 }
-function connectCDPStream() {
-  if(cdpWs) return;
-  const wsUrl = 'ws://' + location.host + '/inspect/cdp-ws';
-  cdpWs = new WebSocket(wsUrl);
-  cdpWs.onmessage = e => {
-    try {
-      const line = JSON.parse(e.data);
-      if(line.type !== 'connected') cdpLines.push(line);
-    } catch(e) {}
-    render(last);
-  };
-  cdpWs.onclose = () => { cdpWs = null; };
-}
 async function poll() {
-  if(!cdpWs) connectCDPStream();
   try {
     const r = await fetch('inspect');
     if(!r.ok) throw new Error('HTTP ' + r.status);
@@ -226,4 +217,25 @@ async function poll() {
   setTimeout(poll, 2000);
 }
 poll();
+let seq = 0;
+async function follow() {
+  try {
+    const r = await fetch('inspect/log?after=' + seq);
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const body = await r.json();
+    /* a restarted bridge counts from the start again */
+    const again = body.seq < seq;
+    seq = body.seq;
+    for(const [name, lines] of Object.entries(body.panes)) {
+      const box = document.getElementById('log-' + name),
+        atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 8;
+      if(again) box.replaceChildren();
+      for(const line of lines) box.append(el('div', line));
+      while(box.childElementCount > 500) box.firstElementChild.remove();
+      if(atEnd && lines.length) box.scrollTop = box.scrollHeight;
+    }
+  } catch(e) {}
+  setTimeout(follow, 1000);
+}
+follow();
 </script></body></html>`;

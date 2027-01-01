@@ -2207,17 +2207,6 @@ async function main() {
       server = serve({
         hostname: '127.0.0.1',
         port: o.listen,
-        websocket: {
-          open(ws) {
-            ws.data = { unobserve: () => {} };
-            const { observeCDP } = await import('./cdp.js');
-            ws.data.unobserve = observeCDP(line => ws.send(JSON.stringify(line)));
-            ws.send(JSON.stringify({ type: 'connected' }));
-          },
-          close(ws) {
-            ws.data.unobserve();
-          },
-        },
         fetch: clients.track(httpLogged(async req => {
           const url = new URL(req.url);
           const path = url.pathname.replace(/^\/v1/, '');

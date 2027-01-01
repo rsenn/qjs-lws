@@ -13,7 +13,7 @@ Jump targets in chat-bridge.js, sites.js, store.js, chat.js, cdp.js and errors.j
 - tab pool, routing, /v1/models: `class Bridge`, `route()`, `models()`
 - /v1/conversations: `conversations()`
 - chat completions: `completions()`
-- web inspector (GET /ui, /inspect): inspect.js `inspectRoute()`, inspect-page.js `PAGE`, clients.js `class Clients`, cdp.js `CDP.list()`; doc/INSPECT.md
+- web inspector (GET /ui, /inspect): inspect.js `inspectRoute()`, inspect-log.js `class LogPanes`, inspect-page.js `PAGE`, clients.js `class Clients`, cdp.js `CDP.list()`; doc/INSPECT.md
 - HTTP routes, commands, options: `main()`, `parseArgs()`
 
 Task -> files:
@@ -74,8 +74,9 @@ tabs.js 84 - which tab has which session\'s chat
 restart.js 32 - restart in place (restart command)
 instance.js 60 - the bridge that already runs: build time, port, requests
 clients.js 55 - requests in flight and finished, test-inspect.js
-inspect.js 94 - inspector snapshot and routes
-inspect-page.js 211 - the inspector page
+inspect-log.js 38 - the events of the inspector panes
+inspect.js 97 - inspector snapshot and routes
+inspect-page.js 241 - the inspector page
 test/inspect.sh - the inspector on a running bridge
 test/instance.sh - second serve, older one restarted, commands through it
 test/run.sh 82 - main test: bridge, fake site, headless Chrome

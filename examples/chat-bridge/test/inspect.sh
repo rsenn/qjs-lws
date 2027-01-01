@@ -78,4 +78,12 @@ is "the open connection" '"sent":' "$S"
 is "no message text" '0' "$(printf '%s' "$S" | grep -c 'echo: hello')"
 is "the history expands" 'echo: hello' "$(qjsm "$HERE/inspect-expand.js" "$CDP" "$U/ui")"
 is "the tree of tabs and chats" 'New chat | New chat' "$(qjsm "$HERE/inspect-expand.js" "$CDP" "$U/ui" tree)"
+curl -s -m 5 "$U/inspect/log" >/dev/null
+is "another reply" "echo: panes" "$(curl -s -m 60 "$U/v1/chat/completions" -d '{"model":"fake","messages":[{"role":"user","content":"panes"}]}')"
+L=$(curl -s -m 10 "$U/inspect/log")
+is "CDP traffic without --verbose" 'Runtime.evaluate' "$L"
+is "the traffic with the client" 'POST /v1/chat/completions' "$L"
+is "the inspector is not logged" '0' "$(grep -c 'GET /inspect' "$HOME/.cache/chat-bridge/bridge.log")"
+is "no CDP traffic in the log file" '0' "$(grep -c ' cdp ' "$HOME/.cache/chat-bridge/bridge.log")"
+is "the panes on the page" 'Runtime' "$(qjsm "$HERE/inspect-expand.js" "$CDP" "$U/ui" log)"
 exit $rc

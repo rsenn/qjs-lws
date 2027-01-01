@@ -6,7 +6,7 @@ export class Clients {
   active = new Map(); /* id -> record */
   recent = []; /* newest first */
 
-  constructor(clock = Date.now, skip = /^((\/v1)?\/(inspect(\/chats)?|\/cdp-stream|ui)|\/favicon\.ico)$/) {
+  constructor(clock = Date.now, skip = /^((\/v1)?\/(inspect(\/(chats|log))?|ui)|\/favicon\.ico)$/) {
     this.clock = clock;
     this.skip = skip;
   }

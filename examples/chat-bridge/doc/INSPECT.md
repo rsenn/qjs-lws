@@ -10,6 +10,15 @@ A small read-only web page on the bridge's own port to see what the bridge is do
   (`GET /inspect/chats?target=ID`). The page reads a tab's sidebar when it first sees the tab, when the tab's
   address changes and when the node is expanded again, not on every poll. It only reads the page: a closed or
   not yet loaded sidebar gives no chats, it is not opened or scrolled.
+- Three scroll panes show the log events as they happen: CDP commands and replies (`cdp`), the traffic with the
+  OpenAI clients (`http`), and everything else. The page asks `GET /inspect/log?after=N` every second. A pane
+  follows its end unless it was scrolled up.
+- The panes hold bodies, prompts included: that is their purpose, and the Host check below covers them. The
+  bridge keeps the last 500 events of each pane in memory, an event cut after 4000 characters (`bridge.log` stays
+  uncut).
+- CDP traffic is captured while a page asked in the last 5 seconds, also without `--verbose`, and never goes to
+  the log file without it. So the CDP pane starts empty when the page is opened.
+- The inspector's own requests are not logged.
 - Read-only: nothing on the page types, closes or changes anything.
 - A conversation row has a triangle that expands its history, asked once per expand from
   `GET /v1/conversations/{id}/items`, newest 100 turns first read, shown oldest first, with a button for older
@@ -17,7 +26,7 @@ A small read-only web page on the bridge's own port to see what the bridge is do
   click: the history is what the endpoint gives, not only the saved copy.
 - The port is loopback only. Both routes also refuse a Host header other than `127.0.0.1` or `localhost`, so a
   web page that rebinds its own name to loopback cannot read chat titles and addresses. No CORS headers.
-- No prompt or reply text in the snapshot (only in an expanded history), no request bodies, no cookies or authorization headers: only method, path, peer,
+- No prompt or reply text in the snapshot (only in an expanded history and the panes), no request bodies, no cookies or authorization headers: only method, path, peer,
   user agent and session name of a request.
 - The snapshot never starts a browser (it does find the bridge's own one that already runs): tabs are listed only of a browser that already runs (or is attached).
 - Text from pages and clients (titles, user agents) is put into the page as text, never as markup.
@@ -36,7 +45,7 @@ A small read-only web page on the bridge's own port to see what the bridge is do
 
 ## Files
 
-inspect.js (snapshot, routes), clients.js (the request list), inspect-page.js (the page).
+inspect-log.js (the events of the panes), inspect.js (snapshot, routes), clients.js (the request list), inspect-page.js (the page).
 
 ## Open
 

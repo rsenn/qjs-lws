@@ -1,5 +1,15 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* inspect-log.js: New. inspect.js, inspect-page.js: Three panes show the
+	log events live, DevTools traffic, client traffic and the rest, from
+	/inspect/log (doc/INSPECT.md).
+	* log.js (setTap, tapped): New; cdp events reach the file only with
+	--verbose.
+	* cdp.js (CDP): Also log while the panes are watched.
+	* http-log.js (httpLogged), clients.js (Clients): Leave the inspector's
+	own requests out.
+	* test-inspect.js, test/inspect.sh, test/inspect-expand.js: Test them.
+
 	* cdp.js (observeCDP, notifyCDP): New. An observer set that the inspector
 	uses to stream CDP commands as server-sent events.
 	* inspect.js (inspectRoute, cdpStream): New route /inspect/cdp-stream that

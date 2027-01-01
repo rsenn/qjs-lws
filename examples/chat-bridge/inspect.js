@@ -1,8 +1,10 @@
-/** the routes of the web inspector, doc/INSPECT.md: GET /ui the page, GET /inspect the snapshot, GET /inspect/chats a tab's sidebar */
+/** the routes of the web inspector, doc/INSPECT.md: GET /ui the page, GET /inspect the snapshot, GET /inspect/chats a tab's sidebar,
+    GET /inspect/log the log events */
 import { CDP } from './cdp.js';
 import { Chats } from './chats.js';
 import { ACTIVE } from './sites.js';
 import { PAGE } from './inspect-page.js';
+import { panes } from './inspect-log.js';
 import { convId, loadChats } from './store.js';
 import { json } from './errors.js';
 import { Response } from '../../lib/serve.js';
@@ -79,9 +81,10 @@ export async function snapshot({ bridge, clients, info }) {
 
 /* the Response of an inspector path, null for any other */
 export async function inspectRoute(ctx, req, path) {
-  if(path != '/ui' && path != '/inspect' && path != '/inspect/chats') return null;
+  if(path != '/ui' && path != '/inspect' && path != '/inspect/chats' && path != '/inspect/log') return null;
   if(!localHost(req.headers.get('host'))) return json({ error: { message: 'forbidden' } }, 403);
   if(path == '/ui') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
+  if(path == '/inspect/log') return json(panes.since(+new URL(req.url).searchParams.get('after') || 0), 200, { 'cache-control': 'no-cache' });
   if(path == '/inspect/chats') {
     try {
       const data = await tabChats(ctx.bridge, new URL(req.url).searchParams.get('target'));

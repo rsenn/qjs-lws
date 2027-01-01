@@ -22,7 +22,7 @@ files, reply polling) comes later.
   pretty-printed. Headers that say nothing (`host`, `connection`, `authorization`, ...) are left out, `cookie` and
   `x-api-key` are masked.
 - `cdp` events hold the DevTools traffic (`cdp.js`): `#N > method` with the params, `#N < ok|err|unsent`, `drop`,
-  `close`, each with `target=`. Only with `--verbose` (decided 2026-12-29): the params hold the prompt, and reply
+  `close`, each with `target=`. In the log only with `--verbose` (an open inspector page also sees them, doc/INSPECT.md) (decided 2026-12-29): the params hold the prompt, and reply
   polling would flood the log.
 - Without `--verbose`, no category but `http` holds the text of prompts or replies. Lengths are logged instead.
 - Logging never fails a request.

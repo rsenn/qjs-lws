@@ -3,6 +3,7 @@ import { Clients } from './clients.js';
 import { chatRows, inspectRoute, isOpen, localHost, siteOf, tabRows } from './inspect.js';
 import { CDP } from './cdp.js';
 import { Browser } from './browsers.js';
+import { LogPanes } from './inspect-log.js';
 
 await 0; /* qjsm ends silently with status 0 on a throw before the first await */
 
@@ -49,6 +50,23 @@ eq(await inspectRoute({}, req('/models'), '/models'), null, 'other paths pass');
 eq((await inspectRoute({}, req('/ui', { host: 'evil.example' }), '/ui')).status, 403, 'foreign host');
 const page = await inspectRoute({}, req('/ui', { host: 'localhost:1' }), '/ui');
 eq((await page.text()).includes('chat-bridge inspector'), true, 'the page');
+
+let at = 0;
+const logs = new LogPanes(() => at);
+eq(logs.watched(), false, 'nobody looks');
+logs.event('cdp', 'c1\n');
+logs.event('http', 'h1\n');
+logs.event('tab', 't1\n');
+eq(logs.since(0).panes, { cdp: ['c1'], http: ['h1'], other: ['t1'] }, 'an event per pane');
+eq(logs.watched(), true, 'somebody looks');
+at = 6000;
+eq(logs.watched(), false, 'and stopped');
+eq(logs.since(2).panes, { cdp: [], http: [], other: ['t1'] }, 'only the newer ones');
+eq(logs.since(99).panes.cdp, ['c1'], 'a number from before a restart');
+logs.event('cdp', 'x'.repeat(5000));
+eq(logs.since(3).panes.cdp[0].length < 4050, true, 'a long one is cut');
+for(let i = 0; i < 600; i++) logs.event('route', 'r');
+eq(logs.since(0).panes.other.length, 500, 'only the last events stay');
 
 /* the page's script is valid JavaScript */
 const { PAGE } = await import('./inspect-page.js');
