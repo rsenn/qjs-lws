@@ -354,7 +354,8 @@ that serializes asks on the tab.
 - `waitInput(ms)` polls (300 ms) until a *visible* element matches `input`,
   failing after 20 s with "input field not found, selector outdated?".
 - `hasDraft()` / `keepDraft()`: text in the prompt box which the bridge did not
-  type is never typed over or navigated away from (409 `input_busy`,
+  type is never navigated away from (409 `input_busy`; a send sets it aside and
+  puts it back, draft.js,
   `x-chat-bridge-input-wait` waits for it to go).
 - `inputEmpty()` reads `.value` or `.innerText` of the visible input. "The page
   took the prompt" is defined as: the input became empty.

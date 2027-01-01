@@ -222,9 +222,20 @@ another site, are refused (400 `invalid_chat`).
   the bridge scrolls back before it decides that a reply is not there
 - a chat the bridge did not create (bound by id or address without a record) is never renamed
 
-**Text a person left in the prompt box** (2026-12-26) is never typed over, sent along or navigated away from: the
-request fails with `input_busy`, header `x-chat-bridge-input-wait: SEC` waits that long for the box to empty first.
-A tab with such text is not taken for another chat, and stays open when the bridge exits.
+**Text a person left in the prompt box** (decided 2027-01-01, draft.js; before that it was refused) is set aside for
+a send (completions, images), and put back as soon as the prompt has left the box, also when the send fails:
+
+- `x-chat-bridge-input-wait: SEC` first waits that long for the box to empty by itself
+- it is kept in `~/.cache/chat-bridge/drafts/` (mode 0600) until it is back in the box
+- if the box holds something else by then (the person typed again), nothing is overwritten: the file stays and the
+  log names it (`send draft_kept file=...`)
+- line breaks are kept, rich formatting is not
+- `input_busy` remains when the text changes while it is looked at (someone is typing), when upload cards are in the
+  box (they would go with the prompt), when the box cannot be emptied, and for anything that does not send (a
+  chat command or history read that would load another page)
+- if the send loads another chat first, the text comes back into that chat's box
+- a tab with such text is still not picked for another chat while another tab can be had, and stays open when the
+  bridge exits
 
 ### Cached chats and conversations (decided 2026-12-25)
 
@@ -304,7 +315,7 @@ is an `error` data event.
 | `invalid_chat` | 400 | unusable header value |
 | `no_browser` | 503 | the bridge's own browser cannot be used or started, the message says why |
 | `browser_conflict`, `invalid_request` | 409, 400 | POST /v1/browser (USAGE.md, "Starting it ahead") |
-| `input_busy` | 409 | the prompt box holds text the bridge did not type; nothing is typed, `retry_after` 5 |
+| `input_busy` | 409 | the prompt box holds a person's text that cannot be set aside (see below); nothing is typed, `retry_after` 5 |
 | `context_length_exceeded` | 400 | prompt too long for the site (`max_chars`) |
 | `rate_limit_exceeded` | 429 | quota (`reset_at` where the site says when) |
 | `too_fast` | 429 | the site, or the gap learned from it, wants a later send (`retry_after`) |

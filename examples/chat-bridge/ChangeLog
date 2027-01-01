@@ -1,5 +1,13 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* draft.js: New. chat.js (Chat), images.js (generate): Text a person
+	left in the prompt box no longer refuses a send with input_busy: it is
+	set aside, kept in a file, and put back once the prompt is sent, also
+	when the send fails (doc/DESIGN.md).
+	* chat-bridge.js (Bridge.acquire, Bridge.release, completions): Wire
+	it; take a tab with typed text when no other can be had.
+	* test-draft.js: New. test/bind.sh: Test it.
+
 	* cdp-view.js: New. inspect-log.js (LogPanes.event), log.js (log),
 	inspect-page.js (addCdp, paint): The CDP pane shows one line per
 	command with its reply and folds repeated commands and cycles into a

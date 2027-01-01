@@ -646,8 +646,10 @@ class Bridge {
         continue;
       }
       if(pool.length > 0 && pool.every(c => drafts.has(c))) {
-        drafts.clear(); /* the marks are stale once the person clears the boxes: they must not re-block the next request */
-        throw inputBusy();
+        /* no other tab can be had: a send sets the text aside, anything that cannot says input_busy */
+        const [held] = drafts;
+        held.busy = true;
+        return held;
       }
       await new Promise(r => this.waiters.push(r));
     }
@@ -731,6 +733,9 @@ class Bridge {
   }
 
   release(chat) {
+    chat.takeDrafts = false;
+    /* a request that failed before its send: the tab stays busy until the person's text is back */
+    if(chat.draft) return putBack(chat).then(() => this.release(chat));
     chat.busy = false;
     chat.stopped = chat.closing = false; /* both are of the request that ends here */
     /* the site of the tab is its pool's key, not the site this bridge happens to be on */
@@ -1572,6 +1577,7 @@ function completions(bridge) {
       chat.sent = false;
       chat.phase = 'find';
       current = chat;
+      chat.takeDrafts = true;
       chat.login = await bridge.logins.identify(name, chat.cdp, chat.browser.profile);
       /* the recorded chat is another login's: this one has its own of the same name */
       if(session && bound?.url && ((ACTIVE[name].accounts && accountOf(bound.url) != chat.account) || bridge.logins.other(last?.login, chat.login))) {

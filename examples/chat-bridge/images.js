@@ -2,7 +2,8 @@
  * images: the image tool of the gemini page - select it, send a prompt, wait for the picture.
  */
 import { sleep } from './chat.js';
-import { BridgeError, SiteRefusal, inputBusy } from './errors.js';
+import { BridgeError, SiteRefusal } from './errors.js';
+import { takeDraft, putBack } from './draft.js';
 import { log } from './log.js';
 import { openTab } from './browser.js';
 import { MAX_BYTES, MAX_FILES, toBase64 } from './attachments.js';
@@ -61,7 +62,18 @@ export async function generate(chat, prompt, { refs = [], timeout = 600, onChat,
   const squash = t => t.replace(/\s+/g, '');
   await chat.waitInput();
   await selectImageTool(chat);
-  if(await chat.hasDraft()) throw inputBusy();
+  if(await chat.hasDraft()) await takeDraft(chat);
+  try {
+    await type(chat, prompt, refs, squash);
+  } finally {
+    await putBack(chat);
+  }
+  onSent?.();
+  return waitImage(chat, 0, { timeout, onChat });
+}
+
+/* the part of generate() that uses the prompt box */
+async function type(chat, prompt, refs, squash) {
   if(refs.length) await chat.attach(refs);
   const input = JSON.stringify(chat.site.input);
   await chat.cdp.eval(`[...document.querySelectorAll(${input})].find(e => e.offsetParent).focus()`);
@@ -75,8 +87,6 @@ export async function generate(chat, prompt, { refs = [], timeout = 600, onChat,
   for(const type of ['keyDown', 'keyUp'])
     await chat.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
   log('image', 'sent', { chars: prompt.length });
-  onSent?.();
-  return waitImage(chat, 0, { timeout, onChat });
 }
 
 /* waits for reply number `before`+1 to show a picture */

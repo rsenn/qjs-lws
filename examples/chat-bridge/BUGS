@@ -55,3 +55,7 @@
   request ended with browser_unreachable. seen once, 2026-12-30, with two bridges on one browser.
 
       two requests for zai with different tool sets in a row
+
+- bind-virtual-list-flaky (test/bind.sh:388, cause unknown): with all six groups running side by side on 2027-01-01 the virtual list turns 3 to 5 failed with chat_mismatch, then the page group alone passed twice.
+
+    bash test/bind.sh

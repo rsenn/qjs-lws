@@ -470,7 +470,7 @@ NOW=$(now)
 R=$((NOW - T0)); check "it was slow" '.[0] >= 16'
 page "localStorage.removeItem('fakeboot')" >/dev/null
 
-# text a person left in the input box is never typed over, nor sent along
+# text a person left in the input box is set aside for a send and put back, never typed over or sent along
 # one tab, the bridge's
 curl -s -X PUT "http://127.0.0.1:$CDP/json/new?about:blank" >/dev/null
 for t in $(curl -s "http://127.0.0.1:$CDP/json/list" | jq -r --arg p ":$SITE/" '.[] | select(.type == "page" and (.url | contains($p))) | .id'); do
@@ -480,12 +480,14 @@ sleep 1
 ask new false '[{"role":"user","content":"draft one"}]'
 DID=$(header x-chat-bridge-chat-id)
 D2='[{"role":"user","content":"draft one"},{"role":"assistant","content":"echo: draft one"},{"role":"user","content":"draft two"}]'
-draft 'my own words'
+draft 'my own\n\nwords'
 T=$(typed)
 ask "$DID" false "$D2"
-check "input_busy" '.[0].error | .code == "input_busy" and (.prompt_sent | not) and .retry_after == 5'
-R=$(box | jq -R .); check "the typed text is left" '. == ["my own words"]'
-R=$(typed); check "nothing was sent" ". == [$T]"
+check "sent without the person's text" '.[0].choices[0].message.content == "echo: draft two"'
+R=$(box | jq -Rs .); check "which is back, with its line breaks" '. == ["my own\n\nwords\n"]'
+R=$(typed); check "one prompt was sent" ". == [$((T + 1))]"
+D2="[$(turn 'draft one'),$(turn 'draft two'),{\"role\":\"user\",\"content\":\"draft three\"}]"
+draft 'my own words'
 ask new false '[{"role":"user","content":"elsewhere"}]'
 check "another chat takes another tab" '.[0].choices[0].message.content == "echo: elsewhere"'
 # `page` looks at the newest tab, close that one again
@@ -495,7 +497,7 @@ sleep 1
 R=$(box | jq -R .); check "the typed text survives it" '. == ["my own words"]'
 draft ''
 ask "$DID" false "$D2"
-check "the same turn is typed once the box is free" '.[0].choices[0].message.content == "echo: draft two"'
+check "the next turn goes into the free box" '.[0].choices[0].message.content == "echo: draft three"'
 
 }
 

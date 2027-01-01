@@ -84,8 +84,10 @@ The user watches the tab, so a read must not scroll through the chat when it nee
 
 ### Never type over a person
 
-409 `input_busy` (`prompt_sent: false`, `retry_after: 5`) when the prompt box holds text. Request header
-`x-chat-bridge-input-wait: SEC` waits that long first. Text the bridge did not put there is never cleared.
+Text in the prompt box is set aside for a send and put back after it (DESIGN.md, "Text a person left in the prompt
+box"). 409 `input_busy` (`prompt_sent: false`, `retry_after: 5`) only when that is not safe: someone is typing, or
+files are attached to the text. Request header `x-chat-bridge-input-wait: SEC` waits that long for the box to empty
+first.
 
 ### How watch works (decided 2026-12-27, watch.js)
 

@@ -9,6 +9,7 @@ import { chatId, idIn, inAccount } from './chat-name.js';
 import { parseResetAt } from './image-quota.js';
 import { log } from './log.js';
 import { BridgeError, SiteRefusal, inputBusy, unreachable } from './errors.js';
+import { takeDraft, putBack } from './draft.js';
 import { CHALLENGE, SUSPENDED, notice, switched } from './limits.js';
 import { setTimeout } from 'os';
 
@@ -66,6 +67,8 @@ export class Chat {
   picked = null; /* the model picked in the page that was loaded last */
   stopped = false; /* set by interrupt(): the running ask() returns at its next poll */
   busy = false;
+  takeDrafts = false; /* the request holding the tab sends: a person's text is set aside, not refused */
+  draft = null; /* { text, file }: a person's text while it is out of the box, see draft.js */
   sent = false; /* the current prompt reached the page */
   phase = 'send'; /* where the current ask() is */
   boundUrl = null; /* the chat a client named, while the tab holds it */
@@ -139,9 +142,11 @@ export class Chat {
     return !!(await this.inputText().catch(() => ''));
   }
 
-  /* throws rather than load another page over typed text */
+  /* before loading another page: typed text is set aside by a request that sends, else it throws */
   async keepDraft() {
-    if(await this.hasDraft()) throw inputBusy();
+    if(!(await this.hasDraft())) return;
+    if(!this.takeDrafts) throw inputBusy();
+    await takeDraft(this);
   }
 
   /* remove an unsent prompt, so it does not pile up in front of the next one */
@@ -566,8 +571,9 @@ export class Chat {
     }
     const limited = await this.limitNotice();
     if(limited) throw limited;
-    /* never type into text a person left there; o.inputWait = seconds to wait for them */
-    for(const end = Date.now() + (o.inputWait ?? 0) * 1000; await this.hasDraft(); await sleep(500)) if(Date.now() >= end) throw inputBusy();
+    /* never type into text a person left there: o.inputWait = seconds to wait for them, then it is set aside */
+    for(const end = Date.now() + (o.inputWait ?? 0) * 1000; Date.now() < end && (await this.hasDraft()); ) await sleep(500);
+    if(await this.hasDraft()) await takeDraft(this);
     this.dirty = true;
     /* what a failed send has to take out again: the upload cards after `had` and the typed text */
     const had = o.files?.length && this.site.attached ? await this.cards() : null;
@@ -577,6 +583,8 @@ export class Chat {
       before = await this.readReply();
       asked = await this.lastUser();
       start = await this.pageState();
+      /* the text put back shows on the page: it is no notice of the site */
+      if(this.draft) start.lines = [...start.lines, ...this.draft.text.split('\n').map(l => l.trim())];
       const seen = new Set(start.lines);
       const startPath = start.href ? new URL(start.href).pathname : '';
       /* looked at and focused in one step, the person may have started typing meanwhile */
@@ -623,6 +631,8 @@ export class Chat {
     } catch(e) {
       if(!this.sent) await this.discard(had, typed);
       throw e;
+    } finally {
+      await putBack(this);
     }
 
     yield* this.#reply(before, start, prompt, o, asked);
