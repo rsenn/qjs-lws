@@ -59,3 +59,8 @@
 - bind-virtual-list-flaky (test/bind.sh:388, cause unknown): with all six groups running side by side on 2027-01-01 the virtual list turns 3 to 5 failed with chat_mismatch, then the page group alone passed twice.
 
     bash test/bind.sh
+
+- bind-blank-tab-extension (test/bind.sh:523, confirmed once on 2027-01-01): a tab an extension opens in the test
+  browser fails the check that the browser keeps only a blank tab; the group passed on its own rerun.
+
+    bash test/bind.sh

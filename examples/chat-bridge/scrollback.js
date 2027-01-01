@@ -35,7 +35,8 @@ function joinOlder(now, list) {
 
 /* the turns further back than `turns`, scrolled into view until `found` or the start of the chat. A site may drop the
    newer ones meanwhile (deepseek, which keys its messages, and chatgpt, which does not), so they are collected.
-   With `loadedOnly` it ends at the top of what is loaded, older history of the site is not waited for. `check` is
+   With `loadedOnly` it ends at the top of what is loaded, older history of the site is not waited for, and on a site
+   that keeps its elements what it adds meanwhile is left out. `check` is
    awaited after every step and throws to end the read. Throws once the tab is interrupted: its client is gone, and a
    part of the chat is not to be taken for it */
 export async function olderTurns(chat, turns, found, { loadedOnly = false, check } = {}) {
@@ -45,7 +46,9 @@ export async function olderTurns(chat, turns, found, { loadedOnly = false, check
   let list = turns,
     seen = JSON.stringify(turns);
   const end = Date.now() + READ_MS;
-  let top = false; /* the top of what is loaded was reached by the step before */
+  const loaded = new Set(turns.map(t => t.el));
+  let top = false, /* the top of what is loaded was reached by the step before */
+    more = false; /* the site has loaded older turns since */
 
   for(let idle = 0; idle < 3 && !found(list); ) {
     if(chat.stopped) {
@@ -81,12 +84,17 @@ export async function olderTurns(chat, turns, found, { loadedOnly = false, check
       /* every element is still there, those off screen emptied */
       const had = new Map(list.map(t => [t.el, t.content]));
       for(const t of now) t.content ||= had.get(t.el) ?? '';
+      if(loadedOnly) {
+        const own = now.filter(t => loaded.has(t.el));
+        more ||= own.length < now.length;
+        now = own;
+      }
       if(now.length) list = now;
     } else list = joinOlder(now, list);
     const grew = list.length > size;
     idle = moved || grew ? 0 : idle + 1;
     /* one step more at the top, its window may be drawn late. What the site loads by then is not followed */
-    if(loadedOnly && (top || !moved)) break;
+    if(loadedOnly && (top || !moved || (more && list[0].content))) break;
     top = chat.atTop;
   }
   await chat.scroll();

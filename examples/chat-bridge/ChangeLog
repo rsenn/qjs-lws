@@ -1,5 +1,11 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* scrollback.js (olderTurns): A site that keeps its elements adds the
+	older history it loads to them: leave that out and stop once the turns
+	loaded at the start have their text. Gemini was scrolled through the
+	whole chat on a first read.
+	* test-scrollback.js: Test it.
+
 	* cache.js: New. One cache per chat, the watch journal: a read adds
 	what is on screen and scrolls back only until it meets the cache, after
 	checking that the tab still shows that chat.

@@ -80,7 +80,9 @@ needs to meet what was read before.
 - a read takes the turns on screen. If they join the cache, the new ones are added and the page is not scrolled
 - else the chat is scrolled back until the turns overlap the cache, then back to the bottom (every site, DeepSeek
   too). It never waits for the site to load older history: at the top of what is loaded it stops,
-  after one step more for a window that is drawn late
+  after one step more for a window that is drawn late.
+  A site that keeps its elements (gemini) shows what it loaded by new ones: they are not read, and the read ends
+  once the first of the turns loaded at its start has its text
 - an overlap is consecutive turns agreeing in role and text, or one turn agreeing in key and text. One short turn
   alone ("ok", "continue") is none, unless it is all the cache holds or the chat is read from its first turn.
   A page that is wholly contained in the cache adds nothing and needs no overlap, whatever its length
