@@ -60,7 +60,7 @@ import { formatCall, line, strip } from './history.js';
 import { itemsPage } from './items.js';
 import { Limits, noticed } from './limits.js';
 import { deleteRoute } from './chat-delete.js';
-import { accountOf, chatId, newId, titleFor } from './chat-name.js';
+import { accountOf, chatId, titleFor } from './chat-name.js';
 import { alive, dropTab, loadTabs, ownPid, reconcile, saveTab, sessionTab, comingFree } from './tabs.js';
 import { attachmentParts, missingCapabilities, loadAttachments } from './attachments.js';
 import * as journal from './watch.js';
@@ -74,19 +74,15 @@ import { SiteRefusal, BridgeError, inputBusy, unreachable, failure, json } from 
 import { CDP } from './cdp.js';
 import { LOGIN_RE, sleep, Chat } from './chat.js';
 import { olderTurns } from './scrollback.js';
+import { now, unixNow, setClock } from './clock.js';
 import { ACTIVE, resolveModel } from './sites.js';
+import { CHATS_DIR, SERVE_FILE, TABS_DIR, replaceFile, hash, loadChats, saveChats, recordId, convId, chatKey, sameChat, upsert } from './store.js';
 
 /* a tab that holds nothing of the user's: the bridge may use it */
 const BLANK_RE = /^(about:blank|chrome:\/\/(newtab|new-tab-page)\/?|edge:\/\/newtab\/?|brave:\/\/newtab\/?)/;
 
 /* what `check` sends: short, one word back */
 const CHECK_PROMPT = 'Reply with the single word: pong';
-
-/* the time (ms) for cooldowns and limits: the file of --clock (unix seconds, for tests) when it holds one.
-   Waits for a reply stay on the real clock */
-let clockFile = null;
-const now = () => (clockFile && +loadFile(clockFile) * 1000) || Date.now();
-
 
 /* tool calling is emulated: the tools are described in the first prompt
    of a chat and JSON calls found in the reply become tool_calls again */
@@ -170,71 +166,10 @@ function newTurn(messages, format = 'json') {
   return { prompt, sent, expected: i < 0 ? null : messages[i] };
 }
 
-/* chats the bridge created, so they can be listed and cleaned up later:
-   ~/.cache/chat-bridge/chats.json, [{ site, url, created, id (cb-xxxxxx), session, title, renamed, tries, why,
-   conv (only if made by POST /v1/conversations), metadata, model, and of the last turn of a named chat:
-   turn, prev, before, count, reply, given, delivered }] */
-const CHATS_DIR = `${getenv('HOME') ?? '.'}/.cache/chat-bridge`;
-const CHATS_FILE = `${CHATS_DIR}/chats.json`;
-const SERVE_FILE = `${CHATS_DIR}/serve.json`;
 /* of the code this process runs: read before anything can change the files */
 const BUILD = buildTime(scriptArgs[0]);
-const TABS_DIR = `${CHATS_DIR}/tabs`;
-
 /* the name a session goes by: its chat's id and title */
 const sessionName = label => String(label ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || null;
-
-/* a file's content is replaced at once, never half written */
-function replaceFile(path, text) {
-  mkdir(`${getenv('HOME') ?? '.'}/.cache`, 0o755);
-  mkdir(CHATS_DIR, 0o755);
-  mkdir(`${CHATS_DIR}/items`, 0o700);
-  mkdir(`${CHATS_DIR}/watch`, 0o700);
-  const f = fopen(`${path}.tmp`, 'w');
-  if(!f) throw new Error(`cannot write ${path}`);
-  f.puts(text);
-  f.close();
-  if(rename(`${path}.tmp`, path)) throw new Error(`cannot write ${path}`);
-}
-
-function loadChats() {
-  try {
-    return JSON.parse(loadFile(CHATS_FILE) ?? '[]');
-  } catch(e) {
-    return [];
-  }
-}
-
-const saveChats = list => replaceFile(CHATS_FILE, JSON.stringify(list, null, 1));
-
-/* 16 hex digits of a string (two FNV-1a passes): the ids of a record that was saved without any */
-function hash(text) {
-  const pass = h => {
-    for(let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
-    return h.toString(16).padStart(8, '0');
-  };
-  return pass(0x811c9dc5) + pass(0x050c5d1f);
-}
-
-/* the ids of a record: its designator and its conversation id, derived from the URL where none is stored */
-const recordId = r => r.id ?? `cb-${hash(r.url ?? '').slice(0, 6)}`;
-const convId = r => r.conv ?? `conv_${hash(r.url ?? '')}`;
-
-/* one chat has several addresses (kimi adds a query): it is told by its site and id */
-const chatKey = (name, url) => `${name} ${(url && chatId(url)) ?? url}`;
-const sameChat = (name, url) => c => c.url && chatKey(c.site, c.url) == chatKey(name, url);
-
-/* merges `patch` into the record that `match` finds, or adds one. No await in here, so writers cannot interleave */
-function upsert(match, patch, fresh = {}) {
-  const list = loadChats();
-  let rec = list.find(match);
-  if(!rec) list.push((rec = { created: new Date().toISOString(), id: newId(), ...fresh }));
-  if(rec.url) rec.conv ??= convId(rec); /* kept when the address changes */
-  Object.assign(rec, patch);
-  if(rec.url) rec.conv ??= convId(rec);
-  saveChats(list);
-  return rec;
-}
 
 /* a turn the site refused was not answered and will not be: it is typed again when asked again */
 function refusedTurn(chat, e, url) {
@@ -329,8 +264,6 @@ function withJournal(conv, use) {
   if(save || fresh) replaceFile(journalFile(conv), JSON.stringify(j));
   return value;
 }
-
-const unixNow = () => Math.floor(now() / 1000);
 
 /* ---- a chat named by the client (x-chat-bridge-chat), see doc/DESIGN.md, "Binding a chat" ---- */
 
@@ -1263,7 +1196,6 @@ class Bridge {
     }).flatMap(m => [m, ...(ACTIVE[m.id].models ?? []).map(x => ({ ...m, id: `${m.id}/${x}`, name: `${m.name} ${x}` }))]);
   }
 }
-
 
 /* the OpenAI error shape for a refusing site; clients read the status, `code` and Retry-After */
 function refusalResponse(err, retry = err.retry, extra = {}) {
@@ -2316,7 +2248,7 @@ async function main() {
   if(o.help) { console.log(HELP); return; }
   if(!cmd) throw new Error('usage: qjsm chat-bridge.js [options] serve|status|restart|send|read|eval|list|check|chats|help [arg]');
 
-  clockFile = o.clock;
+  setClock(o.clock);
   /* serve picks its own destination below */
   if(cmd != 'serve') setLog({ verbose: o.verbose, file: o.log ?? null, stderr: true });
   const bridge = new Bridge(o);

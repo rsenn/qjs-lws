@@ -1,5 +1,9 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* store.js, clock.js: New. chat-bridge.js: the chat store and the clock
+	move there; --clock goes through setClock().
+	* test-store.js: New.
+
 	* sites.js: New. chat-bridge.js: SITES, ACTIVE, resolveModel and the
 	$CHAT_BRIDGE_SITES merge move there, unchanged.
 	* test-sites.js: New.

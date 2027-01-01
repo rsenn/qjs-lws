@@ -1,12 +1,13 @@
 # chat-bridge index (read this first; paths relative to examples/chat-bridge/)
 
-Jump targets in chat-bridge.js, sites.js, chat.js, cdp.js and errors.js (grep the name, do not read the whole file):
+Jump targets in chat-bridge.js, sites.js, store.js, chat.js, cdp.js and errors.js (grep the name, do not read the whole file):
 - site table, selectors: sites.js `SITES`, `ACTIVE`
 - model name to site: sites.js `resolveModel()`
 - error codes, refusals: errors.js `const ERRORS`, `class SiteRefusal`, `failure()`
 - DevTools connection: cdp.js `class CDP`
 - one tab, chat.js (new chat, model pick, upload, send, read reply): `class Chat`, `pickUi()`, `attach()`, `#ask()`, `#reply()`, `discard()`
 - tool preamble and prompt: `toolPreamble()`, `planPrompt()`
+- the chat store: store.js `upsert()`, `loadChats()`, `CHATS_DIR`; the time for cooldowns: clock.js
 - chat records, named chats: `recordChat()`, `resolveChat()`, `verifyChat()`
 - counters and cooldowns: `class Stats`
 - tab pool, routing, /v1/models: `class Bridge`, `route()`, `models()`
@@ -39,6 +40,8 @@ Task -> files:
 Files:
 chat-bridge.js 2533 - CLI, HTTP endpoint, tabs
 sites.js 77 - site table, model name to site, test-sites.js
+store.js 70 - files of the bridge, chat records, test-store.js
+clock.js 12 - the time, --clock
 chat.js 604 - one tab: what is typed, read and clicked in the page
 cdp.js 64 - DevTools connection over a WebSocket
 errors.js 64 - bridge and site failures, their HTTP shape
