@@ -1,0 +1,54 @@
+/** the inspector: qjsm test-inspect.js */
+import { Clients } from './clients.js';
+import { chatRows, inspectRoute, localHost, tabRows } from './inspect.js';
+import { CDP } from './cdp.js';
+
+await 0; /* qjsm ends silently with status 0 on a throw before the first await */
+
+let failed = 0;
+const eq = (got, want, what) => {
+  if(JSON.stringify(got) !== JSON.stringify(want)) {
+    failed++;
+    console.log(`FAIL ${what}: ${JSON.stringify(got)} != ${JSON.stringify(want)}`);
+  }
+};
+const req = (path, headers = {}) => ({ method: 'GET', url: `http://127.0.0.1:1${path}`, headers: new Map(Object.entries(headers)) });
+
+let time = 0;
+const clients = new Clients(() => (time += 5));
+const end = clients.begin(req('/v1/models', { 'user-agent': 'x', 'x-session-name': 's' }), { address: '127.0.0.1', port: 9 });
+eq(clients.list().active.map(r => [r.path, r.peer, r.session]), [['/v1/models', '127.0.0.1:9', 's']], 'in flight');
+end(200);
+end(500);
+eq([clients.list().active.length, clients.list().recent.map(r => r.status)], [0, [200]], 'finished once');
+clients.begin(req('/inspect'))(200);
+eq(clients.list().recent.length, 1, 'own polls are not listed');
+for(let i = 0; i < 60; i++) clients.begin(req('/x'))(200);
+eq(clients.list().recent.length, 50, 'only the last ones are kept');
+
+const res = type => ({ status: 200, headers: new Map([['content-type', type]]) });
+const streamed = new Clients(),
+  r = req('/v1/chat/completions');
+await streamed.track(async () => res('text/event-stream'))(r);
+eq(streamed.list().active.map(x => x.streaming), [true], 'a stream stays listed');
+r.ended();
+eq([streamed.list().active.length, streamed.list().recent[0].status], [0, 200], 'until it ends');
+await streamed.track(async () => res('application/json'))(req('/a'));
+eq(streamed.list().active.length, 0, 'a plain reply ends at once');
+
+eq(['127.0.0.1:18123', 'localhost', 'evil.example:80', null].map(localHost), [true, true, false, false], 'host check');
+eq(tabRows([{ id: 'a', title: 't', url: 'u' }], new Map([['kimi', [{ targetId: 'a', busy: true }]]])), [{ target: 'a', title: 't', url: 'u', bridge: { site: 'kimi', session: null, busy: true, foreign: false } }], 'a tab of the bridge');
+eq(chatRows([{ site: 'kimi', url: 'https://www.kimi.com/chat/x' }])[0].title, null, 'a chat record');
+eq(CDP.list(), [], 'no connection');
+
+eq(await inspectRoute({}, req('/models'), '/models'), null, 'other paths pass');
+eq((await inspectRoute({}, req('/ui', { host: 'evil.example' }), '/ui')).status, 403, 'foreign host');
+const page = await inspectRoute({}, req('/ui', { host: 'localhost:1' }), '/ui');
+eq((await page.text()).includes('chat-bridge inspector'), true, 'the page');
+
+/* the page's script is valid JavaScript */
+const { PAGE } = await import('./inspect-page.js');
+new Function(PAGE.split('<script>')[1].split('</script>')[0]);
+
+console.log(failed ? `${failed} failed` : 'test-inspect: ok');
+if(failed) throw new Error('test-inspect');

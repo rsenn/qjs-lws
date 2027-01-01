@@ -21,6 +21,9 @@ use (profile `~/.chat-bridge-profile`): log in to the sites in it once.
     qjsm chat-bridge.js --id NAME send "prompt"      # type, submit, print the reply
     qjsm chat-bridge.js check [site...]    # selector self-test of the running bridge
 
+`http://127.0.0.1:8089/ui` shows what the running bridge is doing: client requests, CDP connections, browser
+tabs, conversations and sites ([doc/INSPECT.md](doc/INSPECT.md)).
+
 All commands and options: [doc/USAGE.md](doc/USAGE.md).
 
 The **model name selects the site**: a site name (`deepseek`, `qwen`, ...),
@@ -58,6 +61,7 @@ uses `Qwen3.8-Max` (the page itself starts with Qwen3.7-Plus); another one is
 | tabs, routing, limits | [`chat-bridge.js`](chat-bridge.js) `Bridge` |
 | tool call parsing | [`tool-calls.js`](tool-calls.js) `extractCalls()` |
 | sidebar: rename, delete, pin | [`chats.js`](chats.js) `Chats` |
+| the web inspector (`/ui`) | [`inspect.js`](inspect.js) `inspectRoute()`, [`inspect-page.js`](inspect-page.js), [`clients.js`](clients.js) |
 | the bridge's browser | [`browser.js`](browser.js) `ownBrowser()`, [`browsers.js`](browsers.js) `Browser` |
 | several logins | [`logins.js`](logins.js) `Logins.rotate()` |
 | tests against a fake site | [`test/run.sh`](test/run.sh), [`test/bind.sh`](test/bind.sh) |
@@ -74,6 +78,7 @@ uses `Qwen3.8-Max` (the page itself starts with Qwen3.7-Plus); another one is
 | [`doc/SPEC.md`](doc/SPEC.md) | HTTP endpoints, tool formats, attachments, routing, site table |
 | [`doc/PROVIDERS.md`](doc/PROVIDERS.md) | what each site can do, quirks, billing |
 | [`doc/HARNESS.md`](doc/HARNESS.md) | how ollama-repl reads the bridge like a gateway |
+| [`doc/INSPECT.md`](doc/INSPECT.md) | the web inspector |
 | [`doc/PLANNER.md`](doc/PLANNER.md) | the contract of the phalanx web planner |
 | [`doc/DEEPSEEK-TOOLCALL.md`](doc/DEEPSEEK-TOOLCALL.md) | DeepSeek's tool-call markup |
 | [TODO.md](TODO.md), [BUGS](BUGS), [ChangeLog](ChangeLog) | open work, known bugs, history |

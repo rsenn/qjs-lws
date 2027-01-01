@@ -1,5 +1,13 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* clients.js, inspect.js, inspect-page.js: New. A read-only web page at
+	/ui shows requests, CDP connections, tabs, conversations and sites, from
+	the snapshot at /inspect (doc/INSPECT.md).
+	* cdp.js (CDP.list): New.
+	* chat-bridge.js (main, completions): Wire them in.
+	* test-inspect.js, test/inspect.sh: New.
+	* README.md, INDEX.md: Name them.
+
 	* chat-bridge.js, items.js, watch.js: itemsFile, loadItems, item and
 	addItems move to items.js, journalFile and withJournal to watch.js.
 	* test-store.js: Test them.

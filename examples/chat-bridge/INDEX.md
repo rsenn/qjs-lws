@@ -13,6 +13,7 @@ Jump targets in chat-bridge.js, sites.js, store.js, chat.js, cdp.js and errors.j
 - tab pool, routing, /v1/models: `class Bridge`, `route()`, `models()`
 - /v1/conversations: `conversations()`
 - chat completions: `completions()`
+- web inspector (GET /ui, /inspect): inspect.js `inspectRoute()`, inspect-page.js `PAGE`, clients.js `class Clients`, cdp.js `CDP.list()`; doc/INSPECT.md
 - HTTP routes, commands, options: `main()`, `parseArgs()`
 
 Task -> files:
@@ -38,12 +39,12 @@ Task -> files:
 - known defects, open work: BUGS, TODO.md
 
 Files:
-chat-bridge.js 2353 - CLI, HTTP endpoint, tabs
+chat-bridge.js 2361 - CLI, HTTP endpoint, tabs
 sites.js 77 - site table, model name to site, test-sites.js
 store.js 70 - files of the bridge, chat records, test-store.js
 clock.js 12 - the time, --clock
 chat.js 604 - one tab: what is typed, read and clicked in the page
-cdp.js 64 - DevTools connection over a WebSocket
+cdp.js 90 - DevTools connection over a WebSocket
 errors.js 88 - bridge and site failures, their HTTP shape
 tool-calls.js 355 - tool preamble; tool calls and file blocks out of reply text
 chats.js 287 - sidebar actions of a site
@@ -72,6 +73,10 @@ chat-name.js 25 - designator of a chat in the sidebar
 tabs.js 84 - which tab has which session\'s chat
 restart.js 32 - restart in place (restart command)
 instance.js 60 - the bridge that already runs: build time, port, requests
+clients.js 55 - requests in flight and finished, test-inspect.js
+inspect.js 55 - inspector snapshot and routes
+inspect-page.js 83 - the inspector page
+test/inspect.sh - the inspector on a running bridge
 test/instance.sh - second serve, older one restarted, commands through it
 test/run.sh 82 - main test: bridge, fake site, headless Chrome
 test/probe.js 329 - the checks run.sh makes against the bridge

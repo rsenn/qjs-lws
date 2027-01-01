@@ -68,6 +68,8 @@ import * as journal from './watch.js';
 import { journalFile, withJournal } from './watch.js';
 import { setLog, log } from './log.js';
 import { httpLogged, logChunk } from './http-log.js';
+import { Clients } from './clients.js';
+import { inspectRoute } from './inspect.js';
 import { restart } from './restart.js';
 import { buildTime, saveServe, savedPort, call, running, sameBrowser } from './instance.js';
 import { setTimeout, signal, SIGINT, SIGTERM, SIGUSR1, mkdir, remove, rename } from 'os';
@@ -1852,6 +1854,7 @@ function completions(bridge) {
               if(bound) await record(text, null);
               await abandon();
               release();
+              req.ended?.();
               try {
                 c.close();
               } catch(e) {}
@@ -1896,6 +1899,7 @@ function completions(bridge) {
             emit(`data: ${JSON.stringify(failure(e, { chat, ref }).body)}\n\n`);
           }
           release();
+          req.ended?.();
           try {
             c.close();
           } catch(e) {}
@@ -2169,6 +2173,8 @@ async function main() {
     log('tab', 'start', { version: o.attach ? (await bridge.browserJson('/json/version').catch(() => null))?.Browser : undefined, port: o.port, profile: o.attach ? undefined : o.profile });
 
     let server;
+    const clients = new Clients();
+    const inspect = { bridge, clients, info: () => ({ source: 'chat-bridge', pid: ownPid(), port: server.port, build: BUILD, started, restarting, pending }) };
     /* finishes the replies in flight and replaces the process */
     const again = async () => {
       if(restarting) return;
@@ -2193,9 +2199,11 @@ async function main() {
       server = serve({
         hostname: '127.0.0.1',
         port: o.listen,
-        fetch: httpLogged(async req => {
+        fetch: clients.track(httpLogged(async req => {
           const url = new URL(req.url);
           const path = url.pathname.replace(/^\/v1/, '');
+          const page = await inspectRoute(inspect, req, path);
+          if(page) return page;
           if(path == '/browser' && req.method == 'POST') return browserRoute(bridge.browser(), req);
           if(path == '/models') return json({ object: 'list', data: [...bridge.models(), ...images.models] });
           if(path == '/chats') return listChats(bridge, url.searchParams.get('model'));
@@ -2243,7 +2251,7 @@ async function main() {
             return json({ object: 'check', source: 'chat-bridge', results });
           }
           return json({ error: { message: 'not found' } }, 404);
-        }),
+        }), req => server.requestIP(req)),
       });
     } catch(e) {
       throw new Error(e.code == 'EADDRINUSE' ? `${e.message} (another chat-bridge running? pick another port with --listen)` : e.message);

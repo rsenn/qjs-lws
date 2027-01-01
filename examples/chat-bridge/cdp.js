@@ -7,6 +7,7 @@ import { TextDecoder } from 'textcode';
 import { block, log, verbose } from './log.js';
 
 export class CDP {
+  static #open = new Set();
   #id = 0;
   #pending = new Map();
   #writer;
@@ -21,6 +22,8 @@ export class CDP {
     this.#target = wsUrl.split('/').pop(); /* the target id of a tab */
     const { readable, writable } = await new WebSocketStream(wsUrl).opened;
     this.#writer = writable.getWriter();
+    this.opened = Date.now();
+    CDP.#open.add(this);
     this.#read(readable);
   }
 
@@ -52,6 +55,12 @@ export class CDP {
     for(const p of this.#pending.values()) p.reject(unreachable('the connection dropped'));
     if(pending) this.#log('drop', { pending });
     this.closed = true;
+    CDP.#open.delete(this);
+  }
+
+  /* the open connections, for the inspector (doc/INSPECT.md) */
+  static list() {
+    return [...CDP.#open].map(c => ({ target: c.#target, age: Date.now() - c.opened, sent: c.#id, pending: c.#pending.size }));
   }
 
   close() {
