@@ -64,3 +64,9 @@
   browser fails the check that the browser keeps only a blank tab; the group passed on its own rerun.
 
     bash test/bind.sh
+
+- unreachable-message-doubled (errors.js:64): the 503 for a closed debugging connection reads "nothing answers on the browser's
+  debugging port (nothing answers on the browser's debugging port (the connection is closed))". Seen once on 2027-01-01 in a
+  test bridge right after it was restarted on the same browser.
+
+      not reproducible in plain js without closing a tab's devtools connection

@@ -166,6 +166,25 @@ The Playground of a FreeLLMAPI running on this machine; the dashboard login of t
 - **console.groq.com/playground**: API playground behind a login, not a chat.
 - **mistral.ai/products/vibe**: a product page for a coding CLI.
 
+### grok and chatgpt, logged in (2027-01-01)
+
+Decision: both are driven with the login of the bridge's profile, on free
+plans (`billing: 'free'`). grok is new and stays out of auto routing
+(`auto: false`) until it has passed the tool-call and coding tests. A
+capability is set to true only after it was seen to work.
+
+Seen through a second bridge on the logged-in profile:
+
+- grok: plain prompts, a follow-up turn in the same chat, and a tool call with
+  its result round in the json format; the xml format gave a wrong call.
+  `busy` is `[data-testid="composer-stop"]`. The user bubble holds a hidden
+  "You" heading, so `user` is its `[data-bubble-text]` part.
+- chatgpt: plain prompts and a follow-up turn. It declines the emulated tools
+  in both formats ("not an available tool"), so `tools` stays false. `busy` is
+  the composer's Stop button, found by its English label.
+- not tried: attachments, rename, delete, model choice, the coding task, quota
+  notices.
+
 ## Billing: can the bridge cost money?
 
 Looked at read-only on 2026-11-04 (nothing clicked or entered).

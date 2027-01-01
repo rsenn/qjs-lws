@@ -1,5 +1,11 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* sites.js (SITES): Add grok, out of auto routing until it passed the
+	coding task. Give chatgpt a busy marker, so a running reply is seen.
+	* test-sites.js: Test both entries.
+	* chat-bridge.js (usage text): Name grok.
+	* doc/PROVIDERS.md, TODO.md: What was seen to work on both.
+
 	* chat.js (Chat.#watch): New. Resolve at the next change of the page.
 	(Chat.#reply): Look at the reply on each change, 60 to 400 ms apart,
 	instead of every 400 ms; read the whole page for refusals at most

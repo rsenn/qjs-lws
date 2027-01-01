@@ -10,7 +10,7 @@
  *        CHAT is --id NAME or --url URL
  *        qjsm chat-bridge.js list                       list page tabs
  *
- * Options: --site NAME (deepseek|qwen|gemini|kimi|chatgpt|duck|deepai|openrouter|mistral|freellm, the site of --id)
+ * Options: --site NAME (deepseek|qwen|gemini|kimi|chatgpt|grok|duck|deepai|openrouter|mistral|freellm, the site of --id)
  *   --profile DIR (the bridge's own browser, ~/.chat-bridge-profile, or
  *   CHAT_BRIDGE_PROFILE)  --port N (its CDP port if it has to be started, 9222,
  *   or the next free one)  --attach (use the browser on --host:--port as it
@@ -1938,7 +1938,7 @@ Options:
                     (with --site, also a chat the bridge has no record of)
   --url URL          send/read/eval: the chat by its address
   --site NAME        send/read/eval: the site of --id; serve routes by model name
-                    (deepseek|gemini|qwen|kimi|chatgpt|duck|deepai|openrouter|mistral)
+                    (deepseek|gemini|qwen|kimi|chatgpt|grok|duck|deepai|openrouter|mistral)
   --profile DIR      the bridge's own browser profile (default ~/.chat-bridge-profile, or CHAT_BRIDGE_PROFILE)
   --also-profile DIR a profile with another login, taken when this one is out of quota (repeatable)
   --headless         browser: start it without a window

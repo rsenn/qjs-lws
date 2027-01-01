@@ -51,6 +51,12 @@ Later, not pure moves, each on its own:
 - [ ] bridge.js stays big: routing and reporting (`route`, `models`, `usage`, `providers`, `forecast`, `check`,
   about 220 lines) could become routing.js with functions that take the bridge.
 
+## grok and chatgpt follow-ups (2027-01-01, not asked for yet)
+
+- [ ] grok: coding task (PROVIDERS.md "How it was tested"), then decide `auto`.
+- [ ] grok: attachments, rename and delete menus, model picker (`#model-select-trigger`).
+- [ ] chatgpt (now logged in): rename and delete menus, attachments.
+
 ## Per-site gaps (2026-12-30, the user: do all four steps)
 
 Rules: live checks only on chats made for the test; never delete or rename a chat of the user. Each site's
