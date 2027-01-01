@@ -1,5 +1,14 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat.js (Chat.#watch): New. Resolve at the next change of the page.
+	(Chat.#reply): Look at the reply on each change, 60 to 400 ms apart,
+	instead of every 400 ms; read the whole page for refusals at most
+	every 400 ms. (Chat.#ask): Press Enter 50 ms after typing instead of
+	300, and look for the emptied box after 20 ms, backing off.
+	* chat-bridge.js (completions): Ask a streamed chat for its address
+	only, not for its whole text, before the response starts.
+	* test-latency.js: New.
+
 	* scrollback.js (olderTurns): A site that keeps its elements adds the
 	older history it loads to them: leave that out and stop once the turns
 	loaded at the start have their text. Gemini was scrolled through the

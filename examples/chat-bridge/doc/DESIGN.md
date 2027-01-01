@@ -529,3 +529,14 @@ whatever chat happened to be first.
   the text once seen stays with its element. A turn never seen with text is left out and the history is marked
   incomplete. Joining windows by their text duplicated the chat there.
 - "Too many people" (kimi) is a `rate_limit` of 60 s, not 900: the site is crowded, the account is not used up.
+
+## Latency (decided 2027-01-01)
+
+A prompt is submitted, and reply text is sent on, as soon as possible. No fixed wait sits on either
+path where the page can be watched or asked instead.
+
+- Enter follows the typing after 50 ms, for the page's own input handlers.
+- The reply is read when the page changes (a MutationObserver), at most every 60 ms. A read every 400 ms
+  remains as the fallback. The page runs no timer for this: a hidden tab throttles them.
+- The end of a reply is still `idle` seconds without a change (default 2.5). Shortening it needs a
+  reliable end mark per site (open).

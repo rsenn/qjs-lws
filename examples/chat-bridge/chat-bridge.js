@@ -1747,7 +1747,7 @@ function completions(bridge) {
       release();
       return json({ error: { message: 'the client closed the request' } }, 499);
     }
-    if(bound) ref = chatRef(ACTIVE[name], (await chat.pageState()).href) ?? ref;
+    if(bound) ref = chatRef(ACTIVE[name], await chat.cdp.eval('location.href').catch(() => '')) ?? ref;
     /* leaving this generator early (a cut, a cancel) must finish gen too, or the tab's queue never frees */
     const replies = (async function* () {
       try {

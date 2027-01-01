@@ -87,6 +87,20 @@ Fixed and tested against mocks that day, not seen on the real site yet.
 
 ## Open threads (2026-12-28)
 
+- [ ] IN PROGRESS: round trip time (2027-01-01, requested by phalanx-2; doc/DESIGN.md "Latency"). chat.js
+  and test-latency.js are done. Open: commit, install, measure on live gemini, reply to phalanx-2. Then look
+  at an end mark for gemini, whose reply ends only after --idle 2.5 s without a change (it has no `busy`).
+- [ ] next (2027-01-01, reported by phalanx-y): a qwen limit on one model blocks the whole site. cooldowns and
+  the login block (state.json) carry no model, Bridge.cooling() is keyed by site. Keep it per model when the
+  notice names one, let a continued chat on another model through, pick an unlimited model for a new chat.
+  Also reported, not verified: served twice during a cooldown after the signed-in account changed; a prompt
+  shown truncated at 10240 of 16249 characters (request 271).
+  phalanx-y later: no manual account switch is known. /v1/limits showed smol chen (000a264c) 06:50, enki lo
+  (c7ef6356) 12:49, smol chen 13:54, enki lo 14:00:14, smol chen 14:01:40, all in one profile: check whether
+  the login probe reads a stale account from another tab.
+- [ ] after it (2027-01-01, Roman via phalanx-2): keep quota and cooldown state per browser profile, each
+  profile has its own login. A limit under one profile must not block or count against another. Record the
+  decision in doc/PLANNER.md "Rotating logins" before implementing; one design with the per model item above.
 - [x] web inspector (2027-01-01, doc/INSPECT.md).
 - [x] quota per login of a site (doc/PLANNER.md "Logins", logins.js; 2026-12-30, requested by phalanx). Left:
   probes for other sites than qwen (gemini still goes by `/u/N`), a limit that names one model blocks the whole

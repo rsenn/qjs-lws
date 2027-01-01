@@ -73,6 +73,7 @@ export class Chat {
   phase = 'send'; /* where the current ask() is */
   boundUrl = null; /* the chat a client named, while the tab holds it */
   #tail = Promise.resolve();
+  #change = null; /* the pending #watch() of the page */
 
   constructor(site, cdp, opts) {
     this.site = site;
@@ -594,7 +595,8 @@ export class Chat {
         if((e.value ?? e.innerText).trim()) return false; e.focus(); return true; })()`);
       if(!free) throw inputBusy();
       await this.cdp.send('Input.insertText', { text: prompt });
-      await sleep(300);
+      /* the page's own handlers run before Enter arrives */
+      await sleep(50);
       typed = await this.inputText();
       let left = typed;
       /* Enter, repeated until the input has emptied = the page took it */
@@ -614,8 +616,9 @@ export class Chat {
         }
         for(const type of ['keyDown', 'keyUp'])
           await this.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type == 'keyDown' ? '\r' : undefined });
-        for(let i = 0; i < 10; i++) {
-          await sleep(300);
+        /* 3 s in all, looked at often at first: the reply is read only after this */
+        for(let ms = 20, waited = 0; waited < 3000; waited += ms, ms = Math.min(300, ms * 2)) {
+          await sleep(ms);
           if(await this.inputEmpty()) break;
         }
         /* Enter again only while the box holds what was typed: anything else there is a person's */
@@ -640,6 +643,17 @@ export class Chat {
     yield* this.#reply(before, start, prompt, o, asked);
   }
 
+  /* resolves at the next change of the page's text or elements. a timer in the page would be throttled in a
+     hidden tab, so the caller bounds the wait. one is pending at a time */
+  #watch() {
+    return (this.#change ??= this.cdp
+      .eval(`new Promise(done => { (window.__cbWake ??= []).push(done);
+        (window.__cbWatch ??= new MutationObserver(() => window.__cbWake.splice(0).forEach(f => f(true))))
+          .observe(document, { childList: true, subtree: true, characterData: true }); })`)
+      .catch(() => sleep(400)) /* navigating */
+      .finally(() => (this.#change = null)));
+  }
+
   /* the reply that follows `before` = { count, text }, as it grows */
   async *#reply(before, start, prompt, o, asked = null) {
     const seen = new Set(start.lines);
@@ -655,17 +669,25 @@ export class Chat {
     /* an emptied box is no proof of a send: the message must show up, or the reply begin */
     let echo = asked && Date.now() + (this.site.echoWait ?? 30) * 1000;
     let last = null, changed = Date.now();
+    let woke, look = 0; /* the first look does not wait for a change */
     while(Date.now() < deadline) {
-      await sleep(400);
+      /* the next look as soon as the page changes: at least 60 ms apart, at most 400 ms */
+      await sleep(60);
+      await Promise.race([woke, sleep(340)]);
+      woke = this.#watch(); /* before the read, so no change falls between them */
       if(this.stopped) return log('reply', 'interrupted', { target: this.targetId });
       const cur = await this.readReply();
       if(this.cdp.closed) throw unreachable('the connection dropped');
       /* a reopened page may still be loading its older replies */
       if(!cur.text || (o.resume && cur.count < before.count) || (cur.count <= before.count && cur.text == before.text)) {
-        const why = this.refusal(await this.pageState(), seen, prompt, startPath);
-        if(why) {
-          if(why.kind == 'not_accepted') this.sent = false;
-          throw why;
+        /* the whole page's text, not on every change */
+        if(Date.now() >= look) {
+          look = Date.now() + 400;
+          const why = this.refusal(await this.pageState(), seen, prompt, startPath);
+          if(why) {
+            if(why.kind == 'not_accepted') this.sent = false;
+            throw why;
+          }
         }
         if(echo && !cur.busy && Date.now() >= echo) {
           const now = await this.lastUser();
@@ -692,7 +714,7 @@ export class Chat {
         last = cur.text;
         changed = Date.now();
         yield last;
-      } else if(last && !cur.busy && Date.now() - changed >= idle * 1000)
+      } else if(last && !cur.busy && Math.min(Date.now(), deadline) - changed >= idle * 1000) /* idle within the timeout */
         return (this.complete = true), (this.switched = switched(start.lines, (await this.pageState()).lines, prompt, last)), log('reply', 'done', { target: this.targetId, chars: last.length, ms: Date.now() - deadline + timeout * 1000 });
     }
     log('reply', last === null ? 'timeout' : 'truncated', { target: this.targetId, chars: last?.length, seconds: timeout });
