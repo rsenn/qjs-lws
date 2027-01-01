@@ -1,6 +1,6 @@
 /* Unit tests of the per-login quota state. Usage: qjsm test-logins.js */
 import { parseReset } from './chat.js';
-import { Logins, block, blockOf, judge, list, loginId, pick, seen } from './logins.js';
+import { Logins, block, blockModel, blockOf, chooseModel, judge, list, loginId, modelOf, pick, seen } from './logins.js';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -29,6 +29,18 @@ eq('list', list(s, 'q', 2000), [
   { login: 'b', name: 'second', profile: null, current: true, limited: false, reset_at: null },
 ]);
 eq('nothing known', list(s, 'other', 0), []);
+
+eq('a notice names its model', modelOf("You've reached the limit for Qwen3.8-Max. Quota resets: Jan 2"), 'Qwen3.8-Max');
+eq('a notice without one', [modelOf('limit for today. Try later'), modelOf('usage limit reached')], [null, null]);
+const ms = {};
+const models = { default: 'A1', fallback: ['B2'] };
+blockModel(ms, 'q', 'a', 'A1', { until: 50, message: 'm' }, 0);
+eq('new chat falls back, a named model does not', [chooseModel(ms, 'q', 'a', models, null, 10).model, !!chooseModel(ms, 'q', 'a', models, 'A1', 10).block], ['B2', true]);
+eq('another model and login are free', [chooseModel(ms, 'q', 'a', models, 'B2', 10).model, chooseModel(ms, 'q', 'b', models, null, 10).model], ['B2', null]);
+blockModel(ms, 'q', 'a', 'B2', { until: 50, message: 'm' }, 0);
+eq('all models used up', !!chooseModel(ms, 'q', 'a', models, null, 10).block, true);
+eq('the model block ends', chooseModel(ms, 'q', 'a', models, null, 51).model, null);
+eq('the login itself is not blocked', blockOf(ms, 'q', 'a', 10), null);
 
 const until = m => p => m[p] ?? 0;
 eq('a free profile is kept', pick(['1', '2'], '1', until({})), '1');

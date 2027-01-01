@@ -762,7 +762,7 @@ class Bridge {
   /* true if only the login of `chat` is out: the next request takes the other one */
   refused(name, err, chat = null) {
     /* another /u/N of the same profile is free: the profile is not used up */
-    if(!(err.kind == 'rate_limit' && chat?.spare)) this.logins.refused(name, err, chat?.login);
+    if(!(err.kind == 'rate_limit' && chat?.spare) && this.logins.refused(name, err, chat?.login)) return true; /* one model's limit */
     /* another profile has quota: no cooldown, the request is tried there */
     if(err.kind == 'rate_limit' && chat?.login && this.logins.spare(name, this.browsers.map(b => b.profile), chat.browser.profile)) {
       this.stats.limited(name, err.retry);
@@ -1493,6 +1493,8 @@ function completions(bridge) {
         const own = await bridge.lock(`${name} session ${session}`);
         unlock = own;
         last = named ? null : loadChats().filter(c => c.site == name && c.id == session && c.url).pop();
+        /* its chat is in the profile of the login that made it; used up, the session starts over elsewhere */
+        if(last) await bridge.logins.follow(name, last.login, bridge);
         bound = last ? { url: last.url, ref: last.url, conv: convId(last) } : { fresh: true, url: null };
         if(last) {
           ref = chatRef(ACTIVE[name], last.url);
@@ -1576,7 +1578,10 @@ function completions(bridge) {
       const send = !resume && attachmentParts(plan.sent).length ? files.slice(files.length - attachmentParts(plan.sent).length) : [];
       const lacks = force ? [] : missingCapabilities(send, ACTIVE[name]?.capabilities);
       if(lacks.length) throw new BridgeError('attachments_not_supported', `${name} is not marked as taking these attachments (capabilities: ${lacks.join(', ')})`);
-      if(plan.fresh) await chat.newChat(pick);
+      if(plan.fresh) {
+        await chat.newChat(bridge.logins.choose(name, chat.login, pick));
+        chat.model = pick; /* the model asked for, not the one fallen back to */
+      } else if(!resume) await bridge.logins.check(name, chat.login, chat.cdp);
       const blocks = !!ACTIVE[name]?.fileBlocks;
       const body = tools ? plan.prompt + TOOL_REMINDER(format, blocks ? tools : null) : plan.prompt;
       full = plan.fresh && tools ? `${toolPreamble(tools, format, blocks)}\n\n${body}` : body;

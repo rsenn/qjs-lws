@@ -37,6 +37,32 @@ export function blockOf(state, site, id, now) {
   return b && b.until > now ? b : null;
 }
 
+/* the model a quota notice names ("limit for Qwen3.8-Max."), else null: a model name has a digit */
+export function modelOf(message) {
+  return /\blimit for (\S*\d\S*?)\.?(?=\s|$)/i.exec(message ?? '')?.[1] ?? null;
+}
+
+/* `model` is out of quota for the login `id` of `site` until `until` */
+export function blockModel(state, site, id, model, { until, message }, now) {
+  const s = of(state, site);
+  const login = (s.seen[id ?? '-'] ??= { name: null, seen: now, block: null });
+  (login.models ??= {})[model] = { until, message };
+}
+
+export function modelBlockOf(state, site, id, model, now) {
+  const b = state[site]?.seen[id ?? '-']?.models?.[model];
+  return b && b.until > now ? b : null;
+}
+
+/* the model of a new chat: `pick` if the request named one, else the site's `default`, else the first of its
+   `fallback` that is free. { model } (null: leave it to the default) or { block } when none may be used */
+export function chooseModel(state, site, id, { default: def, fallback = [] }, pick, now) {
+  const block = modelBlockOf(state, site, id, pick ?? def, now);
+  if(!block) return { model: pick };
+  const other = !pick && fallback.find(m => !modelBlockOf(state, site, id, m, now));
+  return other ? { model: other } : { block };
+}
+
 /* what the login `id`, now signed in, makes of the site's cooldown ({ until, kind, login } or null):
    { block } it is out of quota itself, { drop: true } the cooldown was another login's, null leave it */
 export function judge(state, site, id, cooldown, now) {
@@ -52,7 +78,8 @@ export function list(state, site, now) {
   return Object.entries(s?.seen ?? {}).map(([id, l]) => {
     const b = blockOf(state, site, id, now);
     const profile = Object.keys(s.profiles ?? {}).find(p => s.profiles[p] == id) ?? null;
-    return { login: id, name: l.name, profile, current: id == s.current, limited: !!b, reset_at: b ? Math.floor(b.until / 1000) : null };
+    const models = Object.keys(l.models ?? {}).filter(m => modelBlockOf(state, site, id, m, now));
+    return { login: id, name: l.name, profile, current: id == s.current, limited: !!b, reset_at: b ? Math.floor(b.until / 1000) : null, ...(models.length ? { limited_models: models } : {}) };
   });
 }
 
@@ -105,7 +132,10 @@ export class Logins {
     const out = this.out.get(`${site} ${profile}`);
     if(out > this.clock()) return Infinity;
     const id = this.state[site]?.profiles?.[profile];
-    return (id && blockOf(this.state, site, id, this.clock())?.until) || 0;
+    if(!id) return 0;
+    const def = this.sites[site]?.pick?.default;
+    const block = blockOf(this.state, site, id, this.clock()) ?? (def && modelBlockOf(this.state, site, id, def, this.clock()));
+    return block?.until ?? 0;
   }
 
   /* whether another profile than the one `site` is in has quota */
@@ -130,11 +160,46 @@ export class Logins {
     if(e.kind == 'rate_limit' && id) e.login = id;
   }
 
+  /* true for a limit of one model: the site stays open, another model or profile may serve the request */
   refused(site, e, id) {
-    if(e.kind != 'rate_limit' || !id) return;
+    if(e.kind != 'rate_limit') return false;
+    const model = this.sites[site]?.pick?.default && modelOf(e.message);
+    if(model) {
+      if(id) e.login = id;
+      blockModel(this.state, site, id, model, { until: this.clock() + (e.retry ?? 900) * 1000, message: e.message }, this.clock());
+      log('route', 'model_limit', { site, model, retry: e.retry });
+      this.stats.save();
+      return true;
+    }
+    if(!id) return false;
     this.mark(e, id);
     block(this.state, site, id, { until: this.clock() + (e.retry ?? 900) * 1000, message: e.message }, this.clock());
     this.stats.save();
+    return false;
+  }
+
+  /* the 429 of a model's block */
+  refusal(block, login) {
+    const e = new SiteRefusal('rate_limit', block.message, (block.until - this.clock()) / 1000);
+    return Object.assign(e, { login, reset_at: Math.floor(block.until / 1000) });
+  }
+
+  /* the model a new chat is started with (null: the site's default) */
+  choose(site, id, pick = null) {
+    const models = this.sites[site]?.pick;
+    if(!models?.default) return pick;
+    const { model, block } = chooseModel(this.state, site, id, models, pick, this.clock());
+    if(block) throw this.refusal(block, id);
+    return model;
+  }
+
+  /* refuses a continued chat whose page shows a model that is out of quota, before anything is typed */
+  async check(site, id, cdp) {
+    const open = this.sites[site]?.pick?.default && this.sites[site].pick.open;
+    if(!open) return;
+    const shown = await cdp.eval(`document.querySelector(${JSON.stringify(open)})?.innerText.trim() ?? ''`).catch(() => '');
+    const block = shown && modelBlockOf(this.state, site, id, shown.split('\n')[0].trim(), this.clock());
+    if(block) throw this.refusal(block, id);
   }
 
   /* the login in a tab of the site, null without one; `open`: starts the browser and a tab if need be */
@@ -209,7 +274,13 @@ export class Logins {
     const blocked = list(this.state, site, this.clock()).some(l => l.limited);
     if(!always && !blocked && !bridge.cooldown.has(site)) return;
     const id = await this.probe(site, bridge).catch(() => null);
-    const c = bridge.cooling(site);
+    let c = bridge.cooling(site);
+    /* a site cooldown kept from before limits were per model: it becomes the model's */
+    if(c && this.refused(site, { kind: c.err.kind, message: c.err.message, retry: (c.until - this.clock()) / 1000 }, c.err.login ?? id)) {
+      delete this.state[site].seen[c.err.login ?? id ?? '-']?.block;
+      bridge.uncool(site);
+      c = undefined;
+    }
     const verdict = judge(this.state, site, id, c && { kind: c.err.kind, login: c.err.login }, this.clock());
     if(verdict?.drop) bridge.uncool(site);
     else if(verdict?.block) bridge.cool(site, verdict.block, id);

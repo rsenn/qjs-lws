@@ -1,5 +1,16 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* logins.js (modelOf, blockModel, modelBlockOf, chooseModel,
+	Logins.choose, Logins.check): New. Keep a quota notice that names a
+	model as a limit of that model and login, not of the whole site.
+	(Logins.until): A login with a used up default model counts as used
+	up for rotation. (Logins.recheck): Turn a site cooldown kept from
+	before into the model's.
+	* sites.js (SITES): A new qwen chat falls back to Qwen3.7-Plus.
+	* chat-bridge.js (refused, completions): Use them.  Move to the
+	profile of a resumed session's chat, as for a named chat.
+	* test-logins.js, doc/PLANNER.md: Test and describe it.
+
 	* sites.js (SITES): Add grok, out of auto routing until it passed the
 	coding task. Give chatgpt a busy marker, so a running reply is seen.
 	* test-sites.js: Test both entries.

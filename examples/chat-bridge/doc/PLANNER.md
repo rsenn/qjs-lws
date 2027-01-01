@@ -186,7 +186,21 @@ A site can have several logins; a used up one must not close the site for the ot
   chat of another login fails with `chat_not_found`, unless rotating profiles can reach it ("Rotating logins")
 - the tabs stay at a limit that hit a known login, a tab is what shows the switch
 - open: gemini keeps its `/u/N` rule (DESIGN.md, "Two logins of one site"), other sites have no probe yet; a
-  limit that names one model blocks the login for all of them
+  limit that names one model is kept per model ("Limits of one model")
+
+## Limits of one model (decided 2027-01-01, logins.js)
+
+qwen's "You've reached the limit for Qwen3.8-Max" says nothing about the login's other models, so it must not
+close the site.
+
+- on a site with a default model (`pick.default`), a notice naming a model blocks that model for that login, not
+  the login, and sets no cooldown for the site
+- a new chat takes the default model; is that one limited, the first model of `pick.fallback` that is not
+- a model the request names is never replaced: limited, it is answered with 429
+- a continued chat keeps its model. Only if the page shows a limited one is it refused, before anything is typed
+- a resumed session moves to the profile of the login that made its chat, like a named chat, unless that login is
+  used up
+- rotating profiles prefers a login whose default model is free; only with none does a new chat fall back
 
 ## Rotating logins (decided 2026-12-30, browsers.js, rotate.js)
 

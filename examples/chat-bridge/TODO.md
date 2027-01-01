@@ -96,14 +96,15 @@ Fixed and tested against mocks that day, not seen on the real site yet.
 - [ ] IN PROGRESS: round trip time (2027-01-01, requested by phalanx-2; doc/DESIGN.md "Latency"). chat.js
   and test-latency.js are done. Open: commit, install, measure on live gemini, reply to phalanx-2. Then look
   at an end mark for gemini, whose reply ends only after --idle 2.5 s without a change (it has no `busy`).
-- [ ] next (2027-01-01, reported by phalanx-y): a qwen limit on one model blocks the whole site. cooldowns and
-  the login block (state.json) carry no model, Bridge.cooling() is keyed by site. Keep it per model when the
-  notice names one, let a continued chat on another model through, pick an unlimited model for a new chat.
-  Also reported, not verified: served twice during a cooldown after the signed-in account changed; a prompt
-  shown truncated at 10240 of 16249 characters (request 271).
-  phalanx-y later: no manual account switch is known. /v1/limits showed smol chen (000a264c) 06:50, enki lo
-  (c7ef6356) 12:49, smol chen 13:54, enki lo 14:00:14, smol chen 14:01:40, all in one profile: check whether
-  the login probe reads a stale account from another tab.
+- [x] a qwen limit on one model blocks the whole site (2027-01-01): now per model (doc/PLANNER.md "Limits of one
+  model"). Not yet seen live.
+- [ ] next (2027-01-01, Roman): chats across the three browser profiles (`~/.chat-bridge-profile`, `-2`, `-3`;
+  ports 9223-9225). Built: a chat with a recorded login moves the site to that login's profile; a new chat takes a
+  profile with quota. Open: (1) a chat without a record (URL typed by a person, login unknown) is only looked for
+  in the current profile, it should be tried in each before `chat_not_found`; (2) `/v1/chats` and `chat="TITLE"`
+  see one browser only; (3) `~/.chat-bridge-profile` still holds three Chrome profiles with three logins, so its
+  tabs change login: keep one account there (the user's action) and sign in to -2 and -3; (4) sessions with chats in
+  different profiles make the site move back and forth, each move closing its tabs. Rotation never ran live.
 - [ ] after it (2027-01-01, Roman via phalanx-2): keep quota and cooldown state per browser profile, each
   profile has its own login. A limit under one profile must not block or count against another. Record the
   decision in doc/PLANNER.md "Rotating logins" before implementing; one design with the per model item above.
