@@ -12,7 +12,12 @@ A small read-only web page on the bridge's own port to see what the bridge is do
   not yet loaded sidebar gives no chats, it is not opened or scrolled.
 - Three scroll panes show the log events as they happen: CDP commands and replies (`cdp`), the traffic with the
   OpenAI clients (`http`), and everything else. The page asks `GET /inspect/log?after=N` every second. A pane
-  follows its end unless it was scrolled up.
+  always jumps to its end when events arrive, also when it was scrolled up.
+- The CDP pane is for reading, not for the protocol: one line per command with time, site of the tab, what it does
+  (`scroll`, `click`, `type`, `key`, `nav`, `read`) and, once it arrives, its reply. A click on a line shows the
+  parameters and the reply. Scrolls are marked in colour.
+- Loops show as a count, not as more lines: a command, or a cycle of up to 6 commands, that repeats with the same
+  parameters stays once, with the number of rounds and the latest time and reply.
 - The panes hold bodies, prompts included: that is their purpose, and the Host check below covers them. The
   bridge keeps the last 500 events of each pane in memory, an event cut after 4000 characters (`bridge.log` stays
   uncut).
@@ -45,7 +50,7 @@ A small read-only web page on the bridge's own port to see what the bridge is do
 
 ## Files
 
-inspect-log.js (the events of the panes), inspect.js (snapshot, routes), clients.js (the request list), inspect-page.js (the page).
+inspect-log.js (the events of the panes), cdp-view.js (a command as a line, the folding of loops), inspect.js (snapshot, routes), clients.js (the request list), inspect-page.js (the page).
 
 ## Open
 

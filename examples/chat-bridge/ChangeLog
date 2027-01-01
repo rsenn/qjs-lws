@@ -1,5 +1,12 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* cdp-view.js: New. inspect-log.js (LogPanes.event), log.js (log),
+	inspect-page.js (addCdp, paint): The CDP pane shows one line per
+	command with its reply and folds repeated commands and cycles into a
+	count, so loops of scrolls on a chat page show (doc/INSPECT.md).
+	* inspect-page.js (follow): A pane always jumps to its end.
+	* test-inspect.js: Test them.
+
 	* inspect-log.js: New. inspect.js, inspect-page.js: Three panes show the
 	log events live, DevTools traffic, client traffic and the rest, from
 	/inspect/log (doc/INSPECT.md).

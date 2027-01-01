@@ -4,6 +4,7 @@ import { chatRows, inspectRoute, isOpen, localHost, siteOf, tabRows } from './in
 import { CDP } from './cdp.js';
 import { Browser } from './browsers.js';
 import { LogPanes } from './inspect-log.js';
+import { cdpEntry, cdpSummary, cdpReply, foldRows } from './cdp-view.js';
 
 await 0; /* qjsm ends silently with status 0 on a throw before the first await */
 
@@ -67,6 +68,34 @@ logs.event('cdp', 'x'.repeat(5000));
 eq(logs.since(3).panes.cdp[0].length < 4050, true, 'a long one is cut');
 for(let i = 0; i < 600; i++) logs.event('route', 'r');
 eq(logs.since(0).panes.other.length, 500, 'only the last events stay');
+
+/* the lines of the CDP pane */
+const scroll = "(() => { const e = x; const at = e.scrollTop;\n e.scrollTop = false ? e.scrollHeight : Math.max(0, at + e.clientHeight * -0.5);\n return 1; })()";
+eq(cdpSummary('Runtime.evaluate', { expression: scroll }), { kind: 'scroll', what: 'chat by -0.5 screens' }, 'a scroll through the chat');
+eq(cdpSummary('Runtime.evaluate', { expression: '[...document.querySelectorAll("textarea.in")].find(e => e)' }), { kind: 'read', what: 'textarea.in' }, 'a read');
+eq(cdpSummary('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 1, y: 2, deltaY: -300 }), { kind: 'scroll', what: 'wheel -300 at 1,2' }, 'the wheel');
+eq(cdpReply({ result: { type: 'boolean', value: true } }), 'true', 'a value');
+const sent = cdpEntry('10:00:00.000', { event: '#7 > Page.navigate', fields: { target: 'T' }, payload: ['| {"url":"about:blank"}'] });
+eq([sent.id, sent.kind, sent.what], [7, 'nav', 'about:blank'], 'a command');
+const got = cdpEntry('10:00:00.001', { event: '#7 < err', fields: { target: 'T' }, payload: ['| {"message":"gone"}'] });
+eq([got.id, got.reply, got.failed], [7, 'gone', true], 'its reply');
+logs.event('cdp', '10:00:00.000 cdp x\n', { event: 'close', fields: { target: 'T' } });
+eq(logs.since(0).panes.cdp.at(-1).what, 'close', 'the pane takes entries');
+
+/* loops fold */
+const fold = keys => {
+  const rows = [];
+  for(const key of keys) {
+    rows.push({ key, n: 1, rep: 1 });
+    foldRows(rows);
+  }
+  return rows.map(r => `${r.key}${r.n}x${r.rep}`).join(' ');
+};
+eq(fold('aaaa'), 'a4x1', 'the same command');
+eq(fold('xabcabcabc'), 'x1x1 a1x3 b1x1 c1x1', 'a cycle');
+eq(fold('aabaabaab'), 'a2x3 b1x1', 'a cycle with a repeat inside');
+eq(fold('ababac'), 'a1x2 b1x1 a1x1 c1x1', 'a cycle that ends');
+eq(fold('abababbb'), 'a1x3 b1x1 b2x1', 'a repeat after a cycle');
 
 /* the page's script is valid JavaScript */
 const { PAGE } = await import('./inspect-page.js');

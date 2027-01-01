@@ -1,3 +1,5 @@
+import { foldRows } from './cdp-view.js';
+
 /** the page of the web inspector (doc/INSPECT.md). Everything from the snapshot goes in as textContent */
 export const PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><title>chat-bridge</title>
@@ -20,6 +22,17 @@ ul { list-style: none; margin: 0; padding-left: 1.8em; }
 #panes > section { flex: 1 1 28em; min-width: 0; }
 .log { height: 40vh; overflow: auto; resize: vertical; border: 1px solid #8884; padding: 0 .4em; font: 11px/1.35 ui-monospace, monospace; }
 .log > div { white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: 1px solid #8882; }
+#panes > section:first-child { flex-basis: 100%; }
+#log-cdp > div { cursor: pointer; border-left: 3px solid transparent; padding-left: 4px; }
+#log-cdp .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#log-cdp .line span { margin-right: 1ch; }
+#log-cdp .t, #log-cdp .tab, #log-cdp .reply { opacity: .6; }
+#log-cdp .kind { display: inline-block; min-width: 6ch; font-weight: 600; }
+#log-cdp .times { font-weight: 700; color: #d33; }
+#log-cdp > .loop { border-left-color: #d33; }
+#log-cdp > .scroll-kind { background: #f902; }
+#log-cdp > .failed { color: #d33; }
+#log-cdp pre { margin: 0 0 .3em; white-space: pre-wrap; overflow-wrap: anywhere; cursor: auto; }
 .turn { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3em 0; }
 button { font: inherit; background: none; border: none; color: inherit; cursor: pointer; padding: 0; }
 </style></head><body>
@@ -218,6 +231,58 @@ async function poll() {
 }
 poll();
 let seq = 0;
+${foldRows}
+/* the rows of the CDP pane, and those still waiting for their reply, by tab and command id */
+const rows = [],
+  waiting = new Map();
+const siteName = target => (last?.browsers ?? []).flatMap(b => b.tabs).find(t => t.target === target)?.site ?? String(target).slice(0, 4);
+function paint(r) {
+  const line = el('div'),
+    span = (cls, text) => {
+      const s = el('span', text);
+      s.className = cls;
+      line.append(s);
+    };
+  line.className = 'line';
+  span('t', r.time);
+  span('tab', siteName(r.target));
+  if(r.rep > 1 || r.n > 1) span('times', (r.n > 1 ? '\u00d7' + r.n : '') + (r.rep > 1 ? ' \u21bb' + r.rep : ''));
+  span('kind', r.kind);
+  span('what', r.what);
+  if(r.reply !== undefined) span('reply', '\u2192 ' + r.reply);
+  r.el.replaceChildren(line);
+  if(r.shown) r.el.append(el('pre', r.full + (r.replyFull ? '\\n\u2192 ' + r.replyFull : '')));
+  r.el.className = [r.kind === 'scroll' && 'scroll-kind', r.failed && 'failed', (r.period || r.n > 1) && 'loop'].filter(Boolean).join(' ');
+}
+function addCdp(box, e) {
+  const id = e.target + ' ' + e.id;
+  if(e.reply !== undefined) {
+    const r = waiting.get(id);
+    waiting.delete(id);
+    if(!r) return;
+    r.reply = e.reply;
+    r.replyFull = e.full;
+    r.failed = e.failed;
+    return paint(r);
+  }
+  const row = { ...e, n: 1, rep: 1, el: el('div') };
+  row.el.onclick = ev => {
+    if(ev.target.tagName === 'PRE') return;
+    row.shown = !row.shown;
+    paint(row);
+  };
+  if(e.id !== undefined) waiting.set(id, row);
+  box.append(row.el);
+  paint(row);
+  rows.push(row);
+  for(const [gone, kept] of foldRows(rows)) {
+    gone.el.remove();
+    for(const [k, v] of waiting) if(v === gone) waiting.set(k, kept);
+    Object.assign(kept, { time: gone.time, id: gone.id });
+    paint(kept);
+  }
+  while(rows.length > 500) rows.shift().el.remove();
+}
 async function follow() {
   try {
     const r = await fetch('inspect/log?after=' + seq);
@@ -227,12 +292,17 @@ async function follow() {
     const again = body.seq < seq;
     seq = body.seq;
     for(const [name, lines] of Object.entries(body.panes)) {
-      const box = document.getElementById('log-' + name),
-        atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 8;
-      if(again) box.replaceChildren();
-      for(const line of lines) box.append(el('div', line));
+      const box = document.getElementById('log-' + name);
+      if(again) {
+        box.replaceChildren();
+        if(name === 'cdp') rows.length = 0;
+      }
+      for(const line of lines) {
+        if(typeof line === 'string') box.append(el('div', line));
+        else addCdp(box, line);
+      }
       while(box.childElementCount > 500) box.firstElementChild.remove();
-      if(atEnd && lines.length) box.scrollTop = box.scrollHeight;
+      if(lines.length) box.scrollTop = box.scrollHeight;
     }
   } catch(e) {}
   setTimeout(follow, 1000);

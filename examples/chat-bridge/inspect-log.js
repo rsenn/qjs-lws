@@ -1,5 +1,6 @@
 /** the log events behind the three panes of the inspector, doc/INSPECT.md */
 import { setTap } from './log.js';
+import { cdpEntry } from './cdp-view.js';
 
 const KEEP = 500,
   CUT = 4000,
@@ -14,10 +15,16 @@ export class LogPanes {
     this.clock = clock;
   }
 
-  event(category, line) {
+  /* an entry of the cdp pane is an object (cdp-view.js) when `parts` of the event are given, else the line */
+  event(category, line, parts) {
     const list = this.#panes[category] ?? this.#panes.other,
-      text = line.trimEnd();
-    list.push({ seq: ++this.#seq, text: text.length > CUT ? `${text.slice(0, CUT)} ... (${text.length} characters)` : text });
+      cut = t => (t.length > CUT ? `${t.slice(0, CUT)} ... (${t.length} characters)` : t);
+    let entry = cut(line.trimEnd());
+    if(category == 'cdp' && parts) {
+      const e = cdpEntry(line.slice(0, 12), parts);
+      entry = { ...e, full: cut(e.full) };
+    }
+    list.push({ seq: ++this.#seq, entry });
     if(list.length > KEEP) list.shift();
   }
 
@@ -30,7 +37,7 @@ export class LogPanes {
   since(after = 0) {
     this.#asked = this.clock();
     const from = after > this.#seq ? 0 : after;
-    return { seq: this.#seq, panes: Object.fromEntries(Object.entries(this.#panes).map(([k, v]) => [k, v.filter(e => e.seq > from).map(e => e.text)])) };
+    return { seq: this.#seq, panes: Object.fromEntries(Object.entries(this.#panes).map(([k, v]) => [k, v.filter(e => e.seq > from).map(e => e.entry)])) };
   }
 }
 
