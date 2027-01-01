@@ -174,6 +174,9 @@ function table(title, columns, rows, expand) {
   return box;
 }
 const request = [['id', r => r.id], ['method', r => r.method], ['path', r => r.path], ['peer', r => r.peer], ['session', r => r.session], ['agent', r => r.agent]];
+const cdpStreamCols = [['time', r => r.time], ['event', r => r.event], ['target', r => r.fields?.target ?? ''], ['method', r => r.payload?.[0] ? r.payload[0].split(' ')[0] : '']];
+const cdpLines = [];
+let cdpEs = null;
 function render(s) {
   last = s;
   document.getElementById('head').textContent =
@@ -181,7 +184,8 @@ function render(s) {
   const out = [
     table('requests in flight', [...request, ['stream', r => (r.streaming ? 'yes' : '')], ['age', r => secs(r.ms)]], s.clients.active),
     table('finished requests', [...request, ['status', r => r.status], ['took', r => secs(r.ms)]], s.clients.recent),
-    table('CDP connections', [['target', c => c.target], ['age', c => secs(c.age)], ['sent', c => c.sent], ['unanswered', c => c.pending]], s.cdp)
+    table('CDP connections', [['target', c => c.target], ['age', c => secs(c.age)], ['sent', c => c.sent], ['unanswered', c => c.pending]], s.cdp),
+    table('CDP commands', cdpStreamCols, cdpLines.slice(-100))
   ];
   for(const b of s.browsers)
     out.push(table('tabs of ' + b.cdp + (b.error ? ': ' + b.error : b.status ? '' : ': not started'), [
@@ -197,7 +201,20 @@ function render(s) {
     old = [...main.children];
   main.replaceChildren(...out.map((n, i) => (old[i] && old[i].isEqualNode(n) ? old[i] : n)));
 }
+function connectCDPStream() {
+  if(cdpEs) return;
+  cdpEs = new EventSource('inspect/cdp-stream');
+  cdpEs.onmessage = e => {
+    try {
+      const line = JSON.parse(e.data);
+      if(line.type !== 'connected') cdpLines.push(line);
+    } catch(e) {}
+    render(last);
+  };
+  cdpEs.onerror = () => { cdpEs.close(); cdpEs = null; };
+}
 async function poll() {
+  if(!cdpEs) connectCDPStream();
   try {
     const r = await fetch('inspect');
     if(!r.ok) throw new Error('HTTP ' + r.status);

@@ -6,6 +6,19 @@ import { unreachable } from './errors.js';
 import { TextDecoder } from 'textcode';
 import { block, log, verbose } from './log.js';
 
+/* observers for real-time CDP command streaming (doc/INSPECT.md) */
+const cdpObservers = new Set();
+
+export function observeCDP(fn) {
+  cdpObservers.add(fn);
+  return () => cdpObservers.delete(fn);
+}
+
+function notifyCDP(event, fields, payload) {
+  const line = { time: new Date().toISOString(), event, fields, payload };
+  for(const fn of cdpObservers) fn(line);
+}
+
 export class CDP {
   static #open = new Set();
   #id = 0;
@@ -16,6 +29,7 @@ export class CDP {
   /* `cdp` events need --verbose: params hold the prompt, and reply polling would flood the log */
   #log(event, fields, payload) {
     if(verbose()) log('cdp', event, { target: this.#target, ...fields }, payload);
+    notifyCDP(event, { target: this.#target, ...fields }, payload);
   }
 
   async open(wsUrl) {

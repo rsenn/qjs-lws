@@ -1,5 +1,13 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* cdp.js (observeCDP, notifyCDP): New. An observer set that the inspector
+	uses to stream CDP commands as server-sent events.
+	* inspect.js (inspectRoute, cdpStream): New route /inspect/cdp-stream that
+	streams CDP commands in real time (doc/INSPECT.md).
+	* inspect-page.js (cdpLines, connectCDPStream, render): New "CDP commands"
+	table that receives the stream and shows the last 100 entries.
+	* chat-bridge.js: Uses the new inspector route automatically via inspectRoute.
+
 	* chat-bridge.js (main, parseArgs): The browser command starts the
 	bridge's own browser ahead of use, --headless without a window
 	(doc/USAGE.md).
