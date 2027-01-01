@@ -42,3 +42,28 @@ export const replyCut = (complete, limited) => complete === false && !limited;
 
 /* a conversation item as served: its blocks and whether it is whole */
 export const withBlocks = item => ({ ...item, blocks: blocksOf(item.content?.[0]?.text), complete: item.complete !== false });
+
+/* max_tokens and stop of a request as a function: text -> { text, finish }. The first stop string ends the reply
+   (finish 'stop'), max_tokens cuts at four characters a token (finish 'length') */
+export function limiter(body) {
+  const stops = [].concat(body.stop ?? []).filter(x => typeof x == 'string' && x);
+  const max = +(body.max_completion_tokens ?? body.max_tokens);
+  const maxChars = max > 0 ? max * 4 : Infinity;
+  const limit = text => {
+    let finish = null;
+    for(const x of stops) {
+      const i = text.indexOf(x);
+      if(i >= 0) {
+        text = text.slice(0, i);
+        finish = 'stop';
+      }
+    }
+    if(text.length > maxChars) {
+      text = text.slice(0, maxChars);
+      finish = 'length';
+    }
+    return { text, finish };
+  };
+  limit.hold = Math.max(0, ...stops.map(x => x.length - 1)); /* a stop string may arrive split over two polls */
+  return limit;
+}

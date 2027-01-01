@@ -1,5 +1,5 @@
 /* Unit tests of the block parser. Usage: qjsm test-blocks.js */
-import { blocksOf, replyCut, withBlocks } from './blocks.js';
+import { blocksOf, limiter, replyCut, withBlocks } from './blocks.js';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -27,5 +27,7 @@ eq('item: a cut one', withBlocks(item({ complete: false })).complete, false);
 eq('a reply cut by the timeout', replyCut(false, null), true);
 eq('one the client limited', replyCut(false, 'length'), false);
 eq('a whole one', replyCut(true, null), false);
+eq('stop string', limiter({ stop: 'END' })('abENDcd'), { text: 'ab', finish: 'stop' });
+eq('max_tokens', limiter({ max_tokens: 1 })('abcdefgh'), { text: 'abcd', finish: 'length' });
 
 console.log(failed ? `${failed} failed` : 'all passed');

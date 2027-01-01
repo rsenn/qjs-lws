@@ -1,5 +1,5 @@
 /* test-history.js: which requests the open chat continues (qjsm test-history.js) */
-import { formatCall, heldPrefix } from './history.js';
+import { formatCall, heldPrefix, newTurn, planPrompt } from './history.js';
 
 let fail = 0;
 const t = (label, got, want) => {
@@ -29,6 +29,12 @@ t('an assistant turn in the new part is a new chat', heldPrefix([u('a')], [u('a'
 t('another role at the same place is a new chat', heldPrefix([u('a'), a('b')], [u('a'), u('b'), u('c')]), -1);
 t('formatCall json', formatCall('f', { a: 1 }), '```tool_call\n{"name":"f","arguments":{"a":1}}\n```');
 t('formatCall xml', formatCall('f', { a: 'x\ny', b: [1] }, 'xml'), '<tool_call>\n<function=f>\n<parameter=a>\nx\ny\n</parameter>\n<parameter=b>\n[1]\n</parameter>\n</function>\n</tool_call>');
+
+const turn = [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'c' }];
+t('planPrompt, new chat', planPrompt(turn, { held: () => -1 }).fresh, true);
+t('planPrompt, held chat', planPrompt(turn, { held: () => 2 }).sent.length, 1);
+t('newTurn', newTurn(turn).sent.length, 1);
+t('newTurn, no reply yet', newTurn([turn[0]]).expected, null);
 
 if(fail) throw new Error(`test-history: ${fail} failed`);
 console.log('test-history: ok');

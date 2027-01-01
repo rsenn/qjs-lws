@@ -52,3 +52,24 @@ export function heldPrefix(history, messages) {
 
   return n;
 }
+
+/* returns { prompt, fresh }: only what is new (the user turn, or the tool results of a tool round) if the chat already
+   holds the start of the conversation, else the whole transcript flattened into one prompt */
+export function planPrompt(messages, chat, model = null, format = 'json') {
+  const last = messages[messages.length - 1];
+  const held = chat.held(messages, model);
+  if(held >= 0) return { prompt: messages.slice(held).map(line).join('\n\n'), fresh: false, sent: messages.slice(held) };
+
+  const names = { system: 'System', user: 'User', assistant: 'Assistant', tool: 'Tool' };
+  const body = messages.length == 1 ? line(last) : messages.map(m => `${names[m.role] ?? m.role}: ${line(m, format)}`).join('\n\n') + '\n\nAssistant:';
+  return { prompt: body, fresh: true, sent: messages };
+}
+
+/* what a request adds to a named chat: the messages after its last assistant one (all of them if there is none) */
+export function newTurn(messages, format = 'json') {
+  let i = messages.length;
+  while(i-- > 0) if(messages[i].role == 'assistant') break;
+  const sent = messages.slice(i + 1);
+  const prompt = i < 0 ? planPrompt(messages, { held: () => -1 }, null, format).prompt : sent.map(m => line(m, format)).join('\n\n');
+  return { prompt, sent, expected: i < 0 ? null : messages[i] };
+}

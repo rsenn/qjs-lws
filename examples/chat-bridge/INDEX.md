@@ -6,7 +6,7 @@ Jump targets in chat-bridge.js, sites.js, store.js, chat.js, cdp.js and errors.j
 - error codes, refusals: errors.js `const ERRORS`, `class SiteRefusal`, `failure()`
 - DevTools connection: cdp.js `class CDP`
 - one tab, chat.js (new chat, model pick, upload, send, read reply): `class Chat`, `pickUi()`, `attach()`, `#ask()`, `#reply()`, `discard()`
-- tool preamble: tool-calls.js `toolPreamble()`; the prompt: `planPrompt()`
+- tool preamble: tool-calls.js `toolPreamble()`; the prompt: history.js `planPrompt()`, `newTurn()`
 - the chat store: store.js `upsert()`, `loadChats()`, `CHATS_DIR`; the time for cooldowns: clock.js
 - chat records, named chats: `recordChat()`, `resolveChat()`, `verifyChat()`
 - counters and cooldowns: `class Stats`
@@ -38,13 +38,13 @@ Task -> files:
 - known defects, open work: BUGS, TODO.md
 
 Files:
-chat-bridge.js 2443 - CLI, HTTP endpoint, tabs
+chat-bridge.js 2388 - CLI, HTTP endpoint, tabs
 sites.js 77 - site table, model name to site, test-sites.js
 store.js 70 - files of the bridge, chat records, test-store.js
 clock.js 12 - the time, --clock
 chat.js 604 - one tab: what is typed, read and clicked in the page
 cdp.js 64 - DevTools connection over a WebSocket
-errors.js 64 - bridge and site failures, their HTTP shape
+errors.js 88 - bridge and site failures, their HTTP shape
 tool-calls.js 355 - tool preamble; tool calls and file blocks out of reply text
 chats.js 287 - sidebar actions of a site
 selftest.js 220 - real prompts through a running bridge, per site
@@ -55,7 +55,7 @@ images.js 395 - image tool and image editor of the gemini page, the image comman
 images-api.js 335 - /v1/images and the gemini-image chat model
 chat-delete.js 51 - delete a chat on its site
 limits.js 172 - limits learned per site and the notices that teach them
-blocks.js 40 - text and code blocks of a turn
+blocks.js 69 - text and code blocks of a turn
 logins.js 194 - the signed-in login of a site, the quota of each, which profile to use
 browsers.js 102 - one browser the bridge drives
 items.js 80 - the items page from the copy and the turns shown
@@ -66,7 +66,7 @@ image-journal.js 76 - one record per image operation, size and hash of pictures
 image-query.js 69 - GET /v1/images: images, versions, operations, files
 image-quota.js 140 - gemini usage meters, reset times and what a picture costs
 image-composite.js 40 - put an edited region back onto its parent
-history.js 54 - does a tab already hold a request
+history.js 75 - does a tab already hold a request
 scrollback.js 70 - the older turns of a chat, scrolled into view
 chat-name.js 25 - designator of a chat in the sidebar
 tabs.js 84 - which tab has which session\'s chat

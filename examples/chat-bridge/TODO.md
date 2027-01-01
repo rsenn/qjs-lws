@@ -22,7 +22,7 @@ Into existing files:
 
 - [x] 3, tool-calls.js (+85): `exampleCall`, `fileNotes`, `fileReminder`, `toolPreamble`, `TOOL_REMINDER`,
   `holdIndex`.
-- [ ] 4, history.js (+20): `planPrompt`, `newTurn`. blocks.js (+22): `limiter`, next to `replyCut`. errors.js
+- [x] 4, history.js (+20): `planPrompt`, `newTurn`. blocks.js (+22): `limiter`, next to `replyCut`. errors.js
   (+8): `refusalResponse`, `badRequest`.
 - [ ] 5, items.js (+20): `itemsFile`, `loadItems`, `item`, `addItems`. watch.js (+14): `journalFile`,
   `withJournal`.

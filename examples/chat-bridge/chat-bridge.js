@@ -46,7 +46,7 @@
  * back into tool_calls (see toolPreamble).
  */
 
-import { replyCut } from './blocks.js';
+import { replyCut, limiter } from './blocks.js';
 import { Logins } from './logins.js';
 import { Browser, browserRoute } from './browsers.js';
 import { fetch } from '../../lib/fetch.js';
@@ -57,7 +57,7 @@ import { runImageCommand } from './images.js';
 import { imageApi } from './images-api.js';
 import { runImagesCli } from './image-cli.js';
 import { extractCalls, toolPreamble, TOOL_REMINDER, holdIndex } from './tool-calls.js';
-import { line, strip } from './history.js';
+import { line, strip, planPrompt, newTurn } from './history.js';
 import { itemsPage } from './items.js';
 import { Limits, noticed } from './limits.js';
 import { deleteRoute } from './chat-delete.js';
@@ -71,7 +71,7 @@ import { restart } from './restart.js';
 import { buildTime, saveServe, savedPort, call, running, sameBrowser } from './instance.js';
 import { setTimeout, signal, SIGINT, SIGTERM, SIGUSR1, mkdir, remove, rename } from 'os';
 import { getenv, exit, loadFile, open as fopen, err } from 'std';
-import { SiteRefusal, BridgeError, inputBusy, unreachable, failure, json } from './errors.js';
+import { SiteRefusal, BridgeError, inputBusy, unreachable, failure, json, refusalResponse, badRequest } from './errors.js';
 import { CDP } from './cdp.js';
 import { LOGIN_RE, sleep, Chat } from './chat.js';
 import { olderTurns } from './scrollback.js';
@@ -91,27 +91,6 @@ const CHECK_PROMPT = 'Reply with the single word: pong';
    their own system prompt around ours and answer "I have no such tools", so
    the text says whose tools these are, shows a worked exchange, and
    TOOL_REMINDER is added at the end of every prompt (what is read last wins). */
-/* returns { prompt, fresh }: only what is new (the user turn, or the tool results of a tool round) if the chat already
-   holds the start of the conversation, else the whole transcript flattened into one prompt */
-function planPrompt(messages, chat, model = null, format = 'json') {
-  const last = messages[messages.length - 1];
-  const held = chat.held(messages, model);
-  if(held >= 0) return { prompt: messages.slice(held).map(line).join('\n\n'), fresh: false, sent: messages.slice(held) };
-
-  const names = { system: 'System', user: 'User', assistant: 'Assistant', tool: 'Tool' };
-  const body = messages.length == 1 ? line(last) : messages.map(m => `${names[m.role] ?? m.role}: ${line(m, format)}`).join('\n\n') + '\n\nAssistant:';
-  return { prompt: body, fresh: true, sent: messages };
-}
-
-/* what a request adds to a named chat: the messages after its last assistant one (all of them if there is none) */
-function newTurn(messages, format = 'json') {
-  let i = messages.length;
-  while(i-- > 0) if(messages[i].role == 'assistant') break;
-  const sent = messages.slice(i + 1);
-  const prompt = i < 0 ? planPrompt(messages, { held: () => -1 }, null, format).prompt : sent.map(m => line(m, format)).join('\n\n');
-  return { prompt, sent, expected: i < 0 ? null : messages[i] };
-}
-
 /* of the code this process runs: read before anything can change the files */
 const BUILD = buildTime(scriptArgs[0]);
 /* the name a session goes by: its chat's id and title */
@@ -1143,38 +1122,6 @@ class Bridge {
   }
 }
 
-/* the OpenAI error shape for a refusing site; clients read the status, `code` and Retry-After */
-function refusalResponse(err, retry = err.retry, extra = {}) {
-  const f = failure(err);
-  if(retry) f.body.error.retry_after = Math.ceil(retry);
-  return json(f.body, f.status, { ...(retry ? { 'retry-after': String(Math.ceil(retry)) } : {}), ...extra });
-}
-
-/* max_tokens and stop of a request as a function: text -> { text, finish }. The first stop string ends the reply
-   (finish 'stop'), max_tokens cuts at four characters a token (finish 'length') */
-function limiter(body) {
-  const stops = [].concat(body.stop ?? []).filter(x => typeof x == 'string' && x);
-  const max = +(body.max_completion_tokens ?? body.max_tokens);
-  const maxChars = max > 0 ? max * 4 : Infinity;
-  const limit = text => {
-    let finish = null;
-    for(const x of stops) {
-      const i = text.indexOf(x);
-      if(i >= 0) {
-        text = text.slice(0, i);
-        finish = 'stop';
-      }
-    }
-    if(text.length > maxChars) {
-      text = text.slice(0, maxChars);
-      finish = 'length';
-    }
-    return { text, finish };
-  };
-  limit.hold = Math.max(0, ...stops.map(x => x.length - 1)); /* a stop string may arrive split over two polls */
-  return limit;
-}
-
 /* the tracked tabs: what each shows, for which session, and whether its bridge still runs */
 const tabTable = list => list.map(({ target, site, session, url, pid, at }) => ({ target, site, session, url, pid, alive: alive(pid), at }));
 
@@ -1201,8 +1148,6 @@ function conversation(r) {
   for(const k of ['model', 'title', 'url', 'session']) if(l[k]) metadata[k] = String(l[k]);
   return { id: l.conversation, object: 'conversation', created_at: Math.floor(Date.parse(r.created) / 1000), metadata };
 }
-
-const badRequest = (message, code = 'invalid_value', status = 400) => json({ error: { message, type: 'invalid_request_error', code, param: null } }, status);
 
 /* metadata of a request body: a plain object of strings, else null */
 const stringMap = m => (m && typeof m == 'object' && !Array.isArray(m) && Object.values(m).every(v => typeof v == 'string') ? m : null);

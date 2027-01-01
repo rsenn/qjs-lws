@@ -1,5 +1,11 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* chat-bridge.js, history.js, blocks.js, errors.js: planPrompt and newTurn
+	move to history.js, limiter to blocks.js, refusalResponse and badRequest
+	to errors.js.
+	* test-history.js, test-blocks.js: Test them.
+	* test-errors.js: New.
+
 	* chat-bridge.js, tool-calls.js: exampleCall, fileNotes, fileReminder,
 	toolPreamble, TOOL_REMINDER and holdIndex move to tool-calls.js.
 	* test-tool-calls.js: Test them.

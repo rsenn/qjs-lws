@@ -77,3 +77,12 @@ export function failure(e, ctx = {}) {
 
 /* a JSON response */
 export const json = (o, status = 200, headers = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...headers } });
+
+/* the OpenAI error shape for a refusing site; clients read the status, `code` and Retry-After */
+export function refusalResponse(err, retry = err.retry, extra = {}) {
+  const f = failure(err);
+  if(retry) f.body.error.retry_after = Math.ceil(retry);
+  return json(f.body, f.status, { ...(retry ? { 'retry-after': String(Math.ceil(retry)) } : {}), ...extra });
+}
+
+export const badRequest = (message, code = 'invalid_value', status = 400) => json({ error: { message, type: 'invalid_request_error', code, param: null } }, status);
