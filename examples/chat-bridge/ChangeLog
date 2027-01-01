@@ -1,5 +1,8 @@
 2027-01-01  Roman Senn  <roman.l.senn@gmail.com>
 
+	* http-log.js (logChunk, httpLogged): Log also while only the inspector
+	watches, when no log file is written.
+
 	* logins.js (modelOf, blockModel, modelBlockOf, chooseModel,
 	Logins.choose, Logins.check): New. Keep a quota notice that names a
 	model as a limit of that model and login, not of the whole site.

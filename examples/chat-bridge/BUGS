@@ -60,6 +60,13 @@
 
     bash test/bind.sh
 
+- deepseek-fence-language-lost (tool-calls.js:129): PAGE_TEXT returns a
+  deepseek code block as the lines sh, Copy, Download and a fence without
+  language; the header belongs in the site's drop selector. Seen in a phalanx
+  planner transcript of 2027-01-01.
+
+      not reproducible without the site's page
+
 - bind-blank-tab-extension (test/bind.sh:523, confirmed once on 2027-01-01): a tab an extension opens in the test
   browser fails the check that the browser keeps only a blank tab; the group passed on its own rerun.
 

@@ -1,5 +1,5 @@
 /* http-log.js: logs what goes over the client's HTTP connection, both ways */
-import { block, log, logging } from './log.js';
+import { block, log, logging, tapped } from './log.js';
 
 /* the inspector asks every second and shows this log: its requests stay out */
 const OWN = /^(\/v1)?\/(inspect|ui)(\/|$)/;
@@ -57,7 +57,7 @@ export function bodyLines(body) {
 
 /* one write of a streamed reply, which may hold several server-sent events */
 export function logChunk(id, data) {
-  if(!logging()) return;
+  if(!logging() && !tapped()) return;
 
   const lines = [];
   for(const event of data.split('\n\n')) {
@@ -82,7 +82,7 @@ export function logChunk(id, data) {
 /* wraps a fetch handler. the request gets .logId, for logChunk() */
 export function httpLogged(handler) {
   return async req => {
-    if(!logging() || OWN.test(new URL(req.url).pathname)) return handler(req);
+    if((!logging() && !tapped()) || OWN.test(new URL(req.url).pathname)) return handler(req);
 
     const id = (req.logId = ++requests),
       t0 = Date.now(),
