@@ -95,9 +95,9 @@ Fixed and tested against mocks that day, not seen on the real site yet.
 
 - [x] grok searched its own sandbox instead of calling the tools (2027-01-01): the preamble and reminder now
   ban it. Live: grok calls the tool; chatgpt still answers without a call, as before (doc/PROVIDERS.md).
-- [ ] IN PROGRESS: round trip time (2027-01-01, requested by phalanx-2; doc/DESIGN.md "Latency"). chat.js
-  and test-latency.js are done. Open: commit, install, measure on live gemini, reply to phalanx-2. Then look
-  at an end mark for gemini, whose reply ends only after --idle 2.5 s without a change (it has no `busy`).
+- [ ] round trip time (2027-01-01, requested by phalanx-2; doc/DESIGN.md "Latency"): done, installed and
+  reported (3ae8e0e, 96bde94; measured live on mistral). Open: measure on live gemini, then look at an end mark
+  for gemini, whose reply ends only after --idle 2.5 s without a change (it has no `busy`).
 - [x] a qwen limit on one model blocks the whole site (2027-01-01): now per model (doc/PLANNER.md "Limits of one
   model"). Not yet seen live.
 - [ ] next (2027-01-01, Roman): chats across the three browser profiles (`~/.chat-bridge-profile`, `-2`, `-3`;
